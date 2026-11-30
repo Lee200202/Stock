@@ -1,23 +1,23 @@
 {
-  "at": "2026-11-29T17:55:12.322495+00:00",
+  "at": "2026-11-30T09:55:20.064961+00:00",
   "main": {
-    "allocatedCells": 6519628,
+    "allocatedCells": 6560202,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 3480372,
-    "publishedCellUtilization": 0.325981,
+    "remainingCellsToProjectThreshold": 3439798,
+    "publishedCellUtilization": 0.32801,
     "tabs": [
       {
-        "name": "日K快取",
-        "rows": 74520,
+        "name": "小時K",
+        "rows": 75342,
         "columns": 26,
-        "cells": 1937520
+        "cells": 1958892
       },
       {
-        "name": "小時K",
-        "rows": 74092,
+        "name": "日K快取",
+        "rows": 74769,
         "columns": 26,
-        "cells": 1926392
+        "cells": 1943994
       },
       {
         "name": "盤中快照",
@@ -27,9 +27,9 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 21184,
+        "rows": 21200,
         "columns": 26,
-        "cells": 550784
+        "cells": 551200
       },
       {
         "name": "股票對照表",
@@ -39,21 +39,21 @@
       },
       {
         "name": "逐字稿判讀稽核",
-        "rows": 6401,
+        "rows": 6473,
         "columns": 6,
-        "cells": 38406
+        "cells": 38838
       },
       {
         "name": "操作紀錄",
-        "rows": 1421,
+        "rows": 1429,
         "columns": 26,
-        "cells": 36946
+        "cells": 37154
       },
       {
         "name": "判定歷程",
-        "rows": 4542,
+        "rows": 4586,
         "columns": 8,
-        "cells": 36336
+        "cells": 36688
       },
       {
         "name": "Yahoo分K",
@@ -69,15 +69,15 @@
       },
       {
         "name": "會員持股",
-        "rows": 1103,
+        "rows": 1105,
         "columns": 26,
-        "cells": 28678
+        "cells": 28730
       },
       {
         "name": "簡訊內容同步",
-        "rows": 1045,
+        "rows": 1046,
         "columns": 26,
-        "cells": 27170
+        "cells": 27196
       },
       {
         "name": "市場總覽快取",
@@ -230,16 +230,16 @@
         "cells": 25818
       },
       {
+        "name": "系統狀態",
+        "rows": 4188,
+        "columns": 6,
+        "cells": 25128
+      },
+      {
         "name": "會員簡訊",
         "rows": 966,
         "columns": 26,
         "cells": 25116
-      },
-      {
-        "name": "系統狀態",
-        "rows": 4172,
-        "columns": 6,
-        "cells": 25032
       },
       {
         "name": "分類裁決",
@@ -261,9 +261,9 @@
       },
       {
         "name": "辨識日誌",
-        "rows": 1065,
+        "rows": 1066,
         "columns": 8,
-        "cells": 8520
+        "cells": 8528
       },
       {
         "name": "代號對照快取",
@@ -279,35 +279,35 @@
       },
       {
         "name": "名稱判定紀錄",
-        "rows": 598,
+        "rows": 599,
         "columns": 10,
-        "cells": 5980
+        "cells": 5990
       }
     ],
-    "dateColumnReadSeconds": 1.235,
+    "dateColumnReadSeconds": 1.567,
     "recentRowCounts": [
       {
         "name": "日K快取",
         "rowsByDate": {
-          "2026-11-19": 250,
           "2026-11-20": 250,
           "2026-11-23": 249,
           "2026-11-24": 249,
           "2026-11-25": 249,
           "2026-11-26": 249,
-          "2026-11-27": 249
+          "2026-11-27": 249,
+          "2026-11-30": 249
         }
       },
       {
         "name": "小時K",
         "rowsByDate": {
-          "2026-11-19": 1240,
           "2026-11-20": 1240,
           "2026-11-23": 1240,
           "2026-11-24": 1240,
           "2026-11-25": 500,
           "2026-11-26": 1250,
-          "2026-11-27": 1250
+          "2026-11-27": 1250,
+          "2026-11-30": 1250
         }
       },
       {
@@ -317,13 +317,13 @@
       {
         "name": "使用紀錄",
         "rowsByDate": {
-          "2026-11-21": 4,
           "2026-11-22": 8,
           "2026-11-23": 23,
           "2026-11-24": 46,
           "2026-11-25": 111,
           "2026-11-26": 134,
-          "2026-11-27": 16
+          "2026-11-27": 16,
+          "2026-11-30": 16
         }
       }
     ],
@@ -335,29 +335,29 @@
   "backup": {
     "ok": true,
     "configured": true,
-    "archived": 78,
-    "cells": 2421630,
+    "archived": 86,
+    "cells": 2669774,
     "cellLimit": 10000000,
-    "prunable": 19,
-    "prunableCells": 578948,
+    "prunable": 29,
+    "prunableCells": 884614,
     "oldest": "2026/11/18"
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.0131,
-      "netGrowthCells": 32,
-      "cellsPerDay": 31.59,
-      "daysToProjectRotationThreshold": 110183.7,
-      "daysToPublishedCellLimit": 426769.68,
+      "sampleDays": 1.0452,
+      "netGrowthCells": 40580,
+      "cellsPerDay": 38824.56,
+      "daysToProjectRotationThreshold": 88.6,
+      "daysToPublishedCellLimit": 346.17,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.0131,
-      "netGrowthCells": 0,
-      "cellsPerDay": 0.0,
-      "daysToProjectRotationThreshold": null,
-      "daysToPublishedCellLimit": null,
-      "status": "insufficient-positive-daily-history"
+      "sampleDays": 1.0452,
+      "netGrowthCells": 248144,
+      "cellsPerDay": 237409.59,
+      "daysToProjectRotationThreshold": 30.88,
+      "daysToPublishedCellLimit": 73.0,
+      "status": "measured"
     }
   },
   "limitsNote": "Google publishes 20M cells or 100MB; project rotation stays conservative at 10M cells. Drive sizes may not equal the internal Sheets document-size calculation."

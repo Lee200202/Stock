@@ -31,6 +31,32 @@ def day_rows(rows, day):
     return [dict(r, _row=i) for i, r in enumerate(rows, 2) if norm_day(r.get('日期')) == day]
 
 
+def attach_transcript(rows, raw):
+    """純函式（2026/12/01 管理者：畫面時間要和逐字稿對得上）：每一列加「原稿對應」＝逐字稿裡最像「講者原話」的一兩句。
+    逐字稿沒有時間標記，所以用影片長度比例限定位置；影片長度用當天最後一列的時間估（列數太少就不限）。"""
+    import sys
+    from pathlib import Path as _P
+    sys.path.insert(0, str(_P(__file__).resolve().parents[1]))
+    from screen_contracts import align_transcript, to_sec
+    secs = [to_sec(r.get('時間')) for r in rows]
+    secs = [s for s in secs if s is not None]
+    duration = max(secs) * 1.05 if len(secs) >= 5 else None
+    out = []
+    for r in rows:
+        hit = align_transcript(r.get('講者原話', ''), raw, to_sec(r.get('時間')), duration) if raw else None
+        out.append(dict(r, 原稿對應=hit['quote'] if hit else '', 原稿對應分數=hit['score'] if hit else 0))
+    return out
+
+
+def with_transcript(rows, day):
+    """有當天原稿（fetch_day.py 寫的 .daily-review/<日期>/raw.txt）就附上原稿對應；沒有就原樣。"""
+    from common import WORK
+    path = WORK / day.replace('/', '') / 'raw.txt'
+    if not rows or not path.exists():
+        return rows
+    return attach_transcript(rows, path.read_text(encoding='utf-8'))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -57,7 +83,7 @@ def main():
                 break
             print(f'（{day} 還沒有畫面辨識結果，60 秒後再看）', flush=True)
             time.sleep(60)
-        print(json.dumps(got, ensure_ascii=False, indent=1))
+        print(json.dumps(with_transcript(got, day), ensure_ascii=False, indent=1))
         return
     if a.cmd == 'set-batch':
         return set_batch(ws, day, Path(a.file).read_text(encoding='utf-8'))

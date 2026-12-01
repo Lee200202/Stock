@@ -32,9 +32,14 @@ FPS = float(os.environ.get('SCREEN_FPS', '0.5'))          # 兩秒一張畫面�
 CONFIDENCE = ('清楚', '模糊', '沒有顯示')
 # 每段讀幾次（2026/11/12 管理者同意兩次一致才算清楚；設 1 回到單次讀取）。
 PASSES = max(1, int(os.environ.get('SCREEN_PASSES', '2')))
+# 2026/12/01：第二次讀取改成「前後 10 秒重讀」（SCREEN_CUE=off 回到整段讀兩次）。
+CUE = os.environ.get('SCREEN_CUE', 'on').strip().lower() != 'off' and PASSES >= 2
+CUE_PAD = int(os.environ.get('SCREEN_CUE_PAD', '10'))
+CUE_MAX = int(os.environ.get('SCREEN_CUE_MAX', '24'))
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。
-from screen_contracts import hms, parse_report, check_codes, consensus, explicit, dedupe, not_listed
+from screen_contracts import (hms, parse_report, check_codes, consensus, explicit, dedupe, not_listed,
+                              cue_windows, merge_cue, needs_cue)
 from screen_runtime import Reader
 import importlib.util
 _completion_spec = importlib.util.spec_from_file_location('screen_completion', ROOT / 'pipeline/work_completion.py')
@@ -119,6 +124,8 @@ def main():
     for start, end in plan:
         reads = []
         for n in range(PASSES):
+            if CUE and reads:
+                break                       # 重讀模式：整段只要成功一次，第二次改在後面讀各時刻前後 10 秒
             try:
                 got, dropped = parse_report(reader.read(url, start, end, learned_pairs), start, end)
             except RuntimeError as exc:
@@ -137,13 +144,15 @@ def main():
         if not reads:
             errors.append(f'{hms(start)}–{hms(end)} 讀取失敗')
             continue
-        if PASSES == 1:
+        if PASSES == 1 or CUE:
             merged = reads[0]
         else:
             merged = consensus(reads[0], reads[1] if len(reads) > 1 else [])
             print(f'  {hms(start)}–{hms(end)} 兩次一致 {sum(it["agreed"] for it in merged)} 處、只有一次 {sum(not it["agreed"] for it in merged)} 處'
                   + ('（第二次失敗，清楚全部降成模糊）' if len(reads) < 2 else ''))
         items.extend(merged)
+    if CUE and items:
+        items = cue_pass(reader, url, items, learned_pairs, code_names, foreign, video.duration_sec)
     items = dedupe(items)
     if foreign:
         print(f'不是台股個股、不列 {len(foreign)} 處：' + '、'.join(sorted({f"{it['time']} {it.get('name') or it.get('heard')}" for it in foreign})))
@@ -187,6 +196,36 @@ def main():
     if not errors and ws is not None:
         work_completion.record_completion('screen', day, source=expected_source or video.id)
     return 1 if errors else 0  # 部分失敗也必須在 Actions 顯示不完整
+
+
+def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration):
+    """前後 10 秒重讀（2026/12/01 管理者）：每個要看畫面的時刻再讀一次附近片段，當作第二次讀取。
+    重讀失敗或超過上限都不算整段失敗（那一段已經讀到），只是那幾處維持「只讀到一次」。"""
+    wins = cue_windows(items, pad=CUE_PAD, limit=CUE_MAX, ceil=duration)
+    skipped = sum(1 for it in items if needs_cue(it)) - sum(len(w['idx']) for w in wins)
+    print(f'前後 {CUE_PAD} 秒重讀：{len(wins)} 段（涵蓋 {sum(len(w["idx"]) for w in wins)} 處）')
+    results = []
+    for w in wins:
+        try:
+            got, dropped = parse_report(reader.read_cue(url, w['start'], w['end'], learned_pairs), w['start'], w['end'])
+        except RuntimeError as exc:
+            print(f"  重讀 {hms(w['start'])}–{hms(w['end'])} 失敗：{exc}")
+            results.append(None)
+            continue
+        if got is None:
+            print(f"  重讀 {hms(w['start'])}–{hms(w['end'])} 回覆不是 JSON 陣列或未完整")
+            results.append(None)
+            continue
+        foreign += [it for it in got if not_listed(it, code_names)]
+        checked = check_codes([it for it in got if not not_listed(it, code_names)], code_names)
+        results.append(checked)
+        for it in checked:
+            print(f"    重讀 {it['time']} {it['confidence']} {it['code']} {it['name']}｜{it.get('heard', '')}｜"
+                  f"{it.get('scene')}/{it.get('target_match')}/{it.get('speech_kind')}")
+    merged = merge_cue(items, wins, results, pad=CUE_PAD)
+    print(f"重讀後一致 {sum(1 for it in merged if it.get('agreed'))} 處、只讀到一次 {sum(1 for it in merged if not it.get('agreed'))} 處"
+          + (f'；超過上限沒重讀 {skipped} 處' if skipped > 0 else ''))
+    return merged
 
 
 def vocab_row(w, stamp, day):

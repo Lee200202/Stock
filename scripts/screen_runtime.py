@@ -139,3 +139,10 @@ class Reader:
 
     def read(self, url, start, end, learned=()):
         return self.request(url, start, end, SYSTEM, prompt(start, end, learned), schema(start, end))
+
+    def read_cue(self, url, start, end, learned=()):
+        """前後約 10 秒的重讀（2026/12/01）：短片段用每秒一張畫面，看清左上角的代號。"""
+        from screen_contracts import cue_note
+        fps = float(os.environ.get('SCREEN_CUE_FPS', '1'))
+        return self.request(url, start, end, SYSTEM, prompt(start, end, learned) + cue_note(start, end),
+                            schema(start, end), fps=fps)

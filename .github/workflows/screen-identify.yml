@@ -51,7 +51,7 @@ permissions:
 jobs:
   identify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: 工作日期
@@ -91,8 +91,11 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GEMINI_FALLBACK_MODEL: ${{ vars.GEMINI_FALLBACK_MODEL }}
           SCREEN_MODEL: ${{ vars.SCREEN_MODEL }}
-          SCREEN_BUDGET_SECONDS: '600'
-          SCREEN_MAX_REQUESTS: '24'
+          # 2026/12/01：整段讀一次＋各時刻前後 10 秒重讀（最多 24 段），請求與時間上限跟著放寬。
+          SCREEN_BUDGET_SECONDS: '840'
+          SCREEN_MAX_REQUESTS: '36'
+          SCREEN_CUE_MAX: ${{ vars.SCREEN_CUE_MAX || '24' }}
+          SCREEN_CUE: ${{ vars.SCREEN_CUE || 'on' }}
           SCREEN_FPS: '0.5'
           SCREEN_RESOLUTION: default
           SCREEN_THINKING: low

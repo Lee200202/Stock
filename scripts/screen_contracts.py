@@ -11,7 +11,7 @@ import unicodedata
 
 SCENES = ['chart', 'quote', 'chat', 'presenter', 'news', 'black', 'transition', 'other']
 MATCHES = ('same', 'different', 'uncertain')
-KINDS = ('deictic', 'misheard', 'explicit', 'other')
+KINDS = ('deictic', 'misheard', 'explicit', 'teaching', 'other')
 CONFIDENCE = ('清楚', '模糊', '沒有顯示')
 
 # 依 2026/10/29–11/11 十天逐字稿的候選池分析整理（每天約 2–4 處）；見 docs/daily-review/每日複核作業.md 5-2。
@@ -23,9 +23,15 @@ PATTERNS = [
     'D. 有說名字但聽起來不像股名或可能聽錯（同音字、斷詞錯、怪的 KY 名稱；例：「一頂」＝宜鼎、「雅德客」＝亞德客、「行程」＝勤誠）',
     'E. 只講族群或題材不說個股（例：「今天新增加了這一隻股票，叫做電源管理 IC」「記憶體只看這一支」）',
     'F. 說自己的買賣卻不說名字（例：「我賣的這一支股票，1580 塊買」「我買了一隻你們想不到的股票」）',
+    # 2026/12/01 管理者：講者常拿一檔個股的線圖講葛蘭碧、季線、月線、缺口、量價，口頭不唸股名；
+    # 這一檔要不要上網站由複核看原稿決定，但身分要先讀出來。speech_kind 填 teaching。
+    'G. 拿畫面上某一檔個股的 K 線圖或報價講技術理論或操作方法（葛蘭碧移動平均八大法則、季線、月線、缺口、量價、底部量），'
+    '口頭用「它／這一支／你的股票」帶過、沒說股名（例：「它跌是從季線開始跌，它也會回到季線」「你的股票現在都在這邊」）',
 ]
-EXCLUDE = ('不用列：「這個電話／號碼／LINE」；「這個行情、這個東西、這個地方、這個缺口」；「它」指大盤、指數、K 線、匯率、融資比、均線；'
-           '「哪一隻不是這樣買的」這類反問；舉例的寓言或理論；片尾廣告。')
+EXCLUDE = ('不用列：「這個電話／號碼／LINE」；「這個行情、這個東西、這個地方、這個缺口」；'
+           '「它」指大盤、指數、匯率、融資比（畫面是加權指數、櫃買指數或期貨時）；'
+           '「哪一隻不是這樣買的」這類反問；畫面上沒有個股的寓言或純理論；片尾廣告。'
+           '講均線、季線、缺口時畫面是某一檔個股的 K 線圖，就是在講那一檔，照 G 類列出，不要因為在講理論就略過。')
 
 # 2026/11/12 管理者：「它固定在左上角，上面就是股票跟代碼，寫成技能去判斷，加快辨認」。
 # 同日晚依外部 AI 的檢討加上場景與話題標籤、衝突不更正（技巧文件：docs/stock-skills/skills/stock-content-audit/references/screen-reading.md）。
@@ -64,7 +70,7 @@ def prompt(start, end, learned=()):
         '"confidence":"清楚｜模糊｜沒有顯示",'
         '"scene":"chart｜quote｜chat｜presenter｜news｜black｜transition｜other",'
         '"target_match":"same｜different｜uncertain",'
-        '"speech_kind":"deictic（這一檔、它）｜misheard（疑似聽錯的名字）｜explicit（清楚說出名字）｜other",'
+        '"speech_kind":"deictic（這一檔、它）｜misheard（疑似聽錯的名字）｜explicit（清楚說出名字）｜teaching（拿這一檔的線圖講理論、沒說股名，G 類）｜other",'
         '"note":"20 字內：在畫面哪裡看到（K 線圖標題、報價視窗…），或畫面狀況（只有講者、畫面卡住、黑畫面、切換中）"}\n'
         '清楚＝名稱或代號清楚可讀，而且就是主持人正在談的那一檔；模糊＝看得到但字太小、被擋住或不確定是不是同一檔；'
         '沒有顯示＝那時畫面上沒有個股資訊（可能是設備或畫面切換問題）。\n'
@@ -355,3 +361,102 @@ def dedupe(items):
         elif rank(it) > rank(keep[j]):
             keep[j] = it
     return sorted(keep, key=lambda x: x['sec'])
+
+
+# ---- 2026/12/01 管理者：前後 10 秒重讀與對回逐字稿 ----
+# 以前每一段 15 分鐘讀兩次、兩次一致才算清楚；12/01 第二次讀 0:15–0:30 整段回空，第一次的 14 處全被降成模糊。
+# 改成：整段讀一次，再對要看畫面的時刻讀它前後 10 秒（短片段、每秒一張），用這次重讀當第二次讀取。
+CUE_PRIORITY = {'teaching': 0, 'deictic': 0, 'misheard': 0, 'other': 1, 'explicit': 2}
+
+
+def needs_cue(it):
+    """要不要重讀：畫面上有讀到股名或代號、而且不是已核對的「清楚說出名字」（那種之後本來就不寫列）。"""
+    return bool(it.get('code') or it.get('name')) and not explicit(it)
+
+
+def cue_windows(items, pad=10, max_span=60, limit=24, floor=0, ceil=None):
+    """純函式：把要重讀的時刻排成重讀片段 [{start, end, idx}]（idx 是 items 的索引）。
+    時間相鄰的時刻併成一段（併完不超過 max_span 秒），省請求；超過 limit 段時先留 teaching／deictic／misheard，
+    其餘時刻不重讀（之後照「只讀到一次」處理）。"""
+    cands = sorted((i for i, it in enumerate(items) if needs_cue(it)), key=lambda i: items[i]['sec'])
+    wins = []
+    for i in cands:
+        lo = max(floor, items[i]['sec'] - pad)
+        hi = items[i]['sec'] + pad + 1
+        if ceil is not None:
+            hi = min(hi, ceil)
+        if wins and lo <= wins[-1]['end'] and hi - wins[-1]['start'] <= max_span:
+            wins[-1]['end'] = max(wins[-1]['end'], hi)
+            wins[-1]['idx'].append(i)
+        else:
+            wins.append({'start': lo, 'end': hi, 'idx': [i]})
+    if len(wins) > limit:
+        rank = lambda w: (min(CUE_PRIORITY.get(items[i].get('speech_kind'), 1) for i in w['idx']), w['start'])
+        keep = sorted(wins, key=rank)[:limit]
+        wins = sorted(keep, key=lambda w: w['start'])
+    return wins
+
+
+def cue_note(start, end):
+    return (f'\n這是前後約 10 秒的短片段（{hms(start)} 到 {hms(end)}），用來確認畫面上的股票：'
+            '只回這段時間內主持人沒說股名、說錯股名或拿線圖講理論的時刻；'
+            '畫面左上角的代號與名稱照畫面抄，看不清楚就填模糊。')
+
+
+def merge_cue(items, wins, results, pad=10):
+    """純函式：整段讀取的 items 與每個重讀片段的結果合併成最終列表。
+    results[k] 是第 k 個片段經過 check_codes 的觀測；None＝那次重讀失敗。
+    - 在片段裡：用 consensus 配對（時間差 pad+5 秒內同一代號才算一致），規則和以前兩次讀取相同；
+    - 不需要重讀的（已核對的清楚說出名字、畫面沒有股名）：原樣保留；
+    - 需要重讀但超過上限沒排到：清楚降成模糊，寫「超過重讀上限」。"""
+    covered, out = set(), []
+    for k, w in enumerate(wins):
+        a = [items[i] for i in w['idx']]
+        covered.update(w['idx'])
+        got = results[k] if k < len(results) else None
+        merged = consensus(a, got or [], window=pad + 5)
+        if got is None:
+            merged = [dict(it, note=('前後 10 秒重讀失敗；' + it.get('note', ''))[:100])
+                      if it.get('note', '').startswith('兩次讀取只有一次') else it for it in merged]
+        out += merged
+    for i, it in enumerate(items):
+        if i in covered:
+            continue
+        it = dict(it, agreed=not needs_cue(it))
+        if needs_cue(it) and it.get('confidence') == '清楚':
+            it['confidence'] = '模糊'
+            it['note'] = ('超過重讀上限，只讀到一次；' + it.get('note', ''))[:100]
+        out.append(it)
+    return sorted(out, key=lambda x: x['sec'])
+
+
+_PUNCT = re.compile(r'[\s，。！？、；：「」『』（）()…,.!?;:\'"＂-]')
+
+
+def _bigrams(s):
+    s = _PUNCT.sub('', unicodedata.normalize('NFKC', str(s or '')))
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def align_transcript(said, raw, sec=None, duration=None, threshold=0.35):
+    """純函式：畫面辨識的「講者原話」對回逐字稿哪一句（逐字稿沒有時間標記）。
+    用兩字詞重疊比例找最像的一到兩句；知道影片長度時只找時間比例相近（前後 20%）的位置，避免配到別段的同一句口頭禪。
+    回 {score, offset, quote}；太不像（低於 threshold）回 None。"""
+    want = _bigrams(said)
+    if len(want) < 3 or not raw:
+        return None
+    sents = [(m.start(), m.group(0)) for m in re.finditer(r'[^。！？\n]+[。！？]?', raw)]
+    best = None
+    for j, (off, text) in enumerate(sents):
+        if sec is not None and duration:
+            ratio = off / max(1, len(raw))
+            if abs(ratio - sec / duration) > 0.2:
+                continue
+        chunk = text + (sents[j + 1][1] if j + 1 < len(sents) else '')
+        score = len(want & _bigrams(chunk)) / len(want)
+        own = len(want & _bigrams(text)) / len(want)     # 同分時選這一句本身就最像的起點
+        if best is None or (score, own) > (best[0], best[3]):
+            best = (score, off, chunk.strip()[:120], own)
+    if not best or best[0] < threshold:
+        return None
+    return {'score': round(best[0], 2), 'offset': best[1], 'quote': best[2]}

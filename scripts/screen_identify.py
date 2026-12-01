@@ -117,6 +117,7 @@ def main():
     import vocab_learn as vl
     vocab_rows = vl.load_rows()
     learned_names, learned_pairs = vl.adopted(vocab_rows)
+    print(f'提示裡的聽錯詞 {len(learned_pairs)} 個（只給聽到的詞，不給股名）')
     code_names = load_code_names()
     print(f'{day} 影片 {video.id}，{hms(video.duration_sec)}，分 {len(plan)} 段看畫面（fps={FPS}）')
     reader = Reader()
@@ -135,7 +136,7 @@ def main():
             why = '、'.join(f'{k} {v} 筆' for k, v in dropped.items())
             print(f'  {hms(start)}–{hms(end)} 第 {n + 1} 次：{len(got)} 個時刻' + (f'（丟掉：{why}）' if why else ''))
             foreign += [it for it in got if not_listed(it, code_names)]
-            reads.append(check_codes([it for it in got if not not_listed(it, code_names)], code_names))
+            reads.append(check_codes([it for it in got if not not_listed(it, code_names)], code_names, learned_pairs))
             for it in reads[-1]:   # 每次讀取的原始列（公開逐字稿本來就公開；之後調整合併規則不必再花請求）
                 print(f"    #{n + 1} {it['time']} {it['confidence']} {it['code']} {it['name']}｜{it.get('heard', '')}｜"
                       f"{it.get('scene')}/{it.get('target_match')}/{it.get('speech_kind')}")
@@ -215,7 +216,7 @@ def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration):
             results.append(None)
             continue
         foreign += [it for it in got if not_listed(it, code_names)]
-        checked = check_codes([it for it in got if not not_listed(it, code_names)], code_names)
+        checked = check_codes([it for it in got if not not_listed(it, code_names)], code_names, learned_pairs)
         results.append(checked)
         for it in checked:
             print(f"    重讀 {it['time']} {it['confidence']} {it['code']} {it['name']}｜{it.get('heard', '')}｜"

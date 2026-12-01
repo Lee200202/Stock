@@ -233,8 +233,8 @@ class Prompt(unittest.TestCase):
         self.assertIn(s.LAYOUT, s.SYSTEM)
         self.assertIn('0:15:00', p)
         self.assertIn('F. 說自己的買賣', p)
-        self.assertIn('「嘉公司」可能是甲公司', p)
-        self.assertIn('只是線索', p)
+        self.assertIn('「嘉公司」', p)
+        self.assertNotIn('甲公司', p)  # 2026/12/01：只給聽到的詞，股名照畫面抄
         self.assertNotIn('之前確認過', s.prompt(0, 900))
         self.assertIn('只回 JSON 陣列', p)
         self.assertIn('不是整句', p)

@@ -20,7 +20,8 @@ PATTERNS = [
     '（例：「現在要講一檔股票，是最委屈、最超跌」「這一檔股票跌多深，2025 跌到 800 多」）',
     'B. 序數或預告：「第一支可以買的股票」「再來第二支」「再告訴你們一檔」「給你看一隻」',
     'C. 接在 A、B 後面用「它／他」繼續評論同一檔（例：「它的營收年成長還是很高」「就是他嘛，我覺得他安全」）——和 A、B 算同一檔，只回一次',
-    'D. 有說名字但聽起來不像股名或可能聽錯（同音字、斷詞錯、怪的 KY 名稱；例：「一頂」＝宜鼎、「雅德客」＝亞德客、「行程」＝勤誠）',
+    # 2026/12/01 乾跑：範例裡的真實股名會被模型抄進 screen_name（群聯讀成勤誠、力旺 3529 寫成「3529 世芯-KY」），提示詞不放真實股名。
+    'D. 有說名字但聽起來不像股名或可能聽錯（同音字、斷詞錯、怪的 KY 名稱；聽起來像某家公司、但不是它正確的名稱）',
     'E. 只講族群或題材不說個股（例：「今天新增加了這一隻股票，叫做電源管理 IC」「記憶體只看這一支」）',
     'F. 說自己的買賣卻不說名字（例：「我賣的這一支股票，1580 塊買」「我買了一隻你們想不到的股票」）',
     # 2026/12/01 管理者：講者常拿一檔個股的線圖講葛蘭碧、季線、月線、缺口、量價，口頭不唸股名；
@@ -37,7 +38,7 @@ EXCLUDE = ('不用列：「這個電話／號碼／LINE」；「這個行情、�
 # 同日晚依外部 AI 的檢討加上場景與話題標籤、衝突不更正（技巧文件：docs/stock-skills/skills/stock-content-audit/references/screen-reading.md）。
 LAYOUT = (
     '看股名的固定技巧（這個節目的版面固定）：\n'
-    '1. K 線圖與報價視窗的左上角固定是「代號 名稱」（例：8210 勤誠、3661 世芯-KY、2303 聯電），先看左上角；'
+    '1. K 線圖與報價視窗的左上角固定是「代號 名稱」（四到六碼數字，後面接公司簡稱），先看左上角；'
     '代號與名稱分開照畫面抄，看清每一碼，不要用常見的大型股代號（2330 等）或聽到的音代替。\n'
     '2. 左上角沒有個股（只有講者、LINE 對話截圖、新聞頁、切換中）才看畫面其他地方的股名；都沒有就是「沒有顯示」。\n'
     '3. scene 記當時畫面：chart＝K 線圖、quote＝報價視窗、chat＝LINE／對話截圖、presenter＝只有講者、news＝新聞頁、'
@@ -54,11 +55,14 @@ SYSTEM = (
 
 
 def prompt(start, end, learned=()):
-    """learned：之前確認過的聽錯詞 [(聽到, 股名)]，只當待查線索（外部 AI 建議：不能拿來代替畫面）。"""
+    """learned：之前確認過的聽錯詞 [(聽到, 股名)]。
+    2026/12/01：提示裡只給「聽到的詞」，不給股名。之前寫成「『四星KY』可能是世芯-KY」，
+    模型在別的時刻也把畫面讀成世芯-KY（0:13:35 群聯、0:30:33 晶心科）；股名一律從畫面抄，配對到哪一檔留給 check_codes 事後核對。"""
     extra = ''
     if learned:
-        extra = ('\n- 之前確認過的聽錯詞（只是線索，仍以當時畫面為準）：'
-                 + '、'.join(f'「{h}」可能是{n}' for h, n in list(learned)[:20]))
+        words = list(dict.fromkeys(h for h, _ in learned))[:20]
+        extra = ('\n- 主持人以前講到股名時，這些詞是聽錯的（聽到這些音就照 D 類回報，股名與代號仍只照當時畫面左上角抄）：'
+                 + '、'.join(f'「{h}」' for h in words))
     return (
         f'影片範圍 {hms(start)} 到 {hms(end)}（時間一律從影片開頭算，不是從這一段開頭算）。\n'
         '要找的說法：\n- ' + '\n- '.join(PATTERNS) + extra + '\n\n'
@@ -228,8 +232,9 @@ def sounds_listed(name, code_names):
     return any(tuple(_syllables(n, whole=True)) == a for n in code_names.values())
 
 
-def check_codes(items, code_names):
+def check_codes(items, code_names, learned=()):
     listed = {norm(n) for n in code_names.values()}
+    known = {(norm(h), norm(n)) for h, n in learned}
     out = []
     for src in items:
         it = dict(src, identity_verified=False)
@@ -241,7 +246,8 @@ def check_codes(items, code_names):
         why = ''
         if not (verified and safe_scene):
             why = '身分或話題待核對'
-        elif it.get('speech_kind') == 'misheard' and heard and not name_variant(heard, it.get('name', '')):
+        elif (it.get('speech_kind') == 'misheard' and heard and not name_variant(heard, it.get('name', ''))
+              and (norm(heard), norm(it.get('name', ''))) not in known):
             # 聽錯的身分只靠模型說「同一檔」不夠：聽到的若是另一檔真股名，或音和畫面名稱不像，交給複核。
             if norm(heard) in listed:
                 why = f'主持人說的是另一檔股名「{heard}」'
@@ -406,6 +412,27 @@ def cue_note(start, end):
             '畫面左上角的代號與名稱照畫面抄，看不清楚就填模糊。')
 
 
+CONTEST_WINDOW = 45
+
+
+def contested(merged, seen, window=CONTEST_WINDOW):
+    """2026/12/01 乾跑：0:30:33 第一次讀世芯-KY、第二次讀晶心科，重讀又讀世芯-KY，合併後變成「清楚」的世芯-KY（畫面其實是晶心科）；
+    0:13:35 也是第一次世芯-KY、第二次 8299，重讀世芯-KY。同一支影片模型會反覆讀錯同一檔，兩票對一票不能當成一致。
+    所以：重讀合併後的清楚列，只要整段讀取或重讀在 window 秒內讀到別的代號，就降成模糊並列出所有讀到的代號。
+    window 和整段兩次讀取配對用的一樣（K 線圖常停留 20–40 秒）。"""
+    out = []
+    for it in merged:
+        if it.get('confidence') == '清楚' and it.get('code') and not explicit(it):
+            other = {o['code'] for o in seen if o.get('code') and o['code'] != it['code']
+                     and abs(o['sec'] - it['sec']) <= window}
+            if other:
+                codes = '／'.join(sorted({it['code']} | other))
+                it = dict(it, confidence='模糊', agreed=False,
+                          note=(f'整段與重讀讀到不同股：{codes}，不採多數；' + it.get('note', ''))[:100])
+        out.append(it)
+    return out
+
+
 def merge_cue(items, wins, results, pad=10):
     """純函式：整段讀取的 items 與每個重讀片段的結果合併成最終列表。
     results[k] 是第 k 個片段經過 check_codes 的觀測；None＝那次重讀失敗。
@@ -419,7 +446,8 @@ def merge_cue(items, wins, results, pad=10):
              if items[i].get('note', '').startswith(SINGLE) else items[i] for i in w['idx']]
         covered.update(w['idx'])
         got = results[k] if k < len(results) else None
-        merged = consensus(a, got or [], window=pad + 5)
+        # 比對範圍是全部整段讀取結果（不只這個片段），相鄰片段讀到別檔也算。
+        merged = contested(consensus(a, got or [], window=pad + 5), list(items) + (got or []))
         if got is None:
             merged = [dict(it, note=('前後 10 秒重讀失敗；' + it.get('note', ''))[:100])
                       if it.get('note', '').startswith('兩次讀取只有一次') else it for it in merged]

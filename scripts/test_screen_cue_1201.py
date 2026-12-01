@@ -13,14 +13,16 @@ os.environ.setdefault('GEMINI_API_KEY', 'offline')
 import screen_contracts as s  # noqa: E402
 from screen_refs import attach_transcript  # noqa: E402
 
-CODES = {'8210': '勤誠', '8299': '群聯', '5289': '宜鼎', '2313': '華通', '2454': '聯發科'}
+CODES = {'8210': '勤誠', '8299': '群聯', '5289': '宜鼎', '2313': '華通', '2454': '聯發科',
+         '3661': '世芯-KY', '6533': '晶心科'}
 
 
-def obs(sec, code, name, kind='deictic', conf='清楚', scene='chart', match='same', said='它跌是從季線開始跌', heard='它'):
+def obs(sec, code, name, kind='deictic', conf='清楚', scene='chart', match='same', said='它跌是從季線開始跌', heard='它',
+        learned=()):
     raw = dict(time=s.hms(sec), said=said, heard=heard, screen_code=code, screen_name=name, confidence=conf,
                scene=scene, target_match=match, speech_kind=kind, note='K線圖左上角')
     got, _ = s.parse_report(json.dumps([raw], ensure_ascii=False), 0, 4000)
-    return s.check_codes(got, CODES)[0]
+    return s.check_codes(got, CODES, learned)[0]
 
 
 class Prompt(unittest.TestCase):
@@ -128,6 +130,55 @@ class Merge(unittest.TestCase):
         out = s.merge_cue(first, s.cue_windows(first), [])
         self.assertTrue(out[0]['agreed'])
         self.assertTrue(s.explicit(out[0]))
+
+
+class HintGuard(unittest.TestCase):
+    """2026/12/01 乾跑：提示詞範例與學到的聽錯詞裡的真實股名被模型抄進畫面名稱（群聯讀成勤誠、力旺寫成世芯-KY）。"""
+    REAL = ('勤誠', '世芯', '聯電', '宜鼎', '亞德客', '群聯', '台積電')
+
+    def test_prompt_has_no_real_stock_names(self):
+        text = s.SYSTEM + s.prompt(0, 900)
+        for name in self.REAL:
+            self.assertNotIn(name, text, name)
+
+    def test_learned_hint_gives_heard_words_only(self):
+        p = s.prompt(0, 900, [('四星KY', '世芯-KY'), ('四星KY', '世芯-KY'), ('一頂', '宜鼎')])
+        self.assertIn('「四星KY」、「一頂」', p)
+        self.assertNotIn('世芯', p)
+        self.assertNotIn('宜鼎', p)
+        self.assertIn('只照當時畫面左上角抄', p)
+
+    def test_learned_pair_passes_sound_check(self):
+        kw = dict(kind='misheard', said='四星KY今天漲停', heard='四星KY')
+        plain = obs(900, '3661', '世芯-KY', heard='金星科', kind='misheard', said='金星科這邊有沒有')
+        self.assertEqual(plain['confidence'], '模糊')
+        learned = obs(900, '3661', '世芯-KY', learned=[('四星KY', '世芯-KY')], **kw)
+        self.assertEqual(learned['confidence'], '清楚')
+
+    def test_reread_cannot_outvote_a_conflict(self):
+        # 0:30:33：第一次世芯-KY、第二次晶心科，重讀世芯-KY → 不能變成清楚的世芯-KY
+        merged = s.consensus([obs(1833, '3661', '世芯-KY')], [obs(1833, '6533', '晶心科')])
+        wins = s.cue_windows(merged)
+        out = s.merge_cue(merged, wins, [[obs(1833, '3661', '世芯-KY', kind='teaching')]])
+        self.assertEqual({it['confidence'] for it in out}, {'模糊'})
+        a = [it for it in out if it['code'] == '3661'][0]
+        self.assertIn('不採多數', a['note'])
+        self.assertIn('3661／6533', a['note'])
+
+    def test_other_code_within_45s_blocks_upgrade(self):
+        # 0:13:35：第一次 0:13:42 世芯-KY、第二次 0:13:00 讀到 8299，重讀 0:13:35 世芯-KY
+        merged = s.consensus([obs(822, '3661', '世芯-KY')], [obs(780, '8299', '群聯')])
+        wins = s.cue_windows(merged)
+        self.assertEqual(len(wins), 2)  # 兩個片段分開，別檔在另一個片段也要算
+        out = s.merge_cue(merged, wins, [[], [obs(815, '3661', '世芯-KY')]])
+        a = [it for it in out if it['code'] == '3661'][0]
+        self.assertEqual(a['confidence'], '模糊')
+        self.assertIn('不採多數', a['note'])
+
+    def test_far_other_code_does_not_block(self):
+        merged = s.consensus([obs(1126, '5289', '宜鼎'), obs(1300, '8299', '群聯')], [])
+        out = s.merge_cue(merged, s.cue_windows(merged), [[obs(1128, '5289', '宜鼎')], [obs(1301, '8299', '群聯')]])
+        self.assertEqual([it['confidence'] for it in out], ['清楚', '清楚'])
 
 
 RAW = ('各位全國投資朋友大家好，昨天漲了1,800點。37837這一個低點沒有跌破。'

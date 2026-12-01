@@ -38,7 +38,7 @@ CUE_PAD = int(os.environ.get('SCREEN_CUE_PAD', '10'))
 CUE_MAX = int(os.environ.get('SCREEN_CUE_MAX', '24'))
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。
-from screen_contracts import (hms, parse_report, check_codes, consensus, explicit, dedupe, not_listed,
+from screen_contracts import (hms, parse_report, check_codes, consensus, explicit, dedupe, not_listed, neighbor_check,
                               cue_windows, merge_cue, needs_cue)
 from screen_runtime import Reader
 import importlib.util
@@ -152,6 +152,8 @@ def main():
         items.extend(merged)
     if CUE and items:
         items = cue_pass(reader, url, items, learned_pairs, code_names, foreign, video.duration_sec)
+    if PASSES > 1:
+        items = neighbor_check(items)
     items = dedupe(items)
     if foreign:
         print(f'不是台股個股、不列 {len(foreign)} 處：' + '、'.join(sorted({f"{it['time']} {it.get('name') or it.get('heard')}" for it in foreign})))

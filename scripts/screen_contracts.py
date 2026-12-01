@@ -256,6 +256,9 @@ def check_codes(items, code_names, learned=()):
         if it.get('confidence') == '清楚' and why:
             it['confidence'] = '模糊'
             it['note'] = (why + '；' + it.get('note', ''))[:100]
+        if official and not verified:
+            # 2026/12/01 乾跑：名稱讀錯時代號多半是對的（8299 寫成緯穎、5289 寫成寶桑），但仍不自動改名，只附上代號表名稱給複核。
+            it['note'] = (f"代號表 {it['code']}＝{official}；" + it.get('note', ''))[:100]
         # 衝突原樣保留，不能依任一方擅自把代號改成另一檔。
         out.append(it)
     return out
@@ -415,7 +418,7 @@ def cue_note(start, end):
 CONTEST_WINDOW = 45
 
 
-def contested(merged, seen, window=CONTEST_WINDOW):
+def contested(merged, seen, window=CONTEST_WINDOW, label='整段與重讀讀到不同股'):
     """2026/12/01 乾跑：0:30:33 第一次讀世芯-KY、第二次讀晶心科，重讀又讀世芯-KY，合併後變成「清楚」的世芯-KY（畫面其實是晶心科）；
     0:13:35 也是第一次世芯-KY、第二次 8299，重讀世芯-KY。同一支影片模型會反覆讀錯同一檔，兩票對一票不能當成一致。
     所以：重讀合併後的清楚列，只要整段讀取或重讀在 window 秒內讀到別的代號，就降成模糊並列出所有讀到的代號。
@@ -428,9 +431,19 @@ def contested(merged, seen, window=CONTEST_WINDOW):
             if other:
                 codes = '／'.join(sorted({it['code']} | other))
                 it = dict(it, confidence='模糊', agreed=False,
-                          note=(f'整段與重讀讀到不同股：{codes}，不採多數；' + it.get('note', ''))[:100])
+                          note=(f'{label}：{codes}，不採多數；' + it.get('note', ''))[:100])
         out.append(it)
     return out
+
+
+NEIGHBOR_WINDOW = 8
+
+
+def neighbor_check(items, window=NEIGHBOR_WINDOW):
+    """最後一關（2026/12/01 乾跑）：0:15:56 兩次整段讀取都讀成群聯（兩次一致、清楚），畫面其實是華通，4 秒後那一列就清楚讀到華通。
+    所有清楚的列（含兩次一致的），前後 window 秒內有任何一列讀到別的代號，就降成模糊。
+    window 和 consensus 判斷「附近讀到別檔」用的 8 秒一樣；12/01 正確的清楚列附近 8 秒內都沒有別檔。"""
+    return contested(items, items, window=window, label=f'前後 {window} 秒內讀到別檔')
 
 
 def merge_cue(items, wins, results, pad=10):

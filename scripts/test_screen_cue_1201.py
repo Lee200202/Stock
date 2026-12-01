@@ -181,6 +181,27 @@ class HintGuard(unittest.TestCase):
         self.assertEqual([it['confidence'] for it in out], ['清楚', '清楚'])
 
 
+    def test_neighbor_with_other_code_downgrades_agreed(self):
+        # 0:15:56 兩次都讀群聯（一致），0:16:00 清楚說出華通、畫面華通
+        agreed = s.consensus([obs(956, '8299', '群聯')], [obs(957, '8299', '群聯')])
+        named = s.consensus([obs(960, '2313', '華通', kind='explicit', said='華通又漲停了', heard='華通')], [])
+        out = s.neighbor_check(agreed + named)
+        a = [it for it in out if it['code'] == '8299'][0]
+        self.assertEqual(a['confidence'], '模糊')
+        self.assertIn('前後 8 秒內讀到別檔：2313／8299', a['note'])
+        self.assertTrue(s.explicit([it for it in out if it['code'] == '2313'][0]))
+
+    def test_neighbor_same_code_or_far_keeps_clear(self):
+        rows = s.consensus([obs(1126, '5289', '宜鼎'), obs(1131, '5289', '宜鼎'), obs(1150, '8299', '群聯')],
+                           [obs(1127, '5289', '宜鼎'), obs(1132, '5289', '宜鼎'), obs(1151, '8299', '群聯')])
+        self.assertEqual({it['confidence'] for it in s.neighbor_check(rows)}, {'清楚'})
+
+    def test_wrong_name_note_shows_code_table_name(self):
+        it = obs(780, '8299', '緯穎')
+        self.assertEqual(it['confidence'], '模糊')
+        self.assertTrue(it['note'].startswith('代號表 8299＝群聯；'))
+
+
 RAW = ('各位全國投資朋友大家好，昨天漲了1,800點。37837這一個低點沒有跌破。'
        '葛蘭碧移動平均八大法則四個賣點，三個在季線，一個在季線上。'
        '很多會員都說張總，我有這一檔股票，今天來到季線，可不可以賣一次？'

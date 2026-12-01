@@ -32,7 +32,7 @@ FPS = float(os.environ.get('SCREEN_FPS', '0.5'))          # 兩秒一張畫面�
 CONFIDENCE = ('清楚', '模糊', '沒有顯示')
 # 每段讀幾次（2026/11/12 管理者同意兩次一致才算清楚；設 1 回到單次讀取）。
 PASSES = max(1, int(os.environ.get('SCREEN_PASSES', '2')))
-# 2026/12/01：第二次讀取改成「前後 10 秒重讀」（SCREEN_CUE=off 回到整段讀兩次）。
+# 2026/12/01：整段讀兩次後，兩次沒配成一對的時刻再「前後 10 秒重讀」確認（SCREEN_CUE=off 關掉重讀）。
 CUE = os.environ.get('SCREEN_CUE', 'on').strip().lower() != 'off' and PASSES >= 2
 CUE_PAD = int(os.environ.get('SCREEN_CUE_PAD', '10'))
 CUE_MAX = int(os.environ.get('SCREEN_CUE_MAX', '24'))
@@ -124,8 +124,6 @@ def main():
     for start, end in plan:
         reads = []
         for n in range(PASSES):
-            if CUE and reads:
-                break                       # 重讀模式：整段只要成功一次，第二次改在後面讀各時刻前後 10 秒
             try:
                 got, dropped = parse_report(reader.read(url, start, end, learned_pairs), start, end)
             except RuntimeError as exc:
@@ -144,7 +142,7 @@ def main():
         if not reads:
             errors.append(f'{hms(start)}–{hms(end)} 讀取失敗')
             continue
-        if PASSES == 1 or CUE:
+        if PASSES == 1:
             merged = reads[0]
         else:
             merged = consensus(reads[0], reads[1] if len(reads) > 1 else [])
@@ -199,7 +197,7 @@ def main():
 
 
 def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration):
-    """前後 10 秒重讀（2026/12/01 管理者）：每個要看畫面的時刻再讀一次附近片段，當作第二次讀取。
+    """前後 10 秒重讀（2026/12/01 管理者）：兩次整段讀取沒配成一對的時刻，再讀一次附近片段確認。
     重讀失敗或超過上限都不算整段失敗（那一段已經讀到），只是那幾處維持「只讀到一次」。"""
     wins = cue_windows(items, pad=CUE_PAD, limit=CUE_MAX, ceil=duration)
     skipped = sum(1 for it in items if needs_cue(it)) - sum(len(w['idx']) for w in wins)

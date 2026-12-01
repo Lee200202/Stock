@@ -13,7 +13,7 @@ os.environ.setdefault('GEMINI_API_KEY', 'offline')
 import screen_contracts as s  # noqa: E402
 from screen_refs import attach_transcript  # noqa: E402
 
-CODES = {'8210': '勤誠', '8299': '群聯', '5289': '宜鼎', '2313': '華通'}
+CODES = {'8210': '勤誠', '8299': '群聯', '5289': '宜鼎', '2313': '華通', '2454': '聯發科'}
 
 
 def obs(sec, code, name, kind='deictic', conf='清楚', scene='chart', match='same', said='它跌是從季線開始跌', heard='它'):
@@ -99,6 +99,29 @@ class Merge(unittest.TestCase):
         late = [it for it in out if it['code'] == '5289'][0]
         self.assertEqual(late['confidence'], '模糊')
         self.assertIn('超過重讀上限', late['note'])
+
+    def test_agreed_pairs_are_not_reread(self):
+        a = [obs(771, '8210', '勤誠', kind='teaching')]
+        b = [obs(780, '8210', '勤誠', kind='teaching')]
+        merged = s.consensus(a, b)
+        self.assertTrue(merged[0]['agreed'])
+        self.assertEqual(s.cue_windows(merged), [])
+
+    def test_single_read_restored_then_confirmed(self):
+        # 12/01：第二次整段讀取回空，第一次的清楚被降成模糊；重讀讀到同一檔就恢復清楚
+        merged = s.consensus([obs(1126, '5289', '宜鼎')], [])
+        self.assertEqual(merged[0]['confidence'], '模糊')
+        wins = s.cue_windows(merged)
+        self.assertEqual(len(wins), 1)
+        out = s.merge_cue(merged, wins, [[obs(1128, '5289', '宜鼎')]])
+        self.assertEqual(out[0]['confidence'], '清楚')
+        self.assertTrue(out[0]['agreed'])
+        self.assertNotIn('只有一次', out[0]['note'])
+
+    def test_teaching_with_name_said_counts_as_explicit(self):
+        it = obs(2212, '2454', '聯發科', kind='teaching', said='聯發科碰到季線了沒', heard='聯發科')
+        self.assertTrue(s.explicit(it))
+        self.assertFalse(s.needs_cue(it))
 
     def test_explicit_untouched(self):
         first = [obs(300, '8299', '群聯', kind='explicit', said='我要買群聯', heard='群聯')]

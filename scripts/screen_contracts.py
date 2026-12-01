@@ -257,7 +257,8 @@ def check_codes(items, code_names):
 
 def explicit(it):
     # 模型偶爾把說對名字的標成 misheard（heard 就是畫面名稱）：只要 heard 與畫面同名，也算說出名稱。
-    kind_ok = it.get('speech_kind') == 'explicit' or (it.get('speech_kind') == 'misheard'
+    # 2026/12/01 乾跑：加了 teaching 之後，模型把「聯發科碰到季線了沒」這類有唸股名的也標成 teaching，所以一樣看 heard。
+    kind_ok = it.get('speech_kind') == 'explicit' or (it.get('speech_kind') in ('misheard', 'teaching')
                                                      and name_variant(it.get('heard', ''), it.get('name', '')))
     if not (it.get('identity_verified') and it.get('confidence') == '清楚' and kind_ok and it.get('target_match') == 'same'):
         return False
@@ -364,14 +365,16 @@ def dedupe(items):
 
 
 # ---- 2026/12/01 管理者：前後 10 秒重讀與對回逐字稿 ----
-# 以前每一段 15 分鐘讀兩次、兩次一致才算清楚；12/01 第二次讀 0:15–0:30 整段回空，第一次的 14 處全被降成模糊。
-# 改成：整段讀一次，再對要看畫面的時刻讀它前後 10 秒（短片段、每秒一張），用這次重讀當第二次讀取。
+# 每一段 15 分鐘仍讀兩次（兩次的聯集顧召回），兩次一致的直接採用；
+# 兩次沒配到的時刻（12/01 第二次讀 0:15–0:30 整段回空，第一次的 14 處全被降成模糊）再讀它前後 10 秒（短片段、每秒一張）確認。
+# 12/01 乾跑過「整段只讀一次＋重讀」：0:12:51 勤誠那一處第一次沒被回報，重讀也就救不回來，所以整段讀兩次要留著。
 CUE_PRIORITY = {'teaching': 0, 'deictic': 0, 'misheard': 0, 'other': 1, 'explicit': 2}
+SINGLE = '兩次讀取只有一次讀到這一檔；'
 
 
 def needs_cue(it):
-    """要不要重讀：畫面上有讀到股名或代號、而且不是已核對的「清楚說出名字」（那種之後本來就不寫列）。"""
-    return bool(it.get('code') or it.get('name')) and not explicit(it)
+    """要不要重讀：畫面上有讀到股名或代號、兩次整段讀取沒配成一對，而且不是已核對的「清楚說出名字」（那種之後本來就不寫列）。"""
+    return bool(it.get('code') or it.get('name')) and not it.get('agreed') and not explicit(it)
 
 
 def cue_windows(items, pad=10, max_span=60, limit=24, floor=0, ceil=None):
@@ -411,7 +414,9 @@ def merge_cue(items, wins, results, pad=10):
     - 需要重讀但超過上限沒排到：清楚降成模糊，寫「超過重讀上限」。"""
     covered, out = set(), []
     for k, w in enumerate(wins):
-        a = [items[i] for i in w['idx']]
+        # 只因「兩次整段讀取只有一次讀到」被降級的，先還原成那一次的清楚，再和重讀結果配對（規則同兩次讀取）。
+        a = [dict(items[i], confidence='清楚', note=items[i]['note'][len(SINGLE):])
+             if items[i].get('note', '').startswith(SINGLE) else items[i] for i in w['idx']]
         covered.update(w['idx'])
         got = results[k] if k < len(results) else None
         merged = consensus(a, got or [], window=pad + 5)
@@ -422,8 +427,9 @@ def merge_cue(items, wins, results, pad=10):
     for i, it in enumerate(items):
         if i in covered:
             continue
-        it = dict(it, agreed=not needs_cue(it))
-        if needs_cue(it) and it.get('confidence') == '清楚':
+        pending = needs_cue(it)
+        it = dict(it, agreed=it.get('agreed', not pending))
+        if pending and it.get('confidence') == '清楚':
             it['confidence'] = '模糊'
             it['note'] = ('超過重讀上限，只讀到一次；' + it.get('note', ''))[:100]
         out.append(it)

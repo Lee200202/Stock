@@ -12,11 +12,16 @@
     python scripts/daily_review/screen_refs.py vocab-set --heard 四星KY --name 世芯-KY --state 已採用 --note "原稿 0:03:17 同一段在談世芯-KY"
         對照原稿確認聽錯詞：已採用（之後聽打與畫面辨識都會用）／不採用。
 
+同一天有兩支以上影片（直播中斷重開，2026/12/03 起）：每一列的「時間」是那一支影片從頭算，「影片ID」是那一支，
+「說明」開頭寫「影片=第N支」；list 每列另加「影片」（第N支）與「全天時間」（依各支長度接起來的時間線）。
+set／set-batch 的時間寫成「第2支 0:05:12」指定是哪一支；只寫「0:05:12」會標到所有影片的同一時間。
+
 「把握」欄：清楚＝畫面清楚顯示名稱或代號且就是主持人在談的那一檔；模糊；沒有顯示（畫面沒有個股，可能設備或切換問題）。
 「狀態」欄：待核對（剛寫入）→ 雲端複核核對後改成上面四種之一；整天一列「無」＝沒有需要看畫面的地方，「失敗」＝Gemini 沒讀到。
 """
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 
@@ -31,20 +36,56 @@ def day_rows(rows, day):
     return [dict(r, _row=i) for i, r in enumerate(rows, 2) if norm_day(r.get('日期')) == day]
 
 
+PART = re.compile(r'^影片=第(\d+)支')
+PART_TIME = re.compile(r'^第\s*(\d+)\s*支\s+(\S+)$')
+
+
+def part_of(r):
+    """純函式：這一列是第幾支影片（說明開頭「影片=第N支」；沒有就是第 1 支）。"""
+    m = PART.match(str(r.get('說明') or ''))
+    return int(m.group(1)) if m else 1
+
+
+def match_time(r, key):
+    """純函式：set／set-batch 的時間鍵對不對得上這一列。「第2支 0:05:12」要同一支；只寫時間就比時間。"""
+    m = PART_TIME.match(str(key).strip())
+    if m:
+        return part_of(r) == int(m.group(1)) and r.get('時間') == m.group(2)
+    return r.get('時間') == str(key).strip()
+
+
 def attach_transcript(rows, raw):
     """純函式（2026/12/01 管理者：畫面時間要和逐字稿對得上）：每一列加「原稿對應」＝逐字稿裡最像「講者原話」的一兩句。
-    逐字稿沒有時間標記，所以用影片長度比例限定位置；影片長度用當天最後一列的時間估（列數太少就不限）。"""
+    逐字稿沒有時間標記，所以用影片長度比例限定位置；影片長度用當天最後一列的時間估（列數太少就不限）。
+    2026/12/03：多支影片的逐字稿是依先後接成一份，所以先把各支的時間接成全天時間線再比例定位；
+    每支長度用那一支最後一列的時間估。每列加「影片」「全天時間」，複核可以照時間線看兩支各講了什麼。"""
     import sys
     from pathlib import Path as _P
     sys.path.insert(0, str(_P(__file__).resolve().parents[1]))
-    from screen_contracts import align_transcript, to_sec
+    from screen_contracts import align_transcript, to_sec, hms
+    parts = sorted({part_of(r) for r in rows})
+    multi = len(parts) > 1
+    length = {}
+    for r in rows:
+        sec = to_sec(r.get('時間'))
+        if sec is not None:
+            length[part_of(r)] = max(length.get(part_of(r), 0), sec * 1.05)
+    offset, acc = {}, 0
+    for n in parts:
+        offset[n] = acc
+        acc += length.get(n, 0)
     secs = [to_sec(r.get('時間')) for r in rows]
     secs = [s for s in secs if s is not None]
-    duration = max(secs) * 1.05 if len(secs) >= 5 else None
+    duration = (acc if multi else max(secs) * 1.05) if len(secs) >= 5 else None
     out = []
     for r in rows:
-        hit = align_transcript(r.get('講者原話', ''), raw, to_sec(r.get('時間')), duration) if raw else None
-        out.append(dict(r, 原稿對應=hit['quote'] if hit else '', 原稿對應分數=hit['score'] if hit else 0))
+        sec = to_sec(r.get('時間'))
+        whole = None if sec is None else sec + offset.get(part_of(r), 0)
+        hit = align_transcript(r.get('講者原話', ''), raw, whole, duration) if raw else None
+        extra = {'影片': f'第{part_of(r)}支', '全天時間': hms(whole) if whole is not None else ''} if multi else {}
+        out.append(dict(r, **extra, 原稿對應=hit['quote'] if hit else '', 原稿對應分數=hit['score'] if hit else 0))
+    if multi:
+        out.sort(key=lambda r: (part_of(r), to_sec(r.get('時間')) or 0))
     return out
 
 
@@ -65,7 +106,7 @@ def main():
     p.add_argument('--state', required=True); p.add_argument('--note', default='')
     # 2026/11/12：一列一列 set 會每次重讀整張表，46 列撞到 Sheets 每分鐘讀取上限（429）；一次標完用 set-batch。
     p = sub.add_parser('set-batch'); p.add_argument('--date', required=True)
-    p.add_argument('--file', required=True, help='TSV：時間<TAB>狀態<TAB>說明，一列一筆')
+    p.add_argument('--file', required=True, help='TSV：時間<TAB>狀態<TAB>說明，一列一筆（多支影片寫「第2支 0:05:12」）')
     p = sub.add_parser('vocab-list'); p.add_argument('--date', default='')
     p = sub.add_parser('vocab-set'); p.add_argument('--heard', required=True); p.add_argument('--name', required=True)
     p.add_argument('--state', required=True, choices=('已採用', '不採用')); p.add_argument('--note', default='')
@@ -90,7 +131,7 @@ def main():
     if a.state not in STATES:
         raise SystemExit('狀態只能是：' + '、'.join(STATES))
     head, rows = rows_of(ws)
-    hit = [r for r in day_rows(rows, day) if r.get('時間') == a.time]
+    hit = [r for r in day_rows(rows, day) if match_time(r, a.time)]
     if not hit:
         raise SystemExit(f'{day} {a.time} 沒有這一列')
     stamp = now().strftime('%Y/%m/%d %H:%M')
@@ -122,7 +163,7 @@ def set_batch(ws, day, text):
     stamp = now().strftime('%Y/%m/%d %H:%M')
     data, done, missing = [], [], []
     for t, state, note in items:
-        hit = [r for r in mine if r.get('時間') == t]
+        hit = [r for r in mine if match_time(r, t)]
         if not hit:
             missing.append(t)
             continue

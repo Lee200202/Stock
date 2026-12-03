@@ -1955,7 +1955,10 @@ def today_pipeline_inputs(ss, target):
         _, chosen = select_transcript_row(rows, '', target.strftime('%Y/%m/%d'))
         done[ready['id']] = str(chosen.get('處理狀態') or '')
         return [ready], done
-    return [v for v in fetch_feed() if is_target(v['title']) and v['date'] == target], done
+    found = [v for v in fetch_feed() if is_target(v['title']) and v['date'] == target]
+    # 2026/12/03 直播中斷重開，同一天有兩支影片：取稿流程會等兩支都聽打完才接成一份原稿（影片ID 記第一支，
+    # 來源別名記全部）。這裡原稿還沒落地，只留一支等待，不能每支各開一列、各跑一次判讀。清單新的在前，最後一支是第一支。
+    return found[-1:], done
 
 
 def no_show_state(ss, target):

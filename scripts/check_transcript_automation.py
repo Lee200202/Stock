@@ -195,7 +195,7 @@ class Checks(unittest.TestCase):
                   video(ended_at=None), video(duration_sec=0),
                   video(privacy="private"), video()):
             with self.subTest(status=v.status_text(at("11:05"))):
-                self.mock("find_video", return_value=v)
+                self.mock("find_videos", return_value=[v])
                 with self.assertRaises(t.NotReadyYet):
                     t.tick(object(), DAY, False, {})
         transcriber.assert_not_called()

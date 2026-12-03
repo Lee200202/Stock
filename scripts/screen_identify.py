@@ -55,7 +55,9 @@ def completed_batch(rows, day, source=''):
         except ValueError:
             return False
     matching = [r for r in rows if r.get('日期') and same_day(r)
-                and (not source or source.startswith('MANUAL-') or r.get('影片ID') == source)]
+                and (not source or source.startswith('MANUAL-') or r.get('影片ID') == source
+                     # 2026/12/03：多支影片那一批，第 2 支起的列記自己的影片 ID，說明開頭是「影片=第N支」
+                     or str(r.get('說明') or '').startswith('影片=第'))]
     if not matching:
         return None
     stamp = max(str(r.get('建立時間') or '') for r in matching)
@@ -103,25 +105,96 @@ def main():
     if a.check_only:
         print(f'{day} 尚無完整辨識結果；只查狀態，不執行模型')
         return 0
-    video = tx.find_video(target, require_details=True)
-    if not video:
+    # 2026/12/03 管理者：直播中斷重開會有兩支以上影片。逐字稿要每一支都聽打完才接成一份寫入（取稿流程），
+    # 畫面辨識也等每一支都回放就緒才開始，逐支讀完後一次寫入；每一列記是哪一支影片、那一支影片從頭算的時間。
+    videos = tx.find_videos(target, require_details=True)
+    if not videos:
         print(f'{day} 找不到當天的直播影片；不辨識')
         return 75 if expected_source else 0
+    video = videos[0]
     if expected_source and not expected_source.startswith('MANUAL-') and video.id != expected_source:
         raise RuntimeError('就緒來源與目前頻道影片不一致，未啟動辨識；下次重新核對')
-    if not video.is_ready(datetime.now(tx.TAIPEI)):
-        print(f'{day} 回放還沒處理好（{video.status_text(datetime.now(tx.TAIPEI))}）；下一輪再試')
+    now_tp = datetime.now(tx.TAIPEI)
+    waiting = [(n, v) for n, v in enumerate(videos, 1) if not v.is_ready(now_tp)]
+    if waiting:
+        print(f'{day} 回放還沒處理好（'
+              + '；'.join((f'第 {n} 支' if len(videos) > 1 else '') + v.status_text(now_tp) for n, v in waiting)
+              + '）；下一輪再試')
         return 75 if expected_source else 0
-    url = f'https://www.youtube.com/watch?v={video.id}'
-    plan = tx.plan_segments(video.duration_sec, SEGMENT_SECONDS)
     import vocab_learn as vl
     vocab_rows = vl.load_rows()
     learned_names, learned_pairs = vl.adopted(vocab_rows)
     print(f'提示裡的聽錯詞 {len(learned_pairs)} 個（只給聽到的詞，不給股名）')
     code_names = load_code_names()
-    print(f'{day} 影片 {video.id}，{hms(video.duration_sec)}，分 {len(plan)} 段看畫面（fps={FPS}）')
     reader = Reader()
     items, errors, foreign = [], [], []
+    if len(videos) > 1:
+        print(f'{day} 同一天有 {len(videos)} 支影片，依開播先後逐支辨識，全部讀完才寫入')
+    offset = 0
+    # 前後 10 秒重讀的上限是整天共用，依各支影片長度分配（不能每支各用一份，否則請求數會超過 SCREEN_MAX_REQUESTS）。
+    cue_left, dur_left = CUE_MAX, sum(v.duration_sec for v in videos)
+    for n, v in enumerate(videos, 1):
+        tag = f'第 {n} 支' if len(videos) > 1 else ''
+        share = cue_left if n == len(videos) else -(-cue_left * v.duration_sec // max(dur_left, 1))
+        got, bad = read_video(reader, v, tx.plan_segments(v.duration_sec, SEGMENT_SECONDS),
+                              learned_pairs, code_names, foreign, day, tag, cue_limit=share)
+        cue_left -= share
+        dur_left -= v.duration_sec
+        for it in got:
+            it.update(video_id=v.id, part=n, offset=offset)
+        items += got
+        errors += [tag + e for e in bad]
+        offset += v.duration_sec
+    if foreign:
+        print(f'不是台股個股、不列 {len(foreign)} 處：' + '、'.join(sorted({f"{it['time']} {it.get('name') or it.get('heard')}" for it in foreign})))
+    stamp = now().strftime('%Y/%m/%d %H:%M:%S')
+    for it in items:
+        print(f"  {('第' + str(it['part']) + '支 ') if len(videos) > 1 else ''}{it['time']} {it['confidence']} {it['code']} {it['name']}｜{it.get('heard', '')}｜{it['said']}｜"
+              f"{it.get('scene')}/{it.get('target_match')}/{it.get('speech_kind')} {it['note']}"
+              + ('（有說出名稱，不列）' if explicit(it) else ''))
+    known = list(tx.VOCABULARY.split(',')) + learned_names + known_day_names(tx, day)
+    new_words = vl.learn(items, known, learned_pairs, code_names)
+    seen = {(r.get('類型'), r.get('聽到'), r.get('股名')) for r in vocab_rows}
+    new_words = [w for w in new_words if (w['類型'], w['聽到'], w['股名']) not in seen]
+    for w in new_words:
+        print(f"  學到{w['類型']}：{w['聽到']} → {w['股名']} {w['代號']}（{w['次數']} 次，{w['時間']}）")
+    explicit_n = sum(1 for it in items if explicit(it))
+    items = [it for it in items if not explicit(it)]
+    print(f'有說出名稱的 {explicit_n} 處不列；要看畫面的 {len(items)} 處')
+    result_path = Path(os.environ.get('SCREEN_RESULT_PATH', f'scratch/screen-identify/results-{time.time_ns()}.json'))
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    result_path.write_text(json.dumps({'date': day, 'video_id': video.id, 'video_ids': [v.id for v in videos], 'complete': not errors,
+                                      'items': items, 'failed_segments': len(errors)}, ensure_ascii=False, indent=2), encoding='utf-8')
+
+    head = LOG_TABS[TAB]
+    rows = [{'建立時間': stamp, '日期': day, '影片ID': it.get('video_id', video.id), '時間': it['time'], '講者原話': it['said'],
+             '畫面股名': it['name'], '代號': it['code'], '把握': it['confidence'], '說明': ((f"影片=第{it['part']}支；" if len(videos) > 1 else '') + f"scene={it.get('scene')}；topic={it.get('target_match')}；{it['note']}")[:160], '狀態': '待核對', '處理說明': ''}
+            for it in items]
+    if not rows:
+        rows = [{'建立時間': stamp, '日期': day, '影片ID': video.id, '時間': '', '講者原話': '', '畫面股名': '', '代號': '', '把握': '',
+                 '說明': '；'.join(errors)[:300] if errors else '整支影片沒有找到要看畫面才知道股名的地方',
+                 '狀態': '失敗' if errors and not items else '無', '處理說明': ''}]
+    elif errors:
+        rows.append({'建立時間': stamp, '日期': day, '影片ID': video.id, '時間': '', '講者原話': '', '畫面股名': '', '代號': '',
+                     '把握': '', '說明': ('部分片段失敗：' + '；'.join(errors))[:300], '狀態': '部分失敗', '處理說明': ''})
+    print(f'模型：{"、".join(reader.used) or "無"}；寫入 {len(rows)} 列' + ('（試跑，不寫入）' if a.dry_run else ''))
+    if ws is not None:
+        ws.append_rows([[r.get(h, '') for h in head] for r in rows], value_input_option='RAW')
+    if log is not None and new_words:
+        vws = log.worksheet(vl.TAB)
+        vws.append_rows([[vocab_row(w, stamp, day).get(h, '') for h in vl.HEAD] for w in new_words], value_input_option='RAW')
+        print(f'詞庫學習寫入 {len(new_words)} 列')
+    if not errors and ws is not None:
+        work_completion.record_completion('screen', day, source=expected_source or video.id)
+    return 1 if errors else 0  # 部分失敗也必須在 Actions 顯示不完整
+
+
+def read_video(reader, video, plan, learned_pairs, code_names, foreign, day, tag='', cue_limit=CUE_MAX):
+    """讀一支影片：每段整段讀兩次並配對，再前後 10 秒重讀，最後鄰近檢查與去重。
+    回 (items, errors)；items 的時間都是這一支影片從頭算（多支影片不能混在一起比時間）。"""
+    url = f'https://www.youtube.com/watch?v={video.id}'
+    print(f'{day} {tag}影片 {video.id}，{hms(video.duration_sec)}，分 {len(plan)} 段看畫面（fps={FPS}）')
+    items, errors = [], []
     for start, end in plan:
         reads = []
         for n in range(PASSES):
@@ -151,58 +224,17 @@ def main():
                   + ('（第二次失敗，清楚全部降成模糊）' if len(reads) < 2 else ''))
         items.extend(merged)
     if CUE and items:
-        items = cue_pass(reader, url, items, learned_pairs, code_names, foreign, video.duration_sec)
+        items = cue_pass(reader, url, items, learned_pairs, code_names, foreign, video.duration_sec, cue_limit)
     if PASSES > 1:
         items = neighbor_check(items)
     items = dedupe(items)
-    if foreign:
-        print(f'不是台股個股、不列 {len(foreign)} 處：' + '、'.join(sorted({f"{it['time']} {it.get('name') or it.get('heard')}" for it in foreign})))
-    stamp = now().strftime('%Y/%m/%d %H:%M:%S')
-    for it in items:
-        print(f"  {it['time']} {it['confidence']} {it['code']} {it['name']}｜{it.get('heard', '')}｜{it['said']}｜"
-              f"{it.get('scene')}/{it.get('target_match')}/{it.get('speech_kind')} {it['note']}"
-              + ('（有說出名稱，不列）' if explicit(it) else ''))
-    known = list(tx.VOCABULARY.split(',')) + learned_names + known_day_names(tx, day)
-    new_words = vl.learn(items, known, learned_pairs, code_names)
-    seen = {(r.get('類型'), r.get('聽到'), r.get('股名')) for r in vocab_rows}
-    new_words = [w for w in new_words if (w['類型'], w['聽到'], w['股名']) not in seen]
-    for w in new_words:
-        print(f"  學到{w['類型']}：{w['聽到']} → {w['股名']} {w['代號']}（{w['次數']} 次，{w['時間']}）")
-    explicit_n = sum(1 for it in items if explicit(it))
-    items = [it for it in items if not explicit(it)]
-    print(f'有說出名稱的 {explicit_n} 處不列；要看畫面的 {len(items)} 處')
-    result_path = Path(os.environ.get('SCREEN_RESULT_PATH', f'scratch/screen-identify/results-{time.time_ns()}.json'))
-    result_path.parent.mkdir(parents=True, exist_ok=True)
-    result_path.write_text(json.dumps({'date': day, 'video_id': video.id, 'complete': not errors,
-                                      'items': items, 'failed_segments': len(errors)}, ensure_ascii=False, indent=2), encoding='utf-8')
-
-    head = LOG_TABS[TAB]
-    rows = [{'建立時間': stamp, '日期': day, '影片ID': video.id, '時間': it['time'], '講者原話': it['said'],
-             '畫面股名': it['name'], '代號': it['code'], '把握': it['confidence'], '說明': f"scene={it.get('scene')}；topic={it.get('target_match')}；{it['note']}"[:160], '狀態': '待核對', '處理說明': ''}
-            for it in items]
-    if not rows:
-        rows = [{'建立時間': stamp, '日期': day, '影片ID': video.id, '時間': '', '講者原話': '', '畫面股名': '', '代號': '', '把握': '',
-                 '說明': '；'.join(errors)[:300] if errors else '整支影片沒有找到要看畫面才知道股名的地方',
-                 '狀態': '失敗' if errors and not items else '無', '處理說明': ''}]
-    elif errors:
-        rows.append({'建立時間': stamp, '日期': day, '影片ID': video.id, '時間': '', '講者原話': '', '畫面股名': '', '代號': '',
-                     '把握': '', '說明': ('部分片段失敗：' + '；'.join(errors))[:300], '狀態': '部分失敗', '處理說明': ''})
-    print(f'模型：{"、".join(reader.used) or "無"}；寫入 {len(rows)} 列' + ('（試跑，不寫入）' if a.dry_run else ''))
-    if ws is not None:
-        ws.append_rows([[r.get(h, '') for h in head] for r in rows], value_input_option='RAW')
-    if log is not None and new_words:
-        vws = log.worksheet(vl.TAB)
-        vws.append_rows([[vocab_row(w, stamp, day).get(h, '') for h in vl.HEAD] for w in new_words], value_input_option='RAW')
-        print(f'詞庫學習寫入 {len(new_words)} 列')
-    if not errors and ws is not None:
-        work_completion.record_completion('screen', day, source=expected_source or video.id)
-    return 1 if errors else 0  # 部分失敗也必須在 Actions 顯示不完整
+    return items, errors
 
 
-def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration):
+def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration, limit=CUE_MAX):
     """前後 10 秒重讀（2026/12/01 管理者）：兩次整段讀取沒配成一對的時刻，再讀一次附近片段確認。
     重讀失敗或超過上限都不算整段失敗（那一段已經讀到），只是那幾處維持「只讀到一次」。"""
-    wins = cue_windows(items, pad=CUE_PAD, limit=CUE_MAX, ceil=duration)
+    wins = cue_windows(items, pad=CUE_PAD, limit=max(0, limit), ceil=duration)
     skipped = sum(1 for it in items if needs_cue(it)) - sum(len(w['idx']) for w in wins)
     print(f'前後 {CUE_PAD} 秒重讀：{len(wins)} 段（涵蓋 {sum(len(w["idx"]) for w in wins)} 處）')
     results = []

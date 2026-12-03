@@ -28,7 +28,7 @@ class NoonCutoffTests(unittest.TestCase):
             self.enterContext(patch.object(T, name, replacement))
         self.enterContext(patch.object(T, 'read_state', return_value=(None, [], 2, {})))
         self.marked = self.enterContext(patch.object(T, 'already_marked_no_show', return_value=False))
-        self.find = self.enterContext(patch.object(T, 'find_video', return_value=None))
+        self.find = self.enterContext(patch.object(T, 'find_videos', return_value=[]))
         self.write = self.enterContext(patch.object(T, 'write_status_log'))
         self.transcriber = self.enterContext(patch.object(T, 'Transcriber'))
 
@@ -65,7 +65,7 @@ class NoonCutoffTests(unittest.TestCase):
         video = Mock(title='當日節目', detailed=True, duration_sec=100,
                      status_text=lambda _: '直播中')
         video.is_ready.return_value = False
-        self.find.return_value = video
+        self.find.return_value = [video]
         self.assertEqual(T.cmd_auto(self.args), 0)
         self.write.assert_not_called()
         self.transcriber.assert_not_called()

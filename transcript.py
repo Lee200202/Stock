@@ -601,15 +601,18 @@ def write_status_log(ss, kind: str, detail: str = ""):
         log(f"（系統狀態寫入失敗，不影響本次結果：{e}）")
 
 
-def save_transcript(ss, video, date_str, text, source, note=""):
-    """把日期與逐字稿寫進「影片清單」。同一天已經有列就更新，沒有就新增。"""
+def save_transcript(ss, video, date_str, text, source, note="", extends=False):
+    """把日期與逐字稿寫進「影片清單」。同一天已經有列就更新，沒有就新增。
+    video["aliases"]：多支影片時全部的影片 ID，寫進「來源別名」。
+    extends：既有自動原稿少了後來出現的影片，這次是補齊的完整稿（仍只追加新列，不覆寫）。"""
     ws, header, idx, row = read_state(ss, video.get("id", ""), date_str)
     if any(h not in header for h in FULL_HEADER):
         raise RuntimeError('影片清單缺必要欄位，尚未寫入；請核對表頭')
     if source == SRC_AUTO:
         if source_of(row) in (SRC_MANUAL, SRC_HOLD):
             raise Done('聽打期間收到手動投稿／保留，保留人工內容，自動結果不覆蓋。')
-        if len(str(row.get(COL_RAW) or '').strip()) >= MIN_TRANSCRIPT:
+        if len(str(row.get(COL_RAW) or '').strip()) >= MIN_TRANSCRIPT and not (
+                extends and set(video.get("aliases") or ()) - covered_ids(row)):
             raise Done('聽打期間已有完整原稿，本次不重複寫入。')
         # Sheets API 沒有與 GAS 共用的 compare-and-swap。自動結果只追加，
         # 即使人工在這次讀取後才貼稿，也不會覆寫它。三端選列均手動優先。
@@ -626,6 +629,7 @@ def save_transcript(ss, video, date_str, text, source, note=""):
         COL_UPDATED: now,
         COL_SHA: sha256(body),
         COL_SOURCE: source,
+        COL_ALIAS: ",".join(video.get("aliases") or ()),
         COL_POLISHED: '',
         '排版稿JSON': '', '排版稿指紋': '', '排版稿方式': '',
     }
@@ -667,6 +671,7 @@ class Video:
     privacy: str = "public"
     ended_at: datetime = None
     detailed: bool = field(default=False)
+    started_at: datetime = None      # 實際開播時間；同一天有多支影片時依它排先後
 
     def __post_init__(self):
         if not self.url:
@@ -808,7 +813,7 @@ def fetch_video_details(ids):
             live_status=sn.get("liveBroadcastContent", "none") or "none",
             privacy=(v.get("status", {}) or {}).get("privacyStatus", "public"),
             ended_at=_iso_time(live.get("actualEndTime")),
-            detailed=True))
+            detailed=True, started_at=started))
     out.sort(key=lambda x: x.date, reverse=True)
     log(f"YouTube Data API 取得 {len(out)} 支影片")
     return out
@@ -852,15 +857,29 @@ def fetch_feed_rss():
         f"RSS 對機房 IP 會穩定回 404，而且拿不到判斷回放是否就緒所需的欄位。")
 
 
+def order_parts(videos):
+    """純函式：同一天的多支影片依實際開播時間排先後（沒有開播時間的排最後，再依影片ID固定順序）。
+    2026/12/03 直播中斷重開：10:01 第 1 支（19 分鐘）、10:26 第 2 支；uploads 清單新的在前，以前只會挑到第 2 支。"""
+    far = datetime.max.replace(tzinfo=TAIPEI)
+    uniq = {v.id: v for v in videos}
+    return sorted(uniq.values(), key=lambda v: (v.started_at or v.ended_at or far, v.id))
+
+
 def find_video(target: date, require_details=False, verify_absence=False):
-    """找出指定日期那一集。找不到回 None——早上還沒開播時那是常態。"""
+    """找出指定日期的第一支影片。找不到回 None——早上還沒開播時那是常態。"""
+    parts = find_videos(target, require_details, verify_absence)
+    return parts[0] if parts else None
+
+
+def find_videos(target: date, require_details=False, verify_absence=False):
+    """找出指定日期的所有影片（直播中斷重開時會有兩支以上），依開播先後排列。找不到回 []。"""
     if require_details and not YOUTUBE_API_KEY:
         raise Done("自動取稿需要 YOUTUBE_API_KEY 判斷直播與回放狀態。", code=1)
     try:
         videos = fetch_feed_api() if require_details else fetch_feed()
-        for v in videos:
-            if v.date == target and is_target(v.title):
-                return v
+        found = [v for v in videos if v.date == target and is_target(v.title)]
+        if found:
+            return order_parts(found)
         if verify_absence:
             # uploads 可能尚未收錄直播；只在最後判定時增加搜尋，平時用低成本清單。
             ids = set()
@@ -895,16 +914,39 @@ def find_video(target: date, require_details=False, verify_absence=False):
                 details.extend(fetch_video_details(ordered[offset:offset + 50]))
             if {v.id for v in details} != ids:
                 raise NotReadyYet("搜尋與影片詳情未一致，無法確認今日無公開節目")
-            for v in details:
-                if v.date == target and is_target(v.title):
-                    return v
+            found = [v for v in details if v.date == target and is_target(v.title)]
+            if found:
+                return order_parts(found)
     except (Done, NotReadyYet):
         raise
     except Exception as exc:
         if require_details or verify_absence:
             raise NotReadyYet(f"YouTube 查詢失敗，不能判定停播：{str(exc)[:180]}") from exc
         raise
-    return None
+    return []
+
+
+def part_marker(n, video):
+    """多支影片接成一份逐字稿時，第 2 支起前面加一行標記（講者沒說這句話，pipeline 與複核都看得出是分隔）。"""
+    at = f"{video.started_at.astimezone(TAIPEI):%H:%M} 開播" if video.started_at else "開播時間不明"
+    return f"【直播中斷後的第 {n} 支影片（{at}）】"
+
+
+def join_parts(videos, texts):
+    """純函式：各支影片的逐字稿依先後接成一份。只有一支時原樣回傳，和以前完全相同。"""
+    if len(texts) == 1:
+        return texts[0]
+    out = [texts[0].strip()]
+    for n, (v, t) in enumerate(zip(videos[1:], texts[1:]), 2):
+        out.append(part_marker(n, v) + "\n" + t.strip())
+    return "\n\n".join(out)
+
+
+def covered_ids(row) -> set:
+    """那一列原稿涵蓋哪些影片：影片ID加上來源別名（逗號分隔）。"""
+    ids = {str(row.get(COL_ID) or "").strip()}
+    ids.update(x.strip() for x in str(row.get(COL_ALIAS) or "").split(","))
+    return {x for x in ids if x}
 
 
 def next_poll_delay(target, now, seen):
@@ -1770,39 +1812,59 @@ def tick(ss, target: date, force: bool, seen: dict = None) -> bool:
                        f"（第 {idx} 列，來源「{src}」）。手動優先，自動化停止，不覆蓋。")
         raise Done(f"{date_str} 已標記為「{src}」，等人工貼稿。自動化停止，不介入。")
 
+    extends = False
     if raw and len(raw) >= MIN_TRANSCRIPT:
-        work_completion.record_completion('transcript', date_str, source=str(row.get(COL_ID) or 'MANUAL-' + target.strftime('%Y%m%d')))
-        raise Done(f"{date_str} 已有逐字稿 {len(raw)} 字"
-                   f"（第 {idx} 列，來源「{src or '未標記'}」），不重抓。")
+        # 2026/12/03：自動原稿寫入後才出現（或當時沒抓到）的同日影片，要補成完整稿。
+        # 只看自動稿；手動稿上面已停手。查 YouTube 失敗就照舊不重抓。
+        missing = []
+        if src == SRC_AUTO and YOUTUBE_API_KEY:
+            try:
+                missing = [v for v in find_videos(target, require_details=True)
+                           if v.id not in covered_ids(row)]
+            except Exception as e:
+                log(f"（核對同日其他影片失敗，維持既有原稿：{str(e)[:120]}）")
+        if not missing:
+            work_completion.record_completion('transcript', date_str, source=str(row.get(COL_ID) or 'MANUAL-' + target.strftime('%Y%m%d')))
+            raise Done(f"{date_str} 已有逐字稿 {len(raw)} 字"
+                       f"（第 {idx} 列，來源「{src or '未標記'}」），不重抓。")
+        log(f"{date_str} 既有自動原稿沒有涵蓋 {len(missing)} 支同日影片（{'、'.join(v.id for v in missing)}），"
+            "等全部影片就緒後重新聽打成完整稿。")
+        extends = True
 
-    # ---- 第二關：YouTube。當天那一集出現了沒有、回放好了沒有 ----
+    # ---- 第二關：YouTube。當天的影片出現了沒有、回放好了沒有 ----
     checked_at = datetime.now(TAIPEI)
     final_check = not force and checked_at >= at_taipei(target, NO_SHOW_AFTER)
-    video = find_video(target, require_details=True, verify_absence=final_check)
+    videos = find_videos(target, require_details=True, verify_absence=final_check)
     # 呼叫端要分得出「還沒貼出來」與「根本沒有這一集」，見 NO_SHOW_AFTER。
     if seen is not None:
-        seen["video"] = video is not None
-        seen["absence_verified"] = final_check and video is None
-    if not video:
+        seen["video"] = bool(videos)
+        seen["absence_verified"] = final_check and not videos
+    if not videos:
         log(f"{date_str} 的影片還沒出現在頻道清單上（標題要含 {TITLE_KEYWORDS}）。")
         return False
 
     now = datetime.now(TAIPEI)
-    log(f"對到影片：{video.title}")
-    log(f"　{video.url}　片長 {hms(video.duration_sec)}　狀態：{video.status_text(now)}")
+    if len(videos) > 1:
+        log(f"同一天有 {len(videos)} 支影片（直播中斷重開），依開播時間先後聽打後接成一份：")
+    for n, video in enumerate(videos, 1):
+        log((f"第 {n} 支　" if len(videos) > 1 else "對到影片：") + video.title)
+        log(f"　{video.url}　片長 {hms(video.duration_sec)}　狀態：{video.status_text(now)}")
 
-    if not video.detailed:
+    if not all(v.detailed for v in videos):
         # RSS 沒有片長與結束時間，判斷不了回放好了沒。硬送給 Gemini 很可能
         # 拿到半截，而那種半截還會被寫進試算表，比等下一輪糟得多。
         raise Done(
             f"{date_str} 只能用 RSS，查不到片長與直播結束時間，無法判斷回放是否就緒。"
             f"請設定 YOUTUBE_API_KEY 之後再跑。", code=1)
 
-    if not video.is_ready(now) and not force:
-        raise NotReadyYet(video.status_text(now))
-    if not video.is_ready(now):
+    # 每一支都結束、回放好了才開始；還在直播的那一支可能就是接續的內容。
+    waiting = [(n, v) for n, v in enumerate(videos, 1) if not v.is_ready(now)]
+    if waiting and not force:
+        raise NotReadyYet("；".join((f"第 {n} 支" if len(videos) > 1 else "") + v.status_text(now)
+                                   for n, v in waiting))
+    if waiting:
         log("（--force：略過回放就緒檢查，直接送出）")
-    if video.duration_sec <= 0:
+    if any(v.duration_sec <= 0 for v in videos):
         raise NotReadyYet("YouTube 還沒算出片長，切段會算錯，等下一輪")
 
     # ---- 第三關：聽打 ----
@@ -1827,10 +1889,16 @@ def tick(ss, target: date, force: bool, seen: dict = None) -> bool:
     # 已完成的片段留著跨輪重用。一集切 2～3 段，若第 1 段成功、第 2 段撞上
     # 模型壅塞，沒有這個快取的話下一輪會把第 1 段整個重做——既浪費額度，
     # 也讓每一輪都更容易再撞上壅塞。
-    cache = segment_cache_for(video)
     tr = Transcriber(keys)
+    texts, done, cache = [], 0, {}
     try:
-        text = tr.transcribe(video.url, video.duration_sec, cache=cache)
+        for n, video in enumerate(videos, 1):
+            if len(videos) > 1:
+                log(f"聽打第 {n}／{len(videos)} 支：{video.id}（{hms(video.duration_sec)}）")
+            cache = segment_cache_for(video)
+            texts.append(tr.transcribe(video.url, video.duration_sec, cache=cache))
+            done += len(cache)
+        text = join_parts(videos, texts)
     except NotReadyYet:
         raise            # 模型都在忙，交給輪詢迴圈三分鐘後再試
     except (QuotaExhausted, AuthenticationConflict):
@@ -1838,19 +1906,25 @@ def tick(ss, target: date, force: bool, seen: dict = None) -> bool:
     except Exception as e:
         # 其他失敗多半也是暫時的（連線、單段逾時）。判成「還沒好」讓下一輪重試，
         # 比讓整個工作亮紅燈有用——下一輪還會沿用已經完成的片段。
-        done = len(cache)
+        done += len(cache)
         raise NotReadyYet(
             f"{type(e).__name__}: {str(e)[:200]}"
             + (f"（已完成 {done} 段，下一輪會接續）" if done else ""))
 
     if len(text.strip()) < MIN_TRANSCRIPT:
         raise NotReadyYet(f"聽打結果只有 {len(text.strip())} 字，不像完整的一份，等下一輪")
+    short = [v.id for v, t in zip(videos, texts) if len(t.strip()) < MIN_TRANSCRIPT and v.duration_sec >= 300]
+    if short:
+        raise NotReadyYet(f"影片 {'、'.join(short)} 的聽打結果太短，不像完整的一份，等下一輪")
 
-    save_transcript(ss, {"id": video.id, "title": video.title},
-                    date_str, text, SRC_AUTO, note=tr.summary())
-    write_status_log(ss, "逐字稿自動取得",
-                     f"{date_str} {len(text)} 字　{tr.summary()}　{video.title}")
-    work_completion.record_completion('transcript', date_str, source=video.id)
+    first = videos[0]
+    parts = f"（{len(videos)} 支影片：{'、'.join(v.id for v in videos)}）" if len(videos) > 1 else ""
+    save_transcript(ss, {"id": first.id, "title": first.title, "aliases": [v.id for v in videos]},
+                    date_str, text, SRC_AUTO, note=(tr.summary() + parts)[:250], extends=extends)
+    write_status_log(ss, "逐字稿補齊同日影片" if extends else "逐字稿自動取得",
+                     f"{date_str} {len(text)} 字　{tr.summary()}　{first.title}{parts}"
+                     + ("；先前的判讀只用了部分影片，需重跑當日判讀" if extends else ""))
+    work_completion.record_completion('transcript', date_str, source=first.id)
     return True
 
 

@@ -494,7 +494,10 @@
 
   <!-- ============ 技術說明 ============ -->
   <section class="panel" id="p-tech" role="tabpanel" hidden>
+    <?!= include('TechApple'); ?>
+    <details class="apple-legacy"><summary>查核附錄：完整案例、來源與操作說明</summary>
     <?!= include('Tech'); ?>
+    </details>
     <!-- StoryDesign 要在最上層載入：Apps Script 的 include() 不展開被 include 檔案裡的樣板標記（2026/10/14 /exec 少了整份 StoryDesign） -->
     <?!= include('TechIllustrations'); ?>
     <?!= include('StoryDesign'); ?>

@@ -1,0 +1,23 @@
+{
+  "captured": "2026-12-03",
+  "items": [
+    {
+      "file": "screen-identify-frame.webp",
+      "title": "畫面與原稿對齊",
+      "scope": "2026/12/03 直播 11:27，台達電 2308。截取公開 K 線畫面；這張圖本身不代表辨識結果全數正確。",
+      "source": "https://www.youtube.com/watch?v=m1IcDSchFik&t=687s"
+    },
+    {
+      "file": "github-actions-workflow.webp",
+      "title": "辨識工作實際完成",
+      "scope": "2026/12/03，identify 執行 5 分 45 秒。成功代表這次工作完成，品質仍需對回來源。",
+      "source": "https://github.com/Lee200202/Stock/actions/runs/47027301688"
+    },
+    {
+      "file": "admin-progress-masked.webp",
+      "title": "後台按步驟回查",
+      "scope": "2026/12/03 正式狀態；僅保留步驟、彙總與時間。密鑰、個人 Email、LINE 身分與私人原文均不在截圖範圍。",
+      "source": "https://github.com/Lee200202/Stock/blob/main/public-site/gas-source/Admin.html"
+    }
+  ]
+}

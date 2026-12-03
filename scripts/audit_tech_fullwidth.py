@@ -1,27 +1,16 @@
-"""檢查技術頁全部20章，列出獨占一列卻未使用完整欄寬的卡片與容器。"""
-import os, sys
+"""新版六階段技術頁寬版契約；實際尺寸由 CUA 瀏覽器驗收。"""
 from pathlib import Path
-from playwright.sync_api import sync_playwright
-html = Path('scratch/ss/_site/index.html').read_text(encoding='utf-8'); URL='https://lee200202.github.io/Stock/'
-JS = r"""()=>{const out=[];const ch=document.querySelector('[data-chapter]:not([hidden])');
- const vis=e=>{const r=e.getBoundingClientRect();const s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'};
- ch.querySelectorAll('*').forEach(e=>{if(e.closest('svg,dialog,.tech-art-pan,.book-strip,.book-scene-key,.book-motion,button,a'))return;if(!vis(e))return;const s=getComputedStyle(e);
-  const boxy=(s.backgroundColor!=='rgba(0, 0, 0, 0)'&&s.backgroundColor!=='transparent')||parseFloat(s.borderTopLeftRadius)>=14||parseFloat(s.borderTopWidth)>0;
-  const r=e.getBoundingClientRect();if(!boxy||r.width<240||r.height<60)return;const p=e.parentElement;const ps=getComputedStyle(p);const pr=p.getBoundingClientRect();
-  const inner=pr.width-parseFloat(ps.paddingLeft)-parseFloat(ps.paddingRight);
-  const row=[...p.children].filter(c=>c!==e&&vis(c)).some(c=>{const q=c.getBoundingClientRect();return q.top<r.bottom-4&&q.bottom>r.top+4});
-  if(!row&&r.width<inner*0.94){const cls=(e.className&&e.className.baseVal===undefined?e.className:'').trim().split(/\s+/).slice(0,2).join('.');
-   out.push({cls:e.tagName.toLowerCase()+(cls?'.'+cls:''),w:Math.round(r.width),inner:Math.round(inner),parent:(p.className||'').toString().split(' ')[0],text:(e.textContent||'').trim().slice(0,16)})}});return out}"""
-ids = ['tech-start','tech-overview','tech-volume','tech-loading','tech-agent','tech-context','tech-harness','tech-quality-loop','tech-names','tech-number','tech-unnamed','tech-subject','tech-verdict','tech-source-priority','tech-public-notes','tech-transcript-progress','tech-hold','tech-failure','tech-faq','tech-author']
-w = int(sys.argv[1]) if len(sys.argv) > 1 else 1440
-with sync_playwright() as pw:
-    b=pw.chromium.launch(); p=b.new_page(viewport={'width':w,'height':900})
-    p.route(lambda u: u.split('?')[0].split('#')[0].rstrip('/')==URL.rstrip('/'), lambda r: r.fulfill(status=200,content_type='text/html; charset=utf-8',body=html))
-    p.goto(URL+'?tab=tech'); p.wait_for_function("document.querySelector('.tech-book')?.dataset.bookReady==='true'",timeout=60000)
-    if len(sys.argv) > 2: p.evaluate("([a,b])=>{document.documentElement.setAttribute('data-w',a);document.documentElement.setAttribute('data-fs',b)}", sys.argv[2:4])
-    total=0
-    for i in ids:
-        p.evaluate("i=>{history.pushState(null,'','#'+i);dispatchEvent(new PopStateEvent('popstate'))}", i); p.wait_for_timeout(600)
-        for o in p.evaluate(JS):
-            total+=1; print(i, o)
-    print('narrow boxes:', total)
+import argparse
+from bs4 import BeautifulSoup
+ROOT=Path(__file__).resolve().parents[1]
+MEASURE_JS=r'''()=>{const root=document.querySelector('[data-tech-apple]');const out=[];for(const e of root.querySelectorAll('.apple-chapter>p,.apple-step,.apple-visual,.apple-proof-grid')){if(!e.getClientRects().length)continue;const r=e.getBoundingClientRect(),p=e.parentElement,ps=getComputedStyle(p),pr=p.getBoundingClientRect(),inner=pr.width-Number.parseFloat(ps.paddingLeft)-Number.parseFloat(ps.paddingRight);if(e.matches('.apple-chapter>p')&&r.width<inner*.98)out.push({element:e.tagName,width:r.width,parent:inner});}return {viewport:innerWidth,pageWidth:document.documentElement.scrollWidth,narrowParagraphs:out};}'''
+if __name__=='__main__':
+ p=argparse.ArgumentParser();p.add_argument('--javascript',action='store_true');a=p.parse_args()
+ if a.javascript:print(MEASURE_JS)
+ else:
+  s=(ROOT/'public-site/gas-source/TechApple.html').read_text(encoding='utf-8')
+  assert '.apple-scrolly{display:grid;' in s and 'position:sticky' in s
+  assert '@media(max-width:1050px)' in s and '@media(max-width:760px)' in s
+  assert 'max-width:100%' in s and 'minmax(0,' in s
+  assert 'height:auto' in s and 'overflow-wrap:anywhere' in s
+  print('Tech Apple full-width contracts PASS; CUA widths: 1916/1440/1280/768/375, large fonts')

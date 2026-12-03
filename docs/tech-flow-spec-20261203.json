@@ -1,0 +1,864 @@
+{
+  "steps": {
+    "source": {
+      "label": "公開來源",
+      "op": "先確認影片或文件的公開來源與網址。",
+      "done": "能回到原始內容，不只剩摘要。",
+      "icon": "file"
+    },
+    "date": {
+      "label": "來源日期",
+      "op": "比對發布日期與要整理的交易日。",
+      "done": "內容歸屬同一天，沒有跨日挪用。",
+      "icon": "clock"
+    },
+    "segments": {
+      "label": "同日分段",
+      "op": "檢查同一天是否有多支中斷後續播的影片。",
+      "done": "同日各段都有來源識別。",
+      "icon": "split"
+    },
+    "origin": {
+      "label": "保留原稿",
+      "op": "原始逐字稿與後續整理分開保存。",
+      "done": "能回查未經改寫的句子。",
+      "icon": "archive"
+    },
+    "hash": {
+      "label": "原稿指紋",
+      "op": "以來源及原稿指紋辨認同稿與新稿。",
+      "done": "重送能辨認，換稿能區分。",
+      "icon": "shield"
+    },
+    "load": {
+      "label": "讀取資料",
+      "op": "先取需要的索引與摘要，再讀完整內容。",
+      "done": "本次查詢取得對應範圍。",
+      "icon": "file"
+    },
+    "transcript": {
+      "label": "聲音轉稿",
+      "op": "由公開影片取得帶時間位置的逐字稿。",
+      "done": "段落能對回影片來源。",
+      "icon": "wave"
+    },
+    "screen1": {
+      "label": "第一輪畫面",
+      "op": "從整段影片讀取可見的名稱、代號與時間。",
+      "done": "候選附有畫面時間依據。",
+      "icon": "eye"
+    },
+    "screen2": {
+      "label": "第二輪畫面",
+      "op": "再讀同一來源，與第一輪觀測比對。",
+      "done": "相同與不一致的觀測可區分。",
+      "icon": "eye"
+    },
+    "pair": {
+      "label": "交叉配對",
+      "op": "比對兩輪觀測的名稱、代號與時刻。",
+      "done": "已配對與未配對時刻分開。",
+      "icon": "link"
+    },
+    "zoom": {
+      "label": "前後重讀",
+      "op": "未配對的時刻，前後約十秒重新讀取。",
+      "done": "短片段補到足夠畫面依據。",
+      "icon": "search"
+    },
+    "neighbor": {
+      "label": "鄰近檢查",
+      "op": "檢查八秒鄰近觀測，避免借用前一檔代號。",
+      "done": "鄰近股名衝突留下待查原因。",
+      "icon": "shield"
+    },
+    "align": {
+      "label": "時間對齊",
+      "op": "把畫面候選對回同時段逐字稿。",
+      "done": "圖卡與說話段落有對應位置。",
+      "icon": "link"
+    },
+    "stock": {
+      "label": "確認本股",
+      "op": "先確定句子正在談哪一家公司。",
+      "done": "證據屬於本股，沒有串到別檔。",
+      "icon": "person"
+    },
+    "official": {
+      "label": "官方名稱",
+      "op": "將候選股名、代號與官方清單核對。",
+      "done": "名稱與代號指向同一家公司。",
+      "icon": "book"
+    },
+    "alias": {
+      "label": "已知別名",
+      "op": "只使用已確認的同音字與常見誤字對照。",
+      "done": "有對照依據，不憑字形亂補。",
+      "icon": "link"
+    },
+    "boundary": {
+      "label": "詞界檢查",
+      "op": "檢查前後文是股名，還是一般日常用詞。",
+      "done": "句子的詞界與公司身分相容。",
+      "icon": "shield"
+    },
+    "number": {
+      "label": "數字片段",
+      "op": "先保留數字出現的完整句子。",
+      "done": "數字的前後語境仍可閱讀。",
+      "icon": "file"
+    },
+    "unit": {
+      "label": "數字單位",
+      "op": "分清元、張、點、倍與日期。",
+      "done": "數量不會被直接當成股價。",
+      "icon": "split"
+    },
+    "price": {
+      "label": "價位歸屬",
+      "op": "核對價位的公司、日期與用途。",
+      "done": "價位有本股依據，不借用別檔。",
+      "icon": "chart"
+    },
+    "subject": {
+      "label": "動作主詞",
+      "op": "辨認講者、法人、主力或一般投資人。",
+      "done": "知道誰在做這個動作。",
+      "icon": "person"
+    },
+    "time": {
+      "label": "當下或回顧",
+      "op": "區分今天、過去紀錄與未來假設。",
+      "done": "歷史獲利不會被當成今天買入。",
+      "icon": "clock"
+    },
+    "condition": {
+      "label": "條件語句",
+      "op": "把尚未發生的條件與已發生的動作分開。",
+      "done": "條件沒有被改寫成成交事實。",
+      "icon": "split"
+    },
+    "position": {
+      "label": "部位帳本",
+      "op": "對照原有持有與同日進出場紀錄。",
+      "done": "動作前後的部位關係可回查。",
+      "icon": "archive"
+    },
+    "notice": {
+      "label": "當日操作",
+      "op": "對照當日通知與其發生時間。",
+      "done": "操作日期與來源保留，原文不挪用。",
+      "icon": "clock"
+    },
+    "priority": {
+      "label": "來源順序",
+      "op": "按日期與證據用途核對不同通道。",
+      "done": "來源互相衝突時留下判斷依據。",
+      "icon": "split"
+    },
+    "first": {
+      "label": "第一輪語意",
+      "op": "以原句與本股證據回答語意問卷。",
+      "done": "判斷與依據能逐項對帳。",
+      "icon": "book"
+    },
+    "second": {
+      "label": "第二輪語意",
+      "op": "再做一次獨立判讀，不把前輪結論當答案。",
+      "done": "可看見同意與分歧的位置。",
+      "icon": "book"
+    },
+    "third": {
+      "label": "第三輪語意",
+      "op": "用第三輪核對爭議語意與證據。",
+      "done": "三輪結果可分開檢查。",
+      "icon": "book"
+    },
+    "votes": {
+      "label": "核對票型",
+      "op": "比較判斷結果，仍以來源證據為準。",
+      "done": "多數與分裂票型有不同去向。",
+      "icon": "split"
+    },
+    "isolate": {
+      "label": "不足待核",
+      "op": "缺證據或互相矛盾的內容先隔離。",
+      "done": "沒有硬湊結論，留下待核原因。",
+      "icon": "shield"
+    },
+    "fact": {
+      "label": "鎖定事實",
+      "op": "先列出原稿確實說過的事實。",
+      "done": "公開主張能指回原句。",
+      "icon": "file"
+    },
+    "cause": {
+      "label": "核對因果",
+      "op": "跨段合併時檢查因果是否真的成立。",
+      "done": "沒有新增來源未說的關係。",
+      "icon": "link"
+    },
+    "numsubject": {
+      "label": "數字主詞",
+      "op": "將數字、公司與日期一起核對。",
+      "done": "沒有把另一股的數字搬過來。",
+      "icon": "chart"
+    },
+    "boilerplate": {
+      "label": "刪除套話",
+      "op": "移除無來源的推論、重複結語與套話。",
+      "done": "留下有依據的必要資訊。",
+      "icon": "file"
+    },
+    "public": {
+      "label": "公開邊界",
+      "op": "區分公開說明與後台私人原文。",
+      "done": "公開頁不帶出訂閱個資與私人內容。",
+      "icon": "shield"
+    },
+    "write": {
+      "label": "程式寫入",
+      "op": "通過核對後，由程式更新對應資料。",
+      "done": "寫入範圍與來源可以核對。",
+      "icon": "archive"
+    },
+    "readback": {
+      "label": "正式讀回",
+      "op": "重新讀取實際儲存與發布的結果。",
+      "done": "看到的是實際結果，不只成功訊息。",
+      "icon": "check"
+    },
+    "schema": {
+      "label": "格式檢查",
+      "op": "核對必要欄位、日期、代號與輸出格式。",
+      "done": "輸出符合程式可處理的契約。",
+      "icon": "check"
+    },
+    "query": {
+      "label": "股票查詢",
+      "op": "用公司名稱、代號或已知誤字查詢。",
+      "done": "抵達對應股票，沒有認錯公司。",
+      "icon": "search"
+    },
+    "summary": {
+      "label": "先讀摘要",
+      "op": "先看日期、分類與當天整理。",
+      "done": "知道內容屬於哪一天。",
+      "icon": "book"
+    },
+    "reason": {
+      "label": "展開理由",
+      "op": "需要時展開完整說明與來源。",
+      "done": "能查到支撐分類的內容。",
+      "icon": "file"
+    },
+    "history": {
+      "label": "跨日回查",
+      "op": "按日期查看前後變化與回合。",
+      "done": "今天與過去的立場能分開看。",
+      "icon": "clock"
+    },
+    "limit": {
+      "label": "說明限制",
+      "op": "辨認示意、單次樣本與正式資料的差別。",
+      "done": "不把一次成功說成全面保證。",
+      "icon": "shield"
+    },
+    "index": {
+      "label": "索引定位",
+      "op": "先以日期與股票索引縮小讀取範圍。",
+      "done": "不用每次讀完整歷史。",
+      "icon": "search"
+    },
+    "snapshot": {
+      "label": "共用快照",
+      "op": "可用時讀取已整理的共同摘要。",
+      "done": "重複讀取不必重做整份計算。",
+      "icon": "archive"
+    },
+    "cache": {
+      "label": "有效快取",
+      "op": "核對快取是否仍屬於有效時間與範圍。",
+      "done": "過期資料不冒充最新資料。",
+      "icon": "clock"
+    },
+    "lazy": {
+      "label": "按需歷史",
+      "op": "使用者展開歷史時，再載入對應資料。",
+      "done": "首屏與完整歷史分開處理。",
+      "icon": "book"
+    },
+    "fallback": {
+      "label": "來源備援",
+      "op": "主要來源暫時不可用時，使用可核對的備援。",
+      "done": "缺值與延遲仍清楚標示。",
+      "icon": "split"
+    },
+    "stamp": {
+      "label": "標示時間",
+      "op": "顯示資料核對時間與盤中／收盤狀態。",
+      "done": "讀者知道目前看到哪個時點。",
+      "icon": "clock"
+    },
+    "token": {
+      "label": "辨認單位",
+      "op": "區分文字字數、token 與模型容量。",
+      "done": "不同單位沒有直接混算。",
+      "icon": "split"
+    },
+    "rules": {
+      "label": "規則輸入",
+      "op": "把本次需要的系統規則納入請求。",
+      "done": "本輪依據與限制清楚。",
+      "icon": "book"
+    },
+    "tools": {
+      "label": "工具結果",
+      "op": "程式取得資料後，再交給模型判讀。",
+      "done": "模型與工具的責任分開。",
+      "icon": "tool"
+    },
+    "reserve": {
+      "label": "保留輸出",
+      "op": "為本次回覆與必要輸出留下容量。",
+      "done": "不是把所有空間都塞滿輸入。",
+      "icon": "archive"
+    },
+    "capacity": {
+      "label": "單次容量",
+      "op": "按單次請求核對模型可容納的內容。",
+      "done": "單次輸入未被當成全天總量。",
+      "icon": "chart"
+    },
+    "requests": {
+      "label": "累計呼叫",
+      "op": "各次請求分開記錄，再看累計用量。",
+      "done": "累計十九次不等於同時佔用。",
+      "icon": "clock"
+    },
+    "scope": {
+      "label": "限定範圍",
+      "op": "把這次工作的來源、日期與工具權限說清楚。",
+      "done": "工具只處理授權範圍。",
+      "icon": "shield"
+    },
+    "question": {
+      "label": "定義問題",
+      "op": "先說明想修正哪一種錯誤。",
+      "done": "評估有明確的問題與標準。",
+      "icon": "search"
+    },
+    "blind": {
+      "label": "獨立標準",
+      "op": "先建立不依賴模型答案的核對依據。",
+      "done": "人工答案與模型輸入分開。",
+      "icon": "shield"
+    },
+    "freeze": {
+      "label": "固定輸入",
+      "op": "比較方案時使用相同來源與部位快照。",
+      "done": "不是拿不同資料比較結果。",
+      "icon": "archive"
+    },
+    "baseline": {
+      "label": "原方案",
+      "op": "保留原方案的成功、失敗與用量。",
+      "done": "有可比對的基準。",
+      "icon": "chart"
+    },
+    "candidate": {
+      "label": "新方案",
+      "op": "在相同資料與預算下測試修改。",
+      "done": "改動影響可單獨觀察。",
+      "icon": "tool"
+    },
+    "holdout": {
+      "label": "未見案例",
+      "op": "再以未輔助樣本檢查能否推廣。",
+      "done": "沒有只背下已知答案。",
+      "icon": "book"
+    },
+    "regression": {
+      "label": "重要回歸",
+      "op": "核對交易、身分與跨股證據等高風險案例。",
+      "done": "改善不以重大錯誤交換。",
+      "icon": "check"
+    },
+    "release": {
+      "label": "版本交付",
+      "op": "記錄程式版本、驗證範圍與剩餘限制。",
+      "done": "已保存、已部署與已驗收分開。",
+      "icon": "archive"
+    },
+    "lastclose": {
+      "label": "前日收盤",
+      "op": "只有原句提到前一交易日收盤價時才比對。",
+      "done": "使用對應交易日的實際收盤。",
+      "icon": "chart"
+    },
+    "exact": {
+      "label": "精確比對",
+      "op": "比對追蹤股票與原句中的收盤數字。",
+      "done": "不是用相近價位猜股票。",
+      "icon": "search"
+    },
+    "unique": {
+      "label": "唯一候選",
+      "op": "確認符合條件的股票只有一檔。",
+      "done": "同價多檔時保留待核。",
+      "icon": "shield"
+    },
+    "partial": {
+      "label": "部分或全部",
+      "op": "對照原句是在減碼，還是全數賣出。",
+      "done": "部分賣出不會清掉整個回合。",
+      "icon": "split"
+    },
+    "remaining": {
+      "label": "剩餘部位",
+      "op": "把已賣部分與仍持有部分分開。",
+      "done": "沒有憑空新增或刪除持股。",
+      "icon": "archive"
+    },
+    "entry": {
+      "label": "本回合進場",
+      "op": "核對回合開始與實際進場日期。",
+      "done": "提到日與成交日有區分。",
+      "icon": "clock"
+    },
+    "cost": {
+      "label": "進場成本",
+      "op": "依可核對來源與既有取價規則確認成本。",
+      "done": "人工修正與系統取價可區分。",
+      "icon": "chart"
+    },
+    "adds": {
+      "label": "分批買進",
+      "op": "保留本回合每次買進的日期與價位。",
+      "done": "多次買進沒有只剩第一筆。",
+      "icon": "archive"
+    },
+    "current": {
+      "label": "有效行情",
+      "op": "核對目前成交價或盤後收盤價。",
+      "done": "過期報價不裝作即時價。",
+      "icon": "chart"
+    },
+    "exit": {
+      "label": "出場條件",
+      "op": "核對明講賣出、轉觀望與設定期限。",
+      "done": "出場原因與日期可以回查。",
+      "icon": "split"
+    },
+    "returns": {
+      "label": "回合報酬",
+      "op": "沿用分批與部分賣出的既有演算。",
+      "done": "卡片、摘要與回合資料相容。",
+      "icon": "chart"
+    },
+    "performance": {
+      "label": "歷史重算",
+      "op": "設定或資料修正後，更新受影響的歷史績效。",
+      "done": "變更後的歷史已重新讀回。",
+      "icon": "chart"
+    },
+    "cursor": {
+      "label": "保存檢查點",
+      "op": "保存來源、工單與已完成步驟。",
+      "done": "接續時知道從哪一步開始。",
+      "icon": "archive"
+    },
+    "same": {
+      "label": "辨認同稿",
+      "op": "先確認是同一來源重送，還是新的原稿。",
+      "done": "新稿不會沿用舊稿的完成狀態。",
+      "icon": "shield"
+    },
+    "newsource": {
+      "label": "換稿另計",
+      "op": "新指紋使用對應的新工單與結果。",
+      "done": "新舊資料不會混在同一輪。",
+      "icon": "split"
+    },
+    "oldwrite": {
+      "label": "擋住舊寫入",
+      "op": "寫入前核對工單與目前來源是否仍一致。",
+      "done": "過時工單不蓋回新內容。",
+      "icon": "shield"
+    },
+    "resume": {
+      "label": "未完成續跑",
+      "op": "已完成步驟保留，只推進尚未完成的部分。",
+      "done": "完成的工作不持續空轉。",
+      "icon": "tool"
+    },
+    "error": {
+      "label": "定位錯誤",
+      "op": "先找出卡住的來源、步驟與原因。",
+      "done": "錯誤不只剩一個失敗標籤。",
+      "icon": "search"
+    },
+    "temporary": {
+      "label": "分清故障",
+      "op": "區分暫時忙碌、配額、資料缺漏與格式錯誤。",
+      "done": "不同問題使用對應處理方式。",
+      "icon": "split"
+    },
+    "retry": {
+      "label": "延遲接續",
+      "op": "暫時性錯誤留檢查點，隔一段時間重試。",
+      "done": "重試有次數與等待邊界。",
+      "icon": "clock"
+    },
+    "rest": {
+      "label": "其餘繼續",
+      "op": "可隔離的單筆問題，不阻斷其他有效內容。",
+      "done": "待核列與可發布列分開。",
+      "icon": "check"
+    },
+    "events": {
+      "label": "公司事件",
+      "op": "核對減資、面額變更與除權息資料。",
+      "done": "還原選項與價格用途一致。",
+      "icon": "chart"
+    },
+    "diff": {
+      "label": "前後差異",
+      "op": "記錄原判、修改結果與對應來源。",
+      "done": "知道改了哪一項與為什麼。",
+      "icon": "split"
+    },
+    "manual": {
+      "label": "人工修正",
+      "op": "辨認管理者修正與系統原判。",
+      "done": "重算不無聲覆蓋人工依據。",
+      "icon": "person"
+    },
+    "issue": {
+      "label": "問題類型",
+      "op": "先分清內容、行情、通知或操作問題。",
+      "done": "查詢走向對應章節與狀態。",
+      "icon": "search"
+    },
+    "assist": {
+      "label": "AI 協助整理",
+      "op": "由模型讀取已提供的原稿，協助整理重點與分類。",
+      "done": "輸入來源與模型回答可分開核對。",
+      "icon": "book"
+    },
+    "info": {
+      "label": "資訊核對",
+      "op": "將整理內容對回公開原句，分清原始事實與工具推論。",
+      "done": "每個主張都有可回查的依據。",
+      "icon": "check"
+    },
+    "reading": {
+      "label": "閱讀工具",
+      "op": "用分類、日期、搜尋與回合整理資料。",
+      "done": "工具幫助回查，沒有取代原始來源。",
+      "icon": "book"
+    }
+  },
+  "flows": {
+    "tech-start": [
+      "source",
+      "date",
+      "query",
+      "summary",
+      "reason",
+      "origin",
+      "history",
+      "limit"
+    ],
+    "tech-overview": [
+      "source",
+      "segments",
+      "hash",
+      "transcript",
+      "align",
+      "first",
+      "public",
+      "readback"
+    ],
+    "tech-volume": [
+      "index",
+      "snapshot",
+      "cache",
+      "load",
+      "lazy",
+      "write",
+      "readback",
+      "stamp"
+    ],
+    "tech-loading": [
+      "query",
+      "cache",
+      "index",
+      "snapshot",
+      "lazy",
+      "fallback",
+      "stamp",
+      "readback"
+    ],
+    "tech-agent": [
+      "question",
+      "scope",
+      "tools",
+      "rules",
+      "first",
+      "schema",
+      "write",
+      "readback"
+    ],
+    "tech-context": [
+      "token",
+      "origin",
+      "rules",
+      "tools",
+      "reserve",
+      "capacity",
+      "requests",
+      "limit"
+    ],
+    "tech-harness": [
+      "question",
+      "scope",
+      "tools",
+      "origin",
+      "first",
+      "schema",
+      "write",
+      "readback"
+    ],
+    "tech-quality-loop": [
+      "question",
+      "blind",
+      "freeze",
+      "baseline",
+      "candidate",
+      "holdout",
+      "regression",
+      "release"
+    ],
+    "tech-names": [
+      "origin",
+      "query",
+      "official",
+      "alias",
+      "boundary",
+      "stock",
+      "schema",
+      "reading"
+    ],
+    "tech-number": [
+      "origin",
+      "number",
+      "unit",
+      "stock",
+      "time",
+      "price",
+      "official",
+      "isolate"
+    ],
+    "tech-unnamed": [
+      "origin",
+      "stock",
+      "lastclose",
+      "position",
+      "exact",
+      "unique",
+      "second",
+      "isolate"
+    ],
+    "tech-subject": [
+      "origin",
+      "stock",
+      "subject",
+      "notice",
+      "time",
+      "condition",
+      "partial",
+      "first"
+    ],
+    "tech-verdict": [
+      "origin",
+      "priority",
+      "first",
+      "second",
+      "third",
+      "votes",
+      "isolate",
+      "readback"
+    ],
+    "tech-source-priority": [
+      "notice",
+      "date",
+      "origin",
+      "transcript",
+      "position",
+      "stock",
+      "public",
+      "readback"
+    ],
+    "tech-public-notes": [
+      "origin",
+      "fact",
+      "cause",
+      "numsubject",
+      "boilerplate",
+      "public",
+      "isolate",
+      "readback"
+    ],
+    "tech-claim-verification": [
+      "origin",
+      "fact",
+      "stock",
+      "time",
+      "price",
+      "numsubject",
+      "cause",
+      "isolate"
+    ],
+    "tech-trade-boundaries": [
+      "origin",
+      "stock",
+      "partial",
+      "time",
+      "condition",
+      "remaining",
+      "cost",
+      "readback"
+    ],
+    "tech-release-evidence": [
+      "freeze",
+      "cache",
+      "baseline",
+      "candidate",
+      "regression",
+      "holdout",
+      "limit",
+      "release"
+    ],
+    "tech-review-records": [
+      "date",
+      "hash",
+      "origin",
+      "first",
+      "diff",
+      "manual",
+      "write",
+      "readback"
+    ],
+    "tech-transcript-progress": [
+      "source",
+      "hash",
+      "cursor",
+      "same",
+      "newsource",
+      "oldwrite",
+      "resume",
+      "readback"
+    ],
+    "tech-hold": [
+      "entry",
+      "cost",
+      "adds",
+      "partial",
+      "current",
+      "exit",
+      "returns",
+      "performance"
+    ],
+    "tech-failure": [
+      "error",
+      "temporary",
+      "origin",
+      "cursor",
+      "retry",
+      "isolate",
+      "rest",
+      "readback"
+    ],
+    "tech-faq": [
+      "issue",
+      "date",
+      "query",
+      "stamp",
+      "origin",
+      "reading",
+      "error",
+      "limit"
+    ],
+    "tech-author": [
+      "source",
+      "date",
+      "origin",
+      "assist",
+      "info",
+      "reading",
+      "reason",
+      "limit"
+    ],
+    "main-1": [
+      "source",
+      "date",
+      "segments",
+      "transcript",
+      "origin",
+      "hash",
+      "same",
+      "resume"
+    ],
+    "main-2": [
+      "source",
+      "transcript",
+      "screen1",
+      "screen2",
+      "pair",
+      "zoom",
+      "neighbor",
+      "align"
+    ],
+    "main-3": [
+      "origin",
+      "official",
+      "alias",
+      "boundary",
+      "number",
+      "unit",
+      "subject",
+      "stock"
+    ],
+    "main-4": [
+      "notice",
+      "position",
+      "priority",
+      "first",
+      "second",
+      "third",
+      "votes",
+      "isolate"
+    ],
+    "main-5": [
+      "origin",
+      "fact",
+      "cause",
+      "numsubject",
+      "boilerplate",
+      "public",
+      "isolate",
+      "readback"
+    ],
+    "main-6": [
+      "cursor",
+      "resume",
+      "snapshot",
+      "current",
+      "events",
+      "entry",
+      "returns",
+      "performance"
+    ]
+  }
+}

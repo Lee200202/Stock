@@ -22,7 +22,7 @@ jobs:
     env:
       BRANCH: ${{ github.ref_name }}
       GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
-      REVIEW_LOG_ID: ${{ vars.REVIEW_LOG_ID }}
+      REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID || vars.REVIEW_LOG_ID }}
       APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:

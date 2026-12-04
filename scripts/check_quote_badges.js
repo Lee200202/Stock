@@ -32,4 +32,12 @@ const thin=[1,2,3].map(i=>({date:`2026/12/0${i}`,open:100,high:102,low:98,close:
  const cases=[['Fri 09:10, quote from Thu -> clear','2026-12-04T09:10:00+08:00','2026/12/03',true],['Fri 09:10, quote from today -> keep','2026-12-04T09:10:00+08:00','2026/12/04',false],
    ['Sat, quote from Fri -> keep','2026-12-05T10:00:00+08:00','2026/12/04',false],['Mon 08:00, quote from Fri -> clear','2026-12-07T08:00:00+08:00','2026/12/04',true]];
  cases.forEach(([n,iso,qd,exp])=>{at(iso);const got=badgeDayStale_({date:qd});global.Date=RD;const ok=got===exp;if(!ok)process.exitCode=1;console.log((ok?'PASS ':'FAIL ')+n+' '+got);});}
+// v243：首頁卡片用 Worker 看板的精簡基準（前兩根高低收＋近 60 天量）重建日K，判斷要和面板用完整日K一致。
+{const s=src.indexOf('  function boardRows_'),e=src.indexOf('  function newerQuote_');eval(src.slice(s,e).replace('function boardRows_','global.boardRows_=function boardRows_'));
+ const full=[...Array(8)].map((_,i)=>({date:`2026/11/2${i}`,open:100,high:102+i%3,low:98-i%2,close:100+i%2,volume:900+i*50}));
+ const slim={r:full.slice(-2).map(r=>[r.date,r.high,r.low,r.close]),v:full.map(r=>r.volume)};
+ const P3={...P,gapPct:2,minLots:500,days:5};
+ const cases=[Q({date:'2026/12/01',stamp:'2026/12/01 10:00:00',volume:1500,open:106,high:107,low:105.5}),
+   Q({date:'2026/11/27',stamp:'2026/11/27 13:30:00',volume:3000,open:96,high:97,low:95})];
+ cases.forEach((q,i)=>{const a=JSON.stringify(quoteBadgeView_(q,full,P3)),b=JSON.stringify(quoteBadgeView_(q,boardRows_(slim),P3));const ok=a===b;if(!ok)process.exitCode=1;console.log((ok?'PASS ':'FAIL ')+'card board rows match full daily K, case '+(i+1)+(ok?'':' '+a+' vs '+b));});}
 if (process.exitCode) { console.error('quote badge check FAILED'); } else { console.log('quote badges: volume estimate, gap, fill, ex-dividend adjustment, 2% gap bar, 500-lot floor, new-day clear PASS'); }

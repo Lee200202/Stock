@@ -29,6 +29,8 @@ function siteBridge_(e) {
     apiFormatTranscript: apiFormatTranscript,
     apiGetCandlesBundle: apiGetCandlesBundle,
     apiGetBattleData: apiGetBattleData,
+    apiGetAlertBase: apiGetAlertBase,
+    apiGetAlertBoard: apiGetAlertBoard,
     apiGetDashboard: apiGetDashboard,
     apiGetHoldingsTracker: apiGetHoldingsTracker,
     apiGetLineEntry: apiGetLineEntry,

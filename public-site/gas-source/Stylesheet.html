@@ -1673,7 +1673,8 @@ h1, h2, h3, h4, .sect-h h2, .card h2 { letter-spacing: var(--rd-ls); }
    否則在手機上會有一半跑到畫面外面。 */
 .setmenu {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
-  width: min(clamp(460px, 25vw, 640px), calc(100vw - 24px));
+  /* v243：加寬（管理者 2026/12/04：開啟個股警示後太擠）。最小寬度隨字級放大，寬螢幕約佔三分之一以上。 */
+  width: min(max(calc(480px * var(--rd-fs)), 36vw), 820px, calc(100vw - 24px));
   box-sizing: border-box;
   border: 1px solid var(--rule); background: var(--panel);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .18); border-radius: 10px;
@@ -5512,6 +5513,10 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 [data-theme="dark"] .qbadge.qb-filled { --qb: var(--muted); --qb-bg: transparent; --qb-bd: var(--rule); }
 .qbadge[aria-expanded="true"] { background: color-mix(in srgb, var(--qb) 18%, transparent); border-width: 1.5px; border-color: var(--qb); border-style: solid; }
 .qbadge:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* v243：個股卡片代號右邊的警示，只標示不展開（整張卡片點了開面板，面板裡可看依據）。 */
+.sk-alerts { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sk-alerts:empty { display: none; }
+.qbadge.qb-card { cursor: inherit; font-size: calc(12.5px * var(--rd-fs)); padding: 2px 10px; }
 .qbadge-why { flex: 1 0 100%; margin: 0; font-size: calc(14px * var(--rd-fs)); color: var(--ink); line-height: 1.6; }
 /* 版面設定裡的三顆橢圓開關：按下為實心，未按為細框。 */
 .oval-toggles { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
@@ -5520,6 +5525,13 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .oval-toggle[aria-pressed="true"] { color: var(--panel); background: var(--ink); border-color: var(--ink); }
 .oval-toggle:focus-visible { outline: 2px solid var(--beam); outline-offset: 2px; }
 .setmenu-sub { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+/* v243：寬螢幕分兩欄，左邊版面、右邊個股警示，開啟警示後不必往下捲（管理者 2026/12/04：版面設定太擠）。 */
+@media (min-width: 1100px) {
+  .setmenu { width: min(max(calc(760px * var(--rd-fs)), 50vw), 1180px, calc(100vw - 24px)); }
+  #txSet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .set-col-alerts { border-left: 1px solid var(--rule); padding-left: 28px; }
+  .set-col-alerts > .setmenu-sub { margin-top: 0; padding-top: 0; border-top: 0; }
+}
 .badge-opts { padding-top: 2px; }
 .num-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; font-size: calc(15.5px * var(--rd-fs)); color: var(--ink); }
 .num-field input { width: 6.5em; min-height: 44px; padding: 6px 10px; font: inherit; font-family: "IBM Plex Mono", monospace; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r-sm); }

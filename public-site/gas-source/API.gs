@@ -305,6 +305,30 @@ function apiGetStockRecord(code) {
   try { return publicScrubDeep_(searchStock(code)); } catch (e) { return null; }
 }
 
+/* v243 個股警示的盤後基準（管理者 2026/12/04：首頁個股卡片也要在代號右邊標爆量／跳空）。
+   只給追蹤名單：市場、今天以前最後兩根日K的日期與高低收、最近 60 天的量（張，取整）。
+   Worker 每天約數次取一份放進快照，盤中自己向 MIS 抓報價；訪客的門檻在前端套用，所以這裡不判斷。 */
+function apiGetAlertBase() {
+  var day = Utilities.formatDate(new Date(), TZ, 'yyyy/MM/dd'), out = { day: day, at: new Date().toISOString(), codes: {} };
+  var idx = loadAllDailyK_(), map = {};
+  try { map = loadCodeMap_().byCode || {}; } catch (e) { map = {}; }
+  trackedCodes_().forEach(function (c) {
+    var rows = (idx[c] || []).filter(function (r) { return r.date < day && r.volume > 0 && r.high > 0 && r.low > 0; }).slice(-61);
+    if (rows.length < 2) { return; }
+    var mk = String((map[c] || {}).market || '');
+    out.codes[c] = { m: mk === '上櫃' ? 'otc' : mk === '上市' ? 'tse' : '',
+      r: rows.slice(-2).map(function (r) { return [r.date, r.high, r.low, r.close]; }),
+      v: rows.map(function (r) { return Math.round(r.volume); }) };
+  });
+  return out;
+}
+/** GAS 網址直接開的網站沒有 Worker 快照：基準照算，報價用快取。 */
+function apiGetAlertBoard() {
+  var base = apiGetAlertBase(), quotes = {};
+  try { var all = getQuoteCache() || {}; Object.keys(base.codes).forEach(function (c) { if (all[c]) { quotes[c] = all[c]; } }); } catch (e) {}
+  return { base: base, quotes: quotes, quotesAt: new Date().toISOString() };
+}
+
 /* 技術說明的即時數字（v54，H7／Codex 62）：紀錄的規模，不是投資績效。快取 30 分鐘。
    會員簡訊只讀文章ID那一欄（AGENTS：不整張讀）。 */
 function apiGetTechStats() {

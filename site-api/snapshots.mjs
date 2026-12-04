@@ -50,6 +50,81 @@ export async function readSnapshot(env, key) {
     validUntil: entry.validatedAt + SNAP_FRESH_MS};
 }
 
+/* v243 個股警示看板（管理者 2026/12/04 規格：盤中每 5 分鐘更新，首頁個股卡片代號右邊標爆量／跳空）。
+   跟著同一輪快照寫進同一個 KV 值，不增加 KV 寫入次數。
+   基準（盤後日K）向 Apps Script 取，同一天最多約每 3 小時一次；報價只在台北平日 08:55–13:50 直接問 MIS，
+   上市、上櫃各一個頻道、每次 100 個頻道，追蹤名單約 250 檔只要 3 次請求。
+   沒成交價的列（z 為 -）沿用上一輪的成交價，開高低與累計量照新的；拿不到就保留上一輪，不清空。 */
+export const ALERT_BASE_MS = 3 * 3600_000;
+const MIS_URL = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp';
+export function taipeiClock(now = Date.now()) {
+  const t = new Date(now + 8 * 3600_000);
+  const p = n => String(n).padStart(2, '0');
+  return {day: t.getUTCFullYear() + '/' + p(t.getUTCMonth() + 1) + '/' + p(t.getUTCDate()),
+    hm: t.getUTCHours() * 100 + t.getUTCMinutes(), dow: t.getUTCDay()};
+}
+export function inQuoteWindow(now = Date.now()) {
+  const c = taipeiClock(now);
+  return c.dow >= 1 && c.dow <= 5 && c.hm >= 855 && c.hm <= 1350;
+}
+const num = v => { const n = Number.parseFloat(v); return Number.isFinite(n) && n > 0 ? n : null; };
+export function misQuote(m, prev) {
+  const date = String(m.d || '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1/$2/$3');
+  const time = String(m.t || '');
+  if (!/^\d{4}\/\d{2}\/\d{2}$/.test(date) || !/^\d{2}:\d{2}:\d{2}$/.test(time)) return null;
+  const sameDay = prev && prev.date === date;
+  const last = num(m.z) ?? (sameDay ? prev.last : null);
+  const q = {last, prevClose: num(m.y), open: num(m.o), high: num(m.h), low: num(m.l),
+    volume: Number.parseFloat(m.v) || 0, date, time: date.slice(5).replace('/', '-') + ' ' + time.slice(0, 5),
+    stamp: date + ' ' + time, source: 'MIS（Worker 每 5 分鐘）'};
+  if (!q.last || !q.prevClose) return null;
+  return q;
+}
+export async function buildAlertBoard(env, callBackend, old, fetcher = fetch, now = Date.now()) {
+  const board = {base: old?.base || null, quotes: {...(old?.quotes || {})}, quotesAt: old?.quotesAt || null, report: {}};
+  const clock = taipeiClock(now);
+  if (!board.base || board.base.day !== clock.day || now - Date.parse(board.base.at || 0) > ALERT_BASE_MS) {
+    try {
+      const out = await callBackend(env, {method: 'apiGetAlertBase', args: []}, true);
+      const base = out?.payload?.ok ? out.payload.result : null;
+      if (base && base.codes && Object.keys(base.codes).length) { board.base = base; board.report.base = 'refreshed'; }
+      else board.report.base = 'failed:' + (out?.payload?.error || 'empty');
+    } catch { board.report.base = 'exception'; }
+  }
+  if (!board.base || !inQuoteWindow(now)) { board.report.quotes = 'outside-window'; return board; }
+  const channels = [];
+  for (const [code, b] of Object.entries(board.base.codes)) {
+    if (b.m) channels.push(b.m + '_' + code + '.tw');
+    else channels.push('tse_' + code + '.tw', 'otc_' + code + '.tw');
+  }
+  const batches = [];
+  for (let i = 0; i < channels.length; i += 100) batches.push(channels.slice(i, i + 100));
+  let got = 0, failed = 0;
+  await Promise.all(batches.map(async list => {
+    try {
+      const r = await fetcher(MIS_URL + '?ex_ch=' + encodeURIComponent(list.join('|')) + '&json=1&delay=0&_=' + now,
+        {headers: {Referer: 'https://mis.twse.com.tw/stock/index.jsp', 'User-Agent': 'Mozilla/5.0'}, signal: AbortSignal.timeout(8000)});
+      if (r.status !== 200) { failed++; return; }
+      const data = JSON.parse(await r.text());
+      for (const m of Array.isArray(data.msgArray) ? data.msgArray : []) {
+        if (!m || !board.base.codes[m.c]) continue;
+        const q = misQuote(m, board.quotes[m.c]);
+        if (q) { board.quotes[m.c] = q; got++; }
+      }
+    } catch { failed++; }
+  }));
+  if (got) board.quotesAt = new Date(now).toISOString();
+  board.report.quotes = got + ' quotes, ' + failed + '/' + batches.length + ' batches failed';
+  return board;
+}
+
+export async function readAlertBoard(env) {
+  const bundle = await loadBundle(env.SNAP);
+  const a = bundle?.alerts;
+  if (!a?.base) return null;
+  return {base: a.base, quotes: a.quotes || {}, quotesAt: a.quotesAt || null};
+}
+
 export async function buildSnapshotBundle(env, callBackend) {
   if (!env.SNAP) return {skipped: 'no-kv'};
   const old = await loadBundle(env.SNAP, true);
@@ -100,7 +175,13 @@ export async function buildSnapshotBundle(env, callBackend) {
       report[key] = 'recent-on-failure:' + (report[key] || 'unknown');
     }
   }
-  const bundle = {version: 2, at: Date.now(), entries};
+  let alerts = old?.alerts || null;
+  try {
+    alerts = await buildAlertBoard(env, callBackend, old?.alerts);
+    report['alerts'] = JSON.stringify(alerts.report);
+    delete alerts.report;
+  } catch { report['alerts'] = 'exception'; }
+  const bundle = {version: 2, at: Date.now(), entries, ...(alerts ? {alerts} : {})};
   const encoded = JSON.stringify(bundle);
   // 留足平台25MiB上限餘裕，避免內容暴增時破壞舊快照。
   if (new TextEncoder().encode(encoded).byteLength > 20 * 1024 * 1024) throw new Error('snapshot-bundle-too-large');

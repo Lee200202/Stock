@@ -43,7 +43,7 @@
   var root = document.documentElement;
 
   window.__onLayoutChange = function (what) {
-    if (what === 'badge') { renderQuoteBadges_(); return; }
+    if (what === 'badge') { renderQuoteBadges_(); loadAlertBoard_(true); return; }
     // v200r3：字體設定也要重畫圖表——座標軸、價位標籤的字是圖表函式庫畫在 canvas 上的，不吃 CSS
     if (what === 'theme' || what === 'fs') {
       restyleCharts();
@@ -843,7 +843,8 @@ function restatesEarlier_(key, earlier) {
   /** 名稱列：名稱、代號，右邊接日期／方向膠囊（extra）。 */
   function stockIdCell(name, code, extra) {
     return '<td class="sk-id"><span class="sk-name">' + nameCell(name, code) + '</span>' +
-      '<span class="sk-code">' + esc(code || '代號待確認') + '</span>' + (extra || '') + '</td>';
+      '<span class="sk-code">' + esc(code || '代號待確認') + '</span>' +
+      (isCode(code) ? '<span class="sk-alerts" data-alert="' + esc(code) + '"></span>' : '') + (extra || '') + '</td>';
   }
   function rowOpen(tone, code, more) {
     var can = isCode(code);
@@ -958,6 +959,7 @@ function restatesEarlier_(key, earlier) {
       el.className='px '+signCls(pct);el.title=v&&!v.readable?'報價待更新':v?'點選個股查看行情資料':'無可核對行情';
     });
     document.querySelectorAll('.quote-asof').forEach(function(el){el.remove();});
+    paintListAlerts_();
     if (trackerPriceMode !== 'lowHigh' && window.__tracker) {
       renderTrackerSummary_(trackerMidSummaryView_(window.__tracker));
     }
@@ -979,6 +981,7 @@ function restatesEarlier_(key, earlier) {
   // 同頁共用補查佇列：先畫已取得的報價，只有過期／缺值才接續，不空等下一分鐘。
   var quoteQueue = {}, quoteAttempts = {}, quoteQueueTimer = null, quoteCacheTried = {};
   function queuePageQuotes(codes, reset) {
+    loadAlertBoard_();
     (codes || []).forEach(function(c) {
       if (!isCode(c)) return;
       if (reset && !quoteQueue[c]) quoteAttempts[c] = 0;
@@ -3204,6 +3207,24 @@ function restatesEarlier_(key, earlier) {
     var code = currentCode, memo = typeof candleMemo !== 'undefined' ? candleMemo[code] : null, prefs = badgePrefs_();
     var q = displayedQuotes[code] || (DETAIL.header && DETAIL.header.quote);
     var v = prefs.show && $('detail').classList.contains('open') && !badgeDayStale_(q) ? quoteBadgeView_(q, memo && memo.day, prefs) : { vol: null, gap: null };
+    var items = badgeItems_(v, prefs);
+    var open = box.dataset.open || '';
+    box.innerHTML = items.map(function (i) {
+      return '<button type="button" class="qbadge ' + i.cls + '" data-badge="' + i.key + '" aria-expanded="' + (open === i.key) + '" aria-controls="dBadgeWhy">' + i.text + '</button>';
+    }).join('');
+    var shown = items.filter(function (i) { return i.key === open; })[0];
+    why.textContent = shown ? shown.why : '';
+    why.hidden = !shown;
+    if (!shown) { delete box.dataset.open; }
+    box.querySelectorAll('[data-badge]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (box.dataset.open === b.dataset.badge) { delete box.dataset.open; } else { box.dataset.open = b.dataset.badge; }
+        renderQuoteBadges_();
+      });
+    });
+  }
+  /** 面板與首頁卡片共用：依訪客設定把判斷結果轉成要標的項目（文字、樣式、判斷依據）。 */
+  function badgeItems_(v, prefs) {
     var items = [];
     var volHit = !!(v.vol && v.vol.hit), gapHit = !!(v.gap && (v.gap.open || prefs.filled));
     if (prefs.both && !(volHit && gapHit)) { volHit = gapHit = false; }
@@ -3224,20 +3245,60 @@ function restatesEarlier_(key, earlier) {
           + '開盤 ' + fmtPx(g.o) + ' 距昨收 ' + fmtPx(g.ref) + ' ' + gp + '，門檻 ' + prefs.gapPct + '%。'
           + (g.adjusted ? '昨日高低點已依除權息參考價調整。' : '') });
     }
-    var open = box.dataset.open || '';
-    box.innerHTML = items.map(function (i) {
-      return '<button type="button" class="qbadge ' + i.cls + '" data-badge="' + i.key + '" aria-expanded="' + (open === i.key) + '" aria-controls="dBadgeWhy">' + i.text + '</button>';
-    }).join('');
-    var shown = items.filter(function (i) { return i.key === open; })[0];
-    why.textContent = shown ? shown.why : '';
-    why.hidden = !shown;
-    if (!shown) { delete box.dataset.open; }
-    box.querySelectorAll('[data-badge]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        if (box.dataset.open === b.dataset.badge) { delete box.dataset.open; } else { box.dataset.open = b.dataset.badge; }
-        renderQuoteBadges_();
-      });
+    return items;
+  }
+
+  /* v243：首頁與紀錄頁的個股卡片也在代號右邊標（管理者 2026/12/04）。卡片沒有逐檔日K，
+     改讀 Worker 每 5 分鐘的警示看板：基準是盤後日K（前兩根高低收與近 60 天量），報價是盤中 MIS。
+     只在訪客開啟警示時才讀，預設關閉時不多發任何請求，畫面與原本相同。判斷規則與面板相同（quoteBadgeView_）。 */
+  var ALERT_BOARD = null, alertBoardAt = 0, alertBoardPending = false, alertBoardTimer = null;
+  function boardRows_(b) {
+    var v = b && b.v || [], r = b && b.r || [], n = v.length;
+    var rows = v.map(function (x) { return { date: '1900/01/01', volume: x }; });
+    [[2, r[0]], [1, r[1]]].forEach(function (p) {
+      var i = n - p[0], x = p[1];
+      if (i >= 0 && x) { rows[i] = { date: x[0], high: x[1], low: x[2], close: x[3], volume: v[i] }; }
     });
+    return rows;
+  }
+  function newerQuote_(a, b) {
+    if (!a || !b) { return a || b || null; }
+    var ma = quoteMillis(a), mb = quoteMillis(b);
+    if (!isFinite(ma)) { return b; }
+    if (!isFinite(mb)) { return a; }
+    return mb > ma ? b : a;
+  }
+  function paintListAlerts_() {
+    var cells = document.querySelectorAll('[data-alert]');
+    if (!cells.length) { return; }
+    var prefs = badgePrefs_(), board = prefs.show ? ALERT_BOARD : null;
+    cells.forEach(function (el) {
+      var code = el.dataset.alert, html = '';
+      var base = board && board.base && board.base.codes ? board.base.codes[code] : null;
+      if (base) {
+        var q = newerQuote_(board.quotes && board.quotes[code], displayedQuotes[code]);
+        if (q && !badgeDayStale_(q)) {
+          html = badgeItems_(quoteBadgeView_(q, boardRows_(base), prefs), prefs).map(function (i) {
+            return '<span class="qbadge qb-card ' + i.cls + '" title="' + esc(i.why) + '">' + i.text + '</span>';
+          }).join('');
+        }
+      }
+      if (el.innerHTML !== html) { el.innerHTML = html; }
+    });
+  }
+  function loadAlertBoard_(force) {
+    if (!badgePrefs_().show) { paintListAlerts_(); return; }
+    if (!document.querySelector('[data-alert]')) { return; }
+    if (alertBoardPending || (!force && ALERT_BOARD && Date.now() - alertBoardAt < 240000)) { paintListAlerts_(); return; }
+    alertBoardPending = true;
+    google.script.run.withSuccessHandler(function (b) {
+      alertBoardPending = false; alertBoardAt = Date.now();
+      if (b && b.base) { ALERT_BOARD = b; }
+      paintListAlerts_();
+    }).withFailureHandler(function () { alertBoardPending = false; alertBoardAt = Date.now(); paintListAlerts_(); }).apiGetAlertBoard();
+    if (!alertBoardTimer) {
+      alertBoardTimer = setInterval(function () { if (!document.hidden) { loadAlertBoard_(); } }, 300000);
+    }
   }
 
   function renderHeader(d) {

@@ -1,10 +1,10 @@
 import {adminRoute} from './admin-router.mjs';
 export {AdminSecurity} from './admin-security.mjs';
-import {SnapshotCoordinator, buildSnapshotBundle, readSnapshot} from './snapshots.mjs';
+import {SnapshotCoordinator, buildSnapshotBundle, readSnapshot, readAlertBoard} from './snapshots.mjs';
 // Cloudflare Worker，將公開Pages前台連接至既有Apps Script後端。
 // 橋接權杖留在伺服器端，管理方法仍須既有管理密鑰。
 const ALLOWED = 'https://lee200202.github.io';
-const BUILD = 'site-api-v227-kv-budget';
+const BUILD = 'site-api-v243-alert-board';
 const MAX_ARGS = 8;
 const ADMIN_METHODS = ('apiAdminCancelCrawl apiAdminCancelDaySync apiAdminCancelFix ' +
   'apiAdminCancelFullFix apiAdminCancelJob apiAdminCancelRefresh apiAdminCancelSmsJob ' +
@@ -232,6 +232,11 @@ export default {
     try { body = JSON.parse(raw); } catch { return reply({ok: false, error: 'json'}, 400, origin); }
     // v90：上限原本是 5，後台「現有持股」存成本要帶 8 個參數（金鑰、代號、回合開始日、成本、備註、名稱、新代號、新開始日），
     // 在 Pages 後台按儲存一律回 method-not-allowed。最多的是 apiAdminSetHoldingCost 的 8 個。
+    // v243：個股警示看板只從快照讀，不轉給 Apps Script；看板還沒建好時回空結果，前端就不標。
+    if (body.method === 'apiGetAlertBoard') {
+      const board = await readAlertBoard(env).catch(() => null);
+      return reply({ok: true, result: board}, 200, origin, {'X-Cache': board ? 'snapshot' : 'empty'});
+    }
     if (!METHODS.has(body.method) || !Array.isArray(body.args) || body.args.length > MAX_ARGS) {
       return reply({ok: false, error: 'method-not-allowed'}, 400, origin);
     }

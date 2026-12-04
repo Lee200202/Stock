@@ -58,7 +58,11 @@ def failed_step(run_id):
         if job.get('conclusion') not in ('failure', 'timed_out', 'startup_failure'):
             continue
         step = next((s.get('name', '') for s in job.get('steps') or [] if s.get('conclusion') in ('failure', 'timed_out')), job.get('name', ''))
-        log = gh('GET', f'/repos/{REPO}/actions/jobs/{job["id"]}/logs').text if job.get('id') else ''
+        log = ''
+        if job.get('id'):
+            res = gh('GET', f'/repos/{REPO}/actions/jobs/{job["id"]}/logs')
+            res.encoding = 'utf-8'   # 2026/12/04：紀錄沒標字元集，requests 當成 latin-1，中文變亂碼就比對不到分類
+            log = res.text
         return job.get('name', ''), step, rules.error_tail(log)
     return '', '', ''
 

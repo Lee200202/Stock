@@ -68,6 +68,9 @@ tail = rules.error_tail(LOG_1204)
 check('ReadTimeout' in tail and 'git config' not in tail and 'Cleaning up' not in tail, '錯誤段要截在最後一個 ##[error]，不含收尾')
 check(rules.classify(tail) == 'network', '12/04 主資料分卷逾時要歸網路或服務暫時錯誤')
 check(rules.error_tail('a\nPost job cleanup.\nb') == 'a', '沒有錯誤標記時截在收尾之前')
+page = '  Apps Script main-standby 回應不是 JSON：HTTP 200，Error Exception: Service Spreadsheets timed out while accessing document with id …\n##[error]Process completed with exit code 1.'
+check(rules.classify(page) == 'network', 'Apps Script 錯誤頁的試算表服務逾時歸暫時錯誤，不交雲端修程式')
+check('res.encoding = ' + "'utf-8'" in (ROOT / 'scripts/incident/triage.py').read_text(encoding='utf-8'), '讀紀錄要用 UTF-8')
 other = LOG_1204.replace('ReadTimeout: HTTPSConnectionPool', 'KeyError: 備用卷')
 check(rules.fingerprint('main-volume', 's', rules.error_tail(LOG_1204)) != rules.fingerprint('main-volume', 's', rules.error_tail(other)),
       '不同錯誤的指紋要不同（不能都落在 exit code 1）')

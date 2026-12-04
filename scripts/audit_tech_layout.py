@@ -45,7 +45,9 @@ def check():
  assert len(diagrams)==25 and len({d['data-flow-layout'] for d in diagrams})==6
  images=legacy.select('[data-chapter] .reader-figure img')
  assert len(images)==25 and len({i['src'] for i in images})==25
- for im in images:assert (ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1]).exists()
+ for im in images:
+  assert (ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1]).exists()
+  assert int(im.get('width',0))>0 and int(im.get('height',0))>0,'主圖須在下載前預留尺寸'
  assert len(legacy.select('.chapter-proof[data-evidence-kind]'))>=25
  home_images=root.select('.apple-visual .reader-stage-picture img')
  assert len(home_images)==6 and len({i['src'] for i in home_images})==6

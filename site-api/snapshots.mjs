@@ -56,6 +56,7 @@ export async function readSnapshot(env, key) {
    上市、上櫃各一個頻道、每次 100 個頻道，追蹤名單約 250 檔只要 3 次請求。
    沒成交價的列（z 為 -）沿用上一輪的成交價，開高低與累計量照新的；拿不到就保留上一輪，不清空。 */
 export const ALERT_BASE_MS = 3 * 3600_000;
+export const ALERT_RETRY_MS = 60 * 60_000;
 const MIS_URL = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp';
 export function taipeiClock(now = Date.now()) {
   const t = new Date(now + 8 * 3600_000);
@@ -81,15 +82,20 @@ export function misQuote(m, prev) {
   return q;
 }
 export async function buildAlertBoard(env, callBackend, old, fetcher = fetch, now = Date.now()) {
-  const board = {base: old?.base || null, quotes: {...(old?.quotes || {})}, quotesAt: old?.quotesAt || null, report: {}};
+  const board = {base: old?.base || null, quotes: {...(old?.quotes || {})}, quotesAt: old?.quotesAt || null,
+    baseFailedAt: old?.baseFailedAt || null, report: {}};
   const clock = taipeiClock(now);
-  if (!board.base || board.base.day !== clock.day || now - Date.parse(board.base.at || 0) > ALERT_BASE_MS) {
+  const due = !board.base || board.base.day !== clock.day || now - Date.parse(board.base.at || 0) > ALERT_BASE_MS;
+  // 基準取不到（例如 Apps Script 原部署還沒有這個方法）時退避 ALERT_RETRY_MS，不在每個五分鐘時槽重打後端。
+  const backoff = board.baseFailedAt && now - Date.parse(board.baseFailedAt) < ALERT_RETRY_MS;
+  if (due && backoff) board.report.base = 'backoff';
+  else if (due) {
     try {
       const out = await callBackend(env, {method: 'apiGetAlertBase', args: []}, true);
       const base = out?.payload?.ok ? out.payload.result : null;
-      if (base && base.codes && Object.keys(base.codes).length) { board.base = base; board.report.base = 'refreshed'; }
-      else board.report.base = 'failed:' + (out?.payload?.error || 'empty');
-    } catch { board.report.base = 'exception'; }
+      if (base && base.codes && Object.keys(base.codes).length) { board.base = base; board.baseFailedAt = null; board.report.base = 'refreshed'; }
+      else { board.baseFailedAt = new Date(now).toISOString(); board.report.base = 'failed:' + (out?.payload?.error || 'empty'); }
+    } catch { board.baseFailedAt = new Date(now).toISOString(); board.report.base = 'exception'; }
   }
   if (!board.base || !inQuoteWindow(now)) { board.report.quotes = 'outside-window'; return board; }
   const channels = [];

@@ -14,10 +14,16 @@ const make = () => {
   const backend = async (_env, {method}) => {
     calls.push(method);
     const result = method === 'apiGetDashboard' ? {today:{date:'2026/11/13'}, tracker:{held:[],exited:[],summary:{n:1}}}
-      : method === 'apiListMailDates' ? ['2026/11/13'] : {method};
+      : method === 'apiListMailDates' ? ['2026/11/13']
+      : method === 'apiGetAlertBase' ? (f.alertBase === false ? null : {day:new Date(Date.now()+8*3600_000).toISOString().slice(0,10).replace(/-/g,'/'), at:new Date(Date.now()).toISOString(), codes:{'2330':{m:'tse',r:[],v:[]}}})
+      : {method};
     return {payload:{ok:true,result}};
   };
-  return {env,data,store,calls,counts,state,backend};
+  const f = {env,data,store,calls,counts,state,backend,alertBase:true};
+  // v243 警示看板的基準另計：一天最多數次，不算進五個快照鍵。
+  f.keyCalls = () => calls.filter(m => m !== 'apiGetAlertBase');
+  f.baseCalls = () => calls.filter(m => m === 'apiGetAlertBase').length;
+  return f;
 };
 const req = () => new Request('https://snapshot.internal/refresh', {method:'POST'});
 const withClock = async fn => { const original=Date.now; let clock=Date.parse('2026-11-13T00:00:00Z');
@@ -26,7 +32,7 @@ const withClock = async fn => { const original=Date.now; let clock=Date.parse('2
 test('一包一次寫入；共用首頁追蹤，六個邏輯後端查詢減為五個', async () => {
   const f=make(); const report=await buildSnapshotBundle(f.env,f.backend);
   assert.equal(f.counts.put,1); assert.equal(f.counts.get,1);
-  assert.equal(f.calls.length,5); assert.equal(f.calls.includes('apiGetHoldingsTracker'),false);
+  assert.equal(f.keyCalls().length,5); assert.equal(f.baseCalls(),1); assert.equal(f.calls.includes('apiGetHoldingsTracker'),false);
   assert.equal(Object.keys(f.data.get(BUNDLE_KEY).entries).length,6);
   assert.equal(report.kvWrites,1); assert.equal(report.backendKeys,5);
   assert.deepEqual((await readSnapshot(f.env,'apiGetHoldingsTracker:[]')).payload.result,{held:[],exited:[],summary:{n:1}});
@@ -47,7 +53,7 @@ test('同一時槽十次並行刷新只寫一次；重建DO也不能再寫', asy
   const f=make(); const writer=new SnapshotCoordinator(f.state,f.env,f.backend);
   await Promise.all(Array.from({length:10},()=>writer.fetch(req())));
   await new SnapshotCoordinator(f.state,f.env,f.backend).fetch(req());
-  assert.equal(f.counts.put,1); assert.equal(f.calls.length,5);
+  assert.equal(f.counts.put,1); assert.equal(f.keyCalls().length,5);
 });
 test('UTC一天即使每個五分鐘時槽都手動觸發，也只有288次寫入', async () => withClock(async clock=>{
   const f=make(); const writer=new SnapshotCoordinator(f.state,f.env,f.backend);
@@ -58,7 +64,13 @@ test('正常216輪固定上界216次，而不是每輪最多7次的1512次', asy
   const f=make(); const writer=new SnapshotCoordinator(f.state,f.env,f.backend);
   for(let i=0;i<216;i++){await writer.fetch(req());clock.advance(300_000);}
   assert.equal(f.counts.put,216); assert.ok(f.counts.put<500);
-  assert.equal(f.calls.length,1080); // 舊版正常六鍵×216=1296。
+  assert.equal(f.keyCalls().length,1080); // 舊版正常六鍵×216=1296。
+  assert.ok(f.baseCalls()<=8, 'alert base '+f.baseCalls()); // 每3小時或台北換日才取。
+}));
+test('警示基準取不到時每小時最多重試一次，不在每個時槽打後端', async () => withClock(async clock=>{
+  const f=make(); f.alertBase=false; const writer=new SnapshotCoordinator(f.state,f.env,f.backend);
+  for(let i=0;i<216;i++){await writer.fetch(req());clock.advance(300_000);}
+  assert.equal(f.keyCalls().length,1080); assert.ok(f.baseCalls()<=18, 'alert base '+f.baseCalls());
 }));
 test('UTC跨日重新給預算；不是依台北午夜計算', async () => withClock(async clock=>{
   const f=make(); const day='2026-11-13';

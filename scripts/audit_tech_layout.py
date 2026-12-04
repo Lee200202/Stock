@@ -15,18 +15,22 @@ def check():
   file=ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1];assert file.exists() and im.get('alt') and im.get('loading')=='lazy',file
  assert len(root.select('.apple-proof-grid img'))==3
  legacy=BeautifulSoup((ROOT/'public-site/gas-source/Tech.html').read_text(encoding='utf-8'),'html.parser')
- assert len(legacy.select('[data-chapter] > [data-tech-flow]'))==25
+ assert len(legacy.select('[data-chapter] [data-tech-flow]'))==25
  assert len(root.select('.apple-visual [data-tech-flow]'))==6
  for flow in list(root.select('[data-tech-flow]'))+list(legacy.select('[data-tech-flow]')):
   items=json.loads(flow['data-flow-steps']);assert len(items)==8
   assert len(flow.select('[data-flow-index]'))==8
   assert len({i['icon'] for i in items})>=4
   assert all(len(i['op'])>=8 and len(i['done'])>=8 for i in items)
-  assert flow.select_one('[data-flow-prev]') and flow.select_one('[data-flow-next]') and flow.select_one('[data-flow-play]') and flow.select_one('[data-flow-replay]')
+  assert flow.select_one('[data-flow-play]') and flow.select_one('[data-flow-replay]')
+  assert not flow.select('[data-flow-prev],[data-flow-next]')
  reader=BeautifulSoup((ROOT/'public-site/gas-source/TechReader.html').read_text(encoding='utf-8'),'html.parser')
  assert len(legacy.select('[data-reader-exercise]'))==25
- assert {e['data-reader-exercise'] for e in legacy.select('[data-reader-exercise]')}=={'table','compare','rules','timeline'}
+ assert {e['data-reader-exercise'] for e in legacy.select('[data-reader-exercise]')}=={'table','compare','rules','timeline','namecase','votecase'}
  for script in reader.select('script'):
+  r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
+ cases=BeautifulSoup((ROOT/'public-site/gas-source/TechCaseStudies.html').read_text(encoding='utf-8'),'html.parser')
+ for script in cases.select('script'):
   r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
  engine=BeautifulSoup((ROOT/'public-site/gas-source/TechFlows.html').read_text(encoding='utf-8'),'html.parser')
  for script in engine.select('script'):

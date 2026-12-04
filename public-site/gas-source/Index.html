@@ -494,12 +494,12 @@
 
   <!-- ============ 技術說明 ============ -->
   <section class="panel" id="p-tech" role="tabpanel" hidden>
-    <nav class="tech-view-nav" aria-label="技術說明視圖"><a class="pill-btn" href="#tech" data-reader-home>技術說明首頁</a><a class="pill-btn" href="#tech-ch-01" data-reader-book>完整25章手冊</a></nav>
+
     <div id="techViewHome">
     <?!= include('TechApple'); ?>
-    </div><section id="techViewBook" hidden><div class="reader-layout"><aside class="reader-sidebar" aria-label="手冊章節"><details class="reader-catalog" open><summary>章節目錄與篩選</summary><label>找章節<input id="readerSearch" type="search" placeholder="名稱或內容"></label><label>處理階段<select id="readerStage"><option value="all">全部階段</option><option value="1">取得原稿</option><option value="2">辨認畫面</option><option value="3">確認主體</option><option value="4">核對分類</option><option value="5">公開品質</option><option value="6">持續回查</option></select></label><nav id="readerChapters" aria-label="25章目錄"></nav><p id="readerSearchStatus" aria-live="polite"></p></details></aside><div class="reader-main"><a class="pill-btn reader-return" href="#tech" data-reader-home>返回技術說明首頁</a>
+    </div><section id="techViewBook" hidden><dialog id="readerMenu" aria-labelledby="readerMenuTitle"><header class="reader-menu-head"><h2 id="readerMenuTitle">章節目錄</h2><button type="button" data-reader-close aria-label="關閉章節目錄">關閉</button></header><aside class="reader-sidebar" aria-label="手冊章節"><label>找章節<input id="readerSearch" type="search" placeholder="名稱或內容"></label><label>處理階段<select id="readerStage"><option value="all">全部階段</option><option value="1">取得原稿</option><option value="2">辨認畫面</option><option value="3">確認主體</option><option value="4">核對分類</option><option value="5">公開品質</option><option value="6">持續回查</option></select></label><nav id="readerChapters" aria-label="25章目錄"></nav><p id="readerSearchStatus" aria-live="polite"></p></aside></dialog><div class="reader-layout"><div class="reader-main"><div class="reader-toolbar"><button type="button" id="readerMenuToggle" aria-label="開啟章節目錄" aria-haspopup="dialog" aria-controls="readerMenu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="20" cy="12" r="1.8"/></svg></button><a class="pill-btn reader-return" href="#tech" data-reader-home>返回技術說明首頁</a></div>
     <?!= include('Tech'); ?>
-    <a class="pill-btn reader-return" href="#tech" data-reader-home>返回技術說明首頁</a></div></div></section>
+    </div></div></section>
     <!-- StoryDesign 要在最上層載入：Apps Script 的 include() 不展開被 include 檔案裡的樣板標記（2026/10/14 /exec 少了整份 StoryDesign） -->
     <?!= include('TechIllustrations'); ?>
     <?!= include('StoryDesign'); ?>
@@ -507,6 +507,7 @@
     <?!= include('TechQuality'); ?>
     <?!= include('TechFlows'); ?>
     <?!= include('TechReader'); ?>
+    <?!= include('TechCaseStudies'); ?>
   </section>
 
 </main>

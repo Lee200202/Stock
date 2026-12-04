@@ -3,7 +3,9 @@ run-name: 每週流程檢討 ${{ github.ref_name }}
 
 # 管理者 2026/11/06：每週五 17:00 雲端排程（盤勢有據 每週流程檢討）整理這一週的邊界與錯誤，
 # 在分支上修通用規則、補答案檔與測試、寫本週未修正明確錯誤的逐檔修正計畫，推到 claude/pipeline-weekly-YYYYMMDD。
-# 這裡依序：守門 → 離線契約 → 真實模型重播（本週重播日＋保留日，唯讀）→ 逐檔修正 → 全部通過才合併 main → 線上驗收 → 寫複核紀錄「每週檢討」。
+# 這裡依序：守門 → 離線契約 → 真實模型重播（只重播本週重播日，唯讀）→ 逐檔修正 → 全部通過才合併 main → 線上驗收 → 寫複核紀錄「每週檢討」。
+# 2026/12/04 管理者：每週檢討只檢討這一週。保留日（其他週的答案日）不在這裡跑，
+# 改由 pipeline-weekly-holdout.yml 在本流程結束後另外抽樣、另外記錄與通知，不拖住本週的結論。
 # 未通過的實驗不合併（AGENTS.md）；不寄信、不動成交事實與寄送帳本、不部署 Apps Script／Worker。
 on:
   push:
@@ -52,7 +54,7 @@ jobs:
           python scripts/check_public_edit_batch.py
           node scripts/check_gate_decision_contract.js
           python scripts/run_offline_contracts.py
-      - name: 真實模型重播（本週重播日＋保留日；唯讀，答案只在推論後評分）
+      - name: 真實模型重播（只重播本週重播日；唯讀，答案只在推論後評分）
         id: replay
         if: steps.gate.outcome == 'success' && steps.offline.outcome == 'success'
         continue-on-error: true
@@ -73,7 +75,7 @@ jobs:
           APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           FINAL_ATTEMPT: 'true'
-        run: python scripts/weekly_review/workflow_steps.py replay .weekly/gate.json .weekly/replays.json
+        run: python scripts/weekly_review/workflow_steps.py replay .weekly/gate.json .weekly/replays.json --only 本週
       - name: 本週未修正的明確錯誤：逐檔修正計畫（先預覽再套用）
         id: repairs
         if: steps.gate.outcome == 'success'

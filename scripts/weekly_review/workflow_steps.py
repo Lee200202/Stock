@@ -1,10 +1,15 @@
 """pipeline-weekly.yml 的步驟：重播、套用本週修正計畫、整理結論。
 
-    python scripts/weekly_review/workflow_steps.py replay  .weekly/gate.json .weekly/replays.json
+    python scripts/weekly_review/workflow_steps.py replay  .weekly/gate.json .weekly/replays.json --only 本週
+    python scripts/weekly_review/workflow_steps.py replay  .weekly/gate.json .weekly/replays.json --only 保留日 --base <舊 main>
     python scripts/weekly_review/workflow_steps.py repairs .weekly/gate.json .weekly/repairs.json
     python scripts/weekly_review/workflow_steps.py result  .weekly     # 讀各步驟結果，寫 .weekly/result.json
+    python scripts/weekly_review/workflow_steps.py holdout-result .weekly   # 保留日抽樣的結論，寫 .weekly/result.json
 
-重播：本週重播日＋保留日，分支程式、真實模型、停用裁決快取（量新規則本身），答案檔只在推論後評分。唯讀。
+重播：分支程式、真實模型、停用裁決快取（量新規則本身），答案檔只在推論後評分。唯讀。
+2026/12/04 管理者：每週檢討只檢討這一週。pipeline-weekly.yml 只重播本週重播日，決定合併；
+保留日（其他週的答案日）改由 pipeline-weekly-holdout.yml 在週檢討結束後另外抽樣，結果分開記錄與通知。
+當天 12/04 的週檢討把 11/27、11/23 排在同一條重播裡，遇到 Google 503 連續重試，兩個多小時還沒跑完本週的結論。
 修正：只走既有修正工具（先預覽再套用；引句與舊說明指紋不符就失敗，不寫入）。
 """
 import json
@@ -100,17 +105,28 @@ def judge_day(branch, base, again=None):
     return False, new or steady
 
 
-def main_checkout():
-    """main 的程式放在 .weekly/main（只建一次），重播既有問題的對照組。"""
+def main_checkout(ref='origin/main'):
+    """對照組的程式放在 .weekly/main（只建一次），重播既有問題的對照組。
+
+    週檢討用 origin/main；保留日抽樣在合併之後跑，對照組要用合併前的 main（--base）。"""
     path = ROOT / '.weekly' / 'main'
     if not path.exists():
-        subprocess.run(['git', 'worktree', 'add', '--detach', str(path), 'origin/main'], cwd=ROOT, check=True)
+        subprocess.run(['git', 'worktree', 'add', '--detach', str(path), ref], cwd=ROOT, check=True)
     return path
 
 
-def replay(gate_path, out_path):
-    gate = load(gate_path, {})
+ROLES = ('本週', '保留日')
+
+
+def replay_days(gate, only=None):
+    """純函式：要重播的 (角色, 日期)。only＝'本週' 只取本週重播日（週檢討），'保留日' 只取保留日（抽樣）。"""
     days = [('本週', d) for d in gate.get('replay_days') or []] + [('保留日', d) for d in gate.get('holdout_days') or []]
+    return [x for x in days if not only or x[0] == only]
+
+
+def replay(gate_path, out_path, only=None, base_ref='origin/main'):
+    gate = load(gate_path, {})
+    days = replay_days(gate, only)
     results, requests = [], 0
     for role, day in days:
         stamp = day.replace('/', '')
@@ -126,7 +142,7 @@ def replay(gate_path, out_path):
             steady_miss = {miss_key(m) for m in branch['misses']} & {miss_key(m) for m in again['misses']}
             if again['exit_code'] != 0 and (steady_miss or branch['errors'] or again['errors']) and not branch.get('infra'):
                 print(f'{role} {day} 分支兩輪都未通過，改用 main 的程式重播同一天、同一份答案做對照', flush=True)
-                base = run_replay_retry(day, golden, ROOT / '.weekly' / f'replay-{stamp}-main.json', cwd=main_checkout())
+                base = run_replay_retry(day, golden, ROOT / '.weekly' / f'replay-{stamp}-main.json', cwd=main_checkout(base_ref))
                 requests += base['requests']
         ok, new = judge_day(branch, base, again)
         infra = bool(branch.get('infra') and (again is None or again.get('infra')))
@@ -139,7 +155,7 @@ def replay(gate_path, out_path):
         verdict = ('通過' if branch['exit_code'] == 0 else '不符只是單次變異或 main 也有，不算本次退步' if ok
                    else 'Google 服務暫時故障，重跑後仍無法完成（不是流程退步）' if infra else '未通過（分支兩輪都有、main 沒有的不符）')
         print(f"{role} {day}：{verdict}；不符 {len(branch['misses'])} 項，新增 {len(new)} 項", flush=True)
-    save(out_path, {'results': results, 'requests': requests, 'ran': bool(days)})
+    save(out_path, {'results': results, 'requests': requests, 'ran': bool(days), 'only': only or ''})
     sys.exit(0 if all(r['ok'] for r in results) else 1)
 
 
@@ -222,6 +238,8 @@ def result(folder):
             f"重播 {len(replays.get('results') or [])} 天、模型請求約 {replays.get('requests', 0)}；"
             f"線上驗收明確錯誤 {len(verify.get('checks') or [])} 項，未通過或需人工 {len(still)} 項"
             + (f"；合併 {env.get('MERGED_SHA', '')[:9]}" if merged else ''))
+    if gate.get('holdout_days'):
+        note += f"；保留日 {'、'.join(gate['holdout_days'])} 由 pipeline-weekly-holdout.yml 在本流程結束後另外抽樣，不擋本週合併"
     rows.append({'item': '結論', 'result': verdict, 'note': note})
     save(folder / 'result.json', {'rows': rows, 'checks': verify.get('checks') or [], 'verdict': verdict, 'merged': merged})
     print(verdict, '｜', note)
@@ -230,10 +248,56 @@ def result(folder):
     return verdict
 
 
+def holdout_rows(replays, merged_into_main):
+    """純函式：保留日抽樣寫進「每週檢討」的列與結論。只有『分支兩輪都有、合併前的 main 沒有』的不符算退步。"""
+    rows = []
+    for r in replays.get('results') or []:
+        same = r['ok'] and r['exit_code'] != 0
+        rows.append({'date': r['date'], 'item': '重播（保留日）',
+                     'result': ('通過（不符只是單次變異或合併前的 main 也有）' if same else '通過') if r['ok']
+                     else 'Google 服務暫時故障' if r.get('infra') else '未通過',
+                     'note': f"結束代碼 {r['exit_code']}；通用錯誤 {r['errors']}；模型請求 {r['requests']}"
+                             + ('；不符：' + '；'.join(r['misses']) if r['misses'] else '')
+                             + ('；本次新增的不符：' + '；'.join(r.get('new_misses') or []) if not r['ok'] else '')})
+    res = replays.get('results') or []
+    if not res:
+        verdict = '沒有保留日'
+    elif all(r['ok'] for r in res):
+        verdict = '保留日沒有退步'
+    elif all(r['ok'] or r.get('infra') for r in res):
+        verdict = '保留日遇到 Google 服務暫時故障，無法完成比對'
+    else:
+        verdict = '保留日有退步' + ('（本週修正已合併，請管理者決定是否還原）' if merged_into_main else '')
+    rows.append({'item': '保留日抽樣結論', 'result': verdict,
+                 'note': f"重播 {len(res)} 天、模型請求約 {replays.get('requests', 0)}；"
+                         f"本週修正{'已' if merged_into_main else '未'}合併進 main"})
+    return rows, verdict
+
+
+def holdout_result(folder):
+    folder = Path(folder)
+    replays = load(folder / 'replays.json', {}) or {}
+    merged = os.environ.get('MERGED_INTO_MAIN', '') == 'true'
+    rows, verdict = holdout_rows(replays, merged)
+    save(folder / 'result.json', {'rows': rows, 'checks': [], 'verdict': verdict, 'merged': merged, 'holdout': True})
+    for r in rows:
+        print(('✗ ' if r['result'] in ('未通過',) else '') + r.get('date', ''), r['item'], r['result'], r.get('note', ''))
+    return verdict
+
+
+def _opt(args, name, default=None):
+    return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else default
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1]
     if cmd == 'replay':
-        replay(sys.argv[2], sys.argv[3])
+        only = _opt(sys.argv, '--only')
+        if only and only not in ROLES:
+            raise SystemExit(f'--only 只能是 {"／".join(ROLES)}')
+        replay(sys.argv[2], sys.argv[3], only, _opt(sys.argv, '--base', 'origin/main'))
+    elif cmd == 'holdout-result':
+        holdout_result(sys.argv[2])
     elif cmd == 'repairs':
         repairs(sys.argv[2], sys.argv[3])
     elif cmd == 'result':

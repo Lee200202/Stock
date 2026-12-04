@@ -1,0 +1,132 @@
+name: pipeline-weekly-holdout
+run-name: 保留日抽樣 ${{ github.event.workflow_run.head_branch || inputs.branch }}
+
+# 管理者 2026/12/04：每週檢討只檢討這一週；其他週的答案日（保留日）要抽樣，就分成另一支。
+# pipeline-weekly.yml 跑完（不論合併與否）後，這裡用同一個分支的程式重播 plan.json 的 holdout_days（唯讀、答案只在推論後評分），
+# 不符時照週檢討同樣的作法：分支再跑一輪，兩輪都有才用「合併前的 main」重播同一天對照；只有分支兩輪都有、main 沒有的才算退步。
+# 結果寫複核紀錄「每週檢討」（階段：保留日抽樣），另寄一張 LINE 卡；有退步時出選項題給管理者決定是否還原。
+# 不合併、不還原、不寄信、不動成交事實與寄送帳本。
+on:
+  workflow_run:
+    workflows: [pipeline-weekly]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: '週檢討分支（claude/pipeline-weekly-YYYYMMDD）'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # 與週檢討、擷取重播共用：同一個 Gemini 專案一次只跑一組重播
+  group: gemini-readonly-quality-replay
+  cancel-in-progress: false
+
+jobs:
+  holdout:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.event.workflow_run.head_branch, 'claude/pipeline-weekly-') &&
+       contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch || inputs.branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha || '' }}
+      PYTHONUNBUFFERED: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt pyyaml
+      - name: 取分支程式與合併前的 main
+        id: refs
+        run: |
+          git fetch -q origin main "$BRANCH"
+          HEAD_SHA="${HEAD_SHA:-$(git rev-parse "origin/$BRANCH")}"
+          # 週檢討合併是 --no-ff：找第二個父提交是本分支的合併提交，它的第一個父提交就是合併前的 main
+          OLD_MAIN=$(git log origin/main --merges --format='%H %P' | awk -v h="$HEAD_SHA" '$3==h {print $2; exit}')
+          BASE="${OLD_MAIN:-$(git merge-base "$HEAD_SHA" origin/main)}"
+          if git merge-base --is-ancestor "$HEAD_SHA" origin/main; then MERGED=true; else MERGED=false; fi
+          # 重播用分支的程式（週檢討測的就是它）；週檢討工具（重播／紀錄／卡片）用這支工作流程所在的 main 版本，
+          # 舊分支帶的是舊工具（12/04 以前沒有 --only），照舊跑會把本週與保留日全部再重播一次。
+          git checkout -q "$HEAD_SHA"
+          git checkout -q "$GITHUB_SHA" -- scripts/weekly_review/
+          echo "HEAD_SHA=$HEAD_SHA" >> "$GITHUB_ENV"
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
+          echo "MERGED_INTO_MAIN=$MERGED" >> "$GITHUB_ENV"
+          STAMP="${BRANCH##*-}"; STAMP="${STAMP##*/}"
+          echo "DAY=${STAMP:0:4}/${STAMP:4:2}/${STAMP:6:2}" >> "$GITHUB_ENV"
+          echo "分支 $BRANCH @ ${HEAD_SHA:0:9}；對照組（合併前的 main）${BASE:0:9}；已合併進 main：$MERGED"
+      - name: 讀計畫的保留日（守門同一支，只取日期）
+        id: gate
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: offline
+          SPREADSHEET_ID: offline
+        run: |
+          mkdir -p .weekly
+          python scripts/weekly_review/check_plan.py --base "$BASE" --branch "$BRANCH" --json .weekly/gate.json
+      - name: 真實模型重播（只重播保留日；唯讀，答案只在推論後評分）
+        id: replay
+        if: steps.gate.outcome == 'success'
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_THINKING_LEVEL: ${{ vars.GEMINI_THINKING_LEVEL || 'auto' }}
+          GEMINI_SEMANTIC_AUDIT: ${{ vars.GEMINI_SEMANTIC_AUDIT || 'true' }}
+          GEMINI_COMBINED_ASSESSMENT: ${{ vars.GEMINI_COMBINED_ASSESSMENT || 'true' }}
+          GEMINI_ASSESSMENT_TOKEN_BUDGET: ${{ vars.GEMINI_ASSESSMENT_TOKEN_BUDGET || '150000' }}
+          GEMINI_CONTEXT_TOKENS: ${{ vars.GEMINI_CONTEXT_TOKENS || '1048576' }}
+          GEMINI_MAX_OUT: ${{ vars.GEMINI_MAX_OUT }}
+          GEMINI_RPM: '10'
+          GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+          FINAL_ATTEMPT: 'true'
+        run: python scripts/weekly_review/workflow_steps.py replay .weekly/gate.json .weekly/replays.json --only 保留日 --base "$BASE"
+      - name: 寫複核紀錄「每週檢討」（階段：保留日抽樣）
+        if: always() && steps.refs.outcome == 'success'
+        env:
+          GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID }}
+          GEMINI_API_KEY: offline
+          GATE: ${{ steps.gate.outcome }}
+        run: |
+          python scripts/weekly_review/workflow_steps.py holdout-result .weekly | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$GATE" != success ]; then
+            python scripts/weekly_review/week.py log --date "$DAY" --stage 保留日抽樣 --item 保留日抽樣結論 --result 未執行 --note "讀不到計畫的保留日（守門未通過），沒有重播"
+          else
+            python scripts/weekly_review/week.py log --date "$DAY" --stage 保留日抽樣 --json .weekly/result.json
+          fi
+          if python -c "import json,sys; sys.exit(0 if '退步' in json.load(open('.weekly/result.json')).get('verdict','') else 1)"; then
+            echo "::error::保留日抽樣有退步，詳見複核紀錄「每週檢討」與 LINE 卡片"; exit 1
+          fi
+      - name: 結果卡片寄到管理者 LINE（保留日抽樣，與本週結論分開）
+        if: always() && steps.gate.outcome == 'success'
+        continue-on-error: true
+        env:
+          GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID }}
+          GEMINI_API_KEY: offline
+        run: python scripts/weekly_review/notify.py --folder .weekly --date "$DAY" --holdout
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weekly-holdout-${{ github.run_id }}
+          path: .weekly/*.json
+          retention-days: 14
+          if-no-files-found: warn

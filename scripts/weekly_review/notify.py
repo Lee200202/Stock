@@ -6,6 +6,9 @@
   - 沒合併時另寫一題「管理者問題」（附選項按鈕），管理者在 LINE 點選，答案照既有流程交給雲端。
 
     python scripts/weekly_review/notify.py --folder .weekly --date 2026/11/13 [--dry-run]
+    python scripts/weekly_review/notify.py --folder .weekly --date 2026/12/04 --holdout   # 保留日抽樣（pipeline-weekly-holdout.yml）
+
+2026/12/04 管理者：週檢討只檢討這一週；保留日（其他週）另外抽樣、另外一張卡，不和本週結論混在一起。
 
 純函式 build_card() 不連線，離線測試見 scripts/test_weekly_review.py。
 """
@@ -90,6 +93,21 @@ def build_card(day, result, gate, replays, verify, changes, run_url='', merged_s
     }
 
 
+def build_holdout_card(day, result, replays, run_url=''):
+    """純函式：保留日抽樣的卡片（和週檢討同一種畫法，headline 寫抽樣結論；有退步才問管理者）。"""
+    card = build_card(day, dict(result, merged=True), {}, replays, {}, [], run_url)
+    verdict = result.get('verdict', '')
+    card.update(headline=f'保留日抽樣：{verdict}', verdict=verdict, merged=bool(result.get('merged')), holdout=True, asks=[])
+    fails = [d for d in card['days'] if d['status'] == 'fail']
+    if fails:
+        card['asks'].append({
+            'question': f'{day} 週檢討的保留日抽樣有退步（其他週的答案日）。要怎麼處理？',
+            'context': '；'.join(f"{d['date']} {d['note']}" for d in fails)[:300],
+            'options': (['還原本週合併的流程修正', '下週檢討再修，先不還原', '我再看一下執行紀錄'] if result.get('merged')
+                        else ['下週檢討再修', '我再看一下執行紀錄'])})
+    return card
+
+
 def write(card, dry_run=False):
     sys.path.insert(0, str(ROOT / 'scripts' / 'daily_review'))
     from common import now, open_log, rows_of
@@ -122,6 +140,7 @@ def main():
     ap.add_argument('--folder', default='.weekly')
     ap.add_argument('--date', required=True)
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--holdout', action='store_true', help='保留日抽樣的卡片（pipeline-weekly-holdout.yml）')
     a = ap.parse_args()
     f = Path(a.folder)
     result, gate = load(f / 'result.json', {}) or {}, load(f / 'gate.json', {}) or {}
@@ -129,8 +148,11 @@ def main():
     branch = os.environ.get('BRANCH', '')
     run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', 'Lee200202/Stock')}"
                f"/actions/runs/{os.environ['GITHUB_RUN_ID']}") if os.environ.get('GITHUB_RUN_ID') else ''
-    card = build_card(a.date, result, gate, replays, verify, branch_changes(branch) if branch else [], run_url,
-                      os.environ.get('MERGED_SHA', ''))
+    if a.holdout:
+        card = build_holdout_card(a.date, result, replays, run_url)
+    else:
+        card = build_card(a.date, result, gate, replays, verify, branch_changes(branch) if branch else [], run_url,
+                          os.environ.get('MERGED_SHA', ''))
     write(card, a.dry_run)
 
 

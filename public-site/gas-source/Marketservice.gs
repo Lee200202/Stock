@@ -7,10 +7,12 @@ function marketGap_(bucket, fallback) {
   return Math.ceil(60000/Math.max(1,Math.min(fallback,isFinite(n)?n:fallback)));
 }
 
-/** 跨執行保留下一個請求位置；等待放在鎖外，不堵住其他寫入。 */
+/** 跨執行保留下一個請求位置；等待放在鎖外，不堵住其他寫入。
+    v240r3：盤中網站請求只等 1 秒（拿不到就用快取）；歷史分K補資料是背景工作，執行期間改等 20 秒（_MARKET_LOCK_WAIT）。 */
+var _MARKET_LOCK_WAIT = 1000;
 function marketPace_(bucket, gap) {
   var lock=LockService.getScriptLock();
-  if(!lock.tryLock(1000)){throw new Error('行情請求忙碌，稍後由快取接續');}
+  if(!lock.tryLock(_MARKET_LOCK_WAIT||1000)){throw new Error('行情請求忙碌，稍後由快取接續');}
   var wait;
   try {
     var cache=CacheService.getScriptCache(),key='market_pace_'+bucket;
@@ -117,6 +119,7 @@ function backfillHourlyHistoryJobRun_(force, restart) {
     if(restart===true){p.deleteProperty('hourHistoryCursor');}
   } finally {lock.releaseLock();}
   var complete=true;
+  _MARKET_LOCK_WAIT=20000;
   try {
     var now=new Date(),day=Utilities.formatDate(now,TZ,'yyyy/MM/dd');
     var from=new Date(now.getTime()-89*86400000),state=hourHistorySheetState_();
@@ -158,6 +161,8 @@ function backfillHourlyHistoryJobRun_(force, restart) {
         tally.ok++;
         p.setProperty('hourHistoryProgress',code+'｜'+(i+1)+'/'+codes.length+'｜'+day);
       } catch(e) {
+        /* v240r3：鎖忙碌不是這檔的問題；停在這檔，一分鐘後從同一檔續跑，不把它記成今日待補。 */
+        if(/行情請求忙碌|行情排隊已滿/.test(String(e.message||e))){p.setProperty('hourHistoryProgress','暫停：行情請求忙碌，一分鐘後從 '+code+' 續跑｜'+day);complete=false;break;}
         p.setProperty('hourHistoryProgress',code+'｜待補：'+String(e.message||e));
         // 權限與限流不是沒有行情；本輪停，不高速重試，更不能用空值蓋掉好資料。
         if([401,403,429].indexOf(Number(e.httpCode))>=0){Logger.log('分K歷史停止：'+e.message);complete=true;break;}
@@ -178,6 +183,7 @@ function backfillHourlyHistoryJobRun_(force, restart) {
       Logger.log('分K本輪結束；各檔狀態可用 auditHourlyCoverage(代號) 核對');
     }
   } finally {
+    _MARKET_LOCK_WAIT=1000;
     p.deleteProperty('hourHistoryLease');
     ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction()==='backfillHourlyHistoryContinueJob';}).forEach(function(t){ScriptApp.deleteTrigger(t);});
     if(!complete){p.setProperty('hourHistoryForce',force===true?'true':'false');scheduleHourlyContinue_();}

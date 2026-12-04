@@ -36,7 +36,9 @@ const saved = {};
 const calls = [];
 // 2317：既有資料 11/27、12/01、12/03 完整，缺 11/30 與 12/02 兩段。11/30 有成交；12/02 假設整段無成交（富果回 404）。
 const DATA = { '2026-11-30': true };
+let busyOnce = false;
 function fugleFetch_(p) {
+  if (busyOnce) { busyOnce = false; throw new Error('行情請求忙碌，稍後由快取接續'); }
   const m = p.match(/from=(\d{4}-\d{2}-\d{2})&to=(\d{4}-\d{2}-\d{2})/);
   calls.push(m[1] + '~' + m[2]);
   const days = Object.keys(DATA).filter((d) => d >= m[1] && d <= m[2]);
@@ -58,21 +60,26 @@ sheetRows['2317'] = ['2317', '2026/12/03 19:20:00', JSON.stringify(full('2026/11
 const code = [grab(cb, 'validDailyK_'), grab(cb, 'missingKDateRanges_'), grab(ms, 'missingHourlyRanges_'), grab(ms, 'backfillHourlyHistoryJobRun_')].join('\n');
 const run = new Function(...Object.keys(env), code + '\nreturn backfillHourlyHistoryJobRun_;')(...Object.values(env));
 run(true, true);
-const afterRun = props.hourHistoryProgress;
+const afterRun = props.hourHistoryProgress, firstSaved = saved['2317'];
 // 鎖被其他排程佔用：不能靜默結束，要記原因並排續跑。
 lockFree = false; continues = 0;
 run(true, true);
 const busy = props.hourHistoryProgress;
+// 補資料途中行情鎖忙碌：這檔不記成待補，停在原處、排續跑。
+lockFree = true; continues = 0; busyOnce = true; delete saved['2317']; delete props.hourHistoryCursor; delete props.hourHistoryTally;
+run(true, true);
+const paused = props.hourHistoryProgress, pausedCursor = props.hourHistoryCursor || '';
 global.Date = RealDate;
 
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed = 1; console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' ' + detail : '')); };
-const s = saved['2317'];
+const s = firstSaved;
 const days = s ? [...new Set(s.bars.map((b) => b[0].slice(0, 10)))] : [];
 check('two ranges are requested', calls.length === 2, JSON.stringify(calls));
 check('bars from the range with trades are saved', !!s && days.includes('2026/11/30'), JSON.stringify({ days, status: s && s.status }));
 check('code is not labelled 來源無資料', !!s && s.status === '完成', s && s.status);
 check('summary counts added bars', /新增 \d+ 根/.test(afterRun || ''), afterRun);
 check('busy lock is recorded and retried', /^未開始/.test(busy || '') && continues === 1 && props.hourHistoryForce === 'true', busy);
+check('busy quote lock pauses instead of failing the code', /^暫停/.test(paused || '') && continues === 1 && !/2317/.test(pausedCursor) && !saved['2317'], JSON.stringify({ paused, pausedCursor }));
 if (failed) { console.error('hourly backfill check FAILED'); process.exitCode = 1; }
 else { console.log('hourly backfill: a no-trade 404 range no longer discards the other ranges PASS'); }

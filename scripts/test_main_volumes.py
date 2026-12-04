@@ -173,4 +173,10 @@ try:
     raise AssertionError('三次都失敗要結束')
 except SystemExit as e:
     assert '連續 3 次' in str(e) and 'ConnectionError' in str(e)
+# 六、錯誤頁（不是 JSON）也重試，最後一次仍是錯誤頁就回 None 交給 gas() 說明；錯誤頁內容去標籤、遮長串 ID
+seq = iter([None, {'ok': True}])
+assert mvc.call_with_retry('main-standby', {}, call=lambda op, p: next(seq), sleep=lambda s: None) == {'ok': True}
+assert mvc.call_with_retry('main-standby', {}, call=lambda op, p: None, sleep=lambda s: None) is None
+err = mv.page_error(500, '<html><title>Error</title><style>x{}</style><div>Exception: Service Spreadsheets timed out while accessing document with id 1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789.</div></html>')
+assert err.startswith('HTTP 500') and 'Service Spreadsheets timed out' in err and '1AbCdEf' not in err and 'x{}' not in err, err
 print('主資料分卷（GitHub 端）：11/25 寫不進去會先清空白欄、再換新卷並重試成功；舊卷綁定改讀新卷；兩卷合併讀取對齊；舊版 Apps Script 照舊 — 通過')

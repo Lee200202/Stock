@@ -44,19 +44,24 @@ def call_with_retry(op, payload, call=None, sleep=time.sleep):
     call = call or mv._call
     tries = TRIES if op in RETRY_OPS else 1
     for i in range(1, tries + 1):
+        why = ''
         try:
-            return call(op, payload)
+            data = call(op, payload)
+            if data or i == tries:
+                return data
+            why = 'NotJSON'      # Apps Script 錯誤頁（例如試算表服務逾時），_call 已印出錯誤內容
         except (requests.Timeout, requests.ConnectionError) as e:
             if i == tries:
                 raise SystemExit(f'Apps Script {op} 連續 {tries} 次沒有回應（{type(e).__name__}）') from e
-            print(f'Apps Script {op} 第 {i} 次沒有回應（{type(e).__name__}），{WAIT} 秒後再試')
-            sleep(WAIT)
+            why = type(e).__name__
+        print(f'Apps Script {op} 第 {i} 次沒有正常回應（{why}），{WAIT} 秒後再試')
+        sleep(WAIT)
 
 
 def gas(op, payload=None):
     data = call_with_retry(op, payload or {})
     if not data:
-        raise SystemExit(f'Apps Script 沒有回應 {op}（/exec 可能還不是含分卷的版本）')
+        raise SystemExit(f'Apps Script {op} 沒有回傳 JSON（錯誤內容見上一行；也可能 /exec 還不是含分卷的版本）')
     if not data.get('ok', False):
         raise SystemExit(f'{op} 失敗：' + str(data.get('error', ''))[:200])
     return data

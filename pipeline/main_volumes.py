@@ -46,7 +46,16 @@ def _call(op, payload=None, source=None, timeout=330):
     try:
         return r.json()
     except ValueError:
+        print(f'  Apps Script {op} 回應不是 JSON：{page_error(r.status_code, r.text)}')
         return None
+
+
+def page_error(status, text) -> str:
+    """Apps Script 出錯時回的是 HTML 錯誤頁。只留狀態碼與去標籤後的前 200 字，長串 ID 遮掉（公開紀錄看得到）。"""
+    body = re.sub(r'(?is)<(script|style)\b.*?</\1>', ' ', text or '')
+    body = re.sub(r'<[^>]+>', ' ', body)
+    body = re.sub(r'[A-Za-z0-9_-]{25,}', '…', re.sub(r'\s+', ' ', body)).strip()
+    return f'HTTP {status}，{body[:200] or "（空白）"}'
 
 
 def route(service_email: str = '') -> dict:

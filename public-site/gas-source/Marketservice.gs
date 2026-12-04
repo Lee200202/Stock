@@ -103,9 +103,15 @@ function backfillHourlyHistoryJobRun_(force, restart) {
   if(force!==true&&whyClosed_(new Date())){Logger.log('非交易日，歷史分K等待下個交易日');return;}
   if(!hasFugle_()){Logger.log('分K歷史：缺 FUGLE_API_KEY，保留既有資料');return;}
   var p=PropertiesService.getScriptProperties(),lock=LockService.getScriptLock(),started=Date.now();
-  if(!lock.tryLock(1000)){return;}
+  /* v240r3：先前只等 1 秒鎖，盤中五分鐘排程與網站請求常佔著，整輪就靜默結束、進度也不更新（12/04 手動兩次都這樣）。
+     現在等 30 秒；仍拿不到就記下原因並排一分鐘後續跑，不再無聲略過。 */
+  var stampNow=Utilities.formatDate(new Date(),TZ,'yyyy/MM/dd HH:mm');
+  if(!lock.tryLock(30000)){
+    p.setProperty('hourHistoryProgress','未開始：其他排程佔用鎖，一分鐘後續跑｜'+stampNow);
+    p.setProperty('hourHistoryForce',force===true?'true':'false');scheduleHourlyContinue_();return;
+  }
   try {
-    if(Number(p.getProperty('hourHistoryLease')||0)>started){return;}
+    if(Number(p.getProperty('hourHistoryLease')||0)>started){p.setProperty('hourHistoryProgress','未開始：上一輪仍在執行｜'+stampNow);return;}
     p.setProperty('hourHistoryLease',String(started+360000));
     p.setProperty('hourHistoryForce',force===true?'true':'false');
     if(restart===true){p.deleteProperty('hourHistoryCursor');}

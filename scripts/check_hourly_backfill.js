@@ -28,6 +28,7 @@ const Utilities = {
 const RealDate = Date;
 global.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(NOW.getTime()); } static now() { return NOW.getTime(); } };
 const props = {};
+let lockFree = true, continues = 0;
 const P = { getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } };
 const sheetRows = {};   // code -> [code, stamp, json, source, status]
 const state = () => ({ sheet: null, by: Object.fromEntries(Object.entries(sheetRows).map(([c, v]) => [c, { values: v }])), next: 2 });
@@ -45,18 +46,23 @@ function fugleFetch_(p) {
 const env = {
   Utilities, TZ: 'Asia/Taipei', Date: global.Date,
   PropertiesService: { getScriptProperties: () => P },
-  LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+  LockService: { getScriptLock: () => ({ tryLock: () => lockFree, releaseLock() {} }) },
   ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ after: () => ({ create() {} }) }) }), deleteTrigger() {} },
   whyClosed_: () => '', hasFugle_: () => true, trackedCodes_: () => ['2317'],
   hourHistorySheetState_: state, fugleHistPace_() {}, fugleFetch_,
   saveHourHistory_: (st, code, bars, status) => { saved[code] = { bars, status }; },
-  isMarketHoliday_: () => false, Logger: { log() {} }, scheduleHourlyContinue_() {}
+  isMarketHoliday_: () => false, Logger: { log() {} }, scheduleHourlyContinue_() { continues++; }
 };
 const full = (d, px) => ['09:00', '10:00', '11:00', '12:00', '13:00'].map((h) => [d + ' ' + h, px, px + 1, px - 1, px + 0.5, 900]);
 sheetRows['2317'] = ['2317', '2026/12/03 19:20:00', JSON.stringify(full('2026/11/27', 225).concat(full('2026/12/01', 226), full('2026/12/03', 228))), 'Fugle historical 60m（張）', '完成'];
 const code = [grab(cb, 'validDailyK_'), grab(cb, 'missingKDateRanges_'), grab(ms, 'missingHourlyRanges_'), grab(ms, 'backfillHourlyHistoryJobRun_')].join('\n');
 const run = new Function(...Object.keys(env), code + '\nreturn backfillHourlyHistoryJobRun_;')(...Object.values(env));
 run(true, true);
+const afterRun = props.hourHistoryProgress;
+// 鎖被其他排程佔用：不能靜默結束，要記原因並排續跑。
+lockFree = false; continues = 0;
+run(true, true);
+const busy = props.hourHistoryProgress;
 global.Date = RealDate;
 
 let failed = 0;
@@ -66,6 +72,7 @@ const days = s ? [...new Set(s.bars.map((b) => b[0].slice(0, 10)))] : [];
 check('two ranges are requested', calls.length === 2, JSON.stringify(calls));
 check('bars from the range with trades are saved', !!s && days.includes('2026/11/30'), JSON.stringify({ days, status: s && s.status }));
 check('code is not labelled 來源無資料', !!s && s.status === '完成', s && s.status);
-check('summary counts added bars', /新增 \d+ 根/.test(props.hourHistoryProgress || ''), props.hourHistoryProgress);
+check('summary counts added bars', /新增 \d+ 根/.test(afterRun || ''), afterRun);
+check('busy lock is recorded and retried', /^未開始/.test(busy || '') && continues === 1 && props.hourHistoryForce === 'true', busy);
 if (failed) { console.error('hourly backfill check FAILED'); process.exitCode = 1; }
 else { console.log('hourly backfill: a no-trade 404 range no longer discards the other ranges PASS'); }

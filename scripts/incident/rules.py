@@ -78,9 +78,28 @@ def classify(log_text: str, conclusion: str = 'failure') -> str:
     return 'code'
 
 
+GENERIC_EXIT = re.compile(r'^##\[error\]Process completed with exit code \d+\.?$')
+
+
+def error_tail(log: str, n: int = 80) -> str:
+    """失敗 job 紀錄裡真正的錯誤段：去掉時間戳記與分組標記，截在最後一個「##[error]」為止，取最後 n 行。
+    2026/12/04：原本直接取整份紀錄最後 80 行，收尾的 Post job cleanup／git config 佔掉一大段，
+    事故紀錄的錯誤摘要只看到收尾雜訊，錯誤若在更前面還會被誤判成程式錯誤。"""
+    lines = [re.sub(r'^\d{4}-\d\d-\d\dT[\d:.]+Z\s?', '', l) for l in (log or '').splitlines()]
+    lines = [l for l in lines if l.strip() and not l.startswith(('##[group]', '##[endgroup]'))]
+    marks = [i for i, l in enumerate(lines) if l.startswith('##[error]')]
+    if marks:
+        lines = lines[:marks[-1] + 1]
+    elif 'Post job cleanup.' in lines:
+        lines = lines[:lines.index('Post job cleanup.')]
+    return '\n'.join(lines[-n:])
+
+
 def fingerprint(workflow: str, step: str, log_text: str) -> str:
-    """同一種錯誤的指紋：工作＋失敗步驟＋最後一行錯誤（去掉數字、時間、雜湊），用來判斷「修過一次仍失敗」。"""
+    """同一種錯誤的指紋：工作＋失敗步驟＋最後一行錯誤（去掉數字、時間、雜湊），用來判斷「修過一次仍失敗」。
+    「Process completed with exit code 1」每種失敗都一樣，有其他錯誤行時不拿它當指紋。"""
     lines = [l.strip() for l in (log_text or '').splitlines() if re.search(r'Error|錯誤|失敗|Exception|Traceback|exit code', l)]
+    lines = [l for l in lines if not GENERIC_EXIT.match(l)] or lines
     last = lines[-1] if lines else (log_text or '').strip()[-200:]
     last = re.sub(r'^\S*\d{4}-\d\d-\d\dT[\d:.]+Z\s*', '', last)
     norm = re.sub(r'[0-9a-f]{7,}|\d+', '#', last)[:200]

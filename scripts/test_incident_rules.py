@@ -54,6 +54,25 @@ a = rules.fingerprint('daily-transcript-pipeline', '主流程', "2026-11-26T03:2
 b = rules.fingerprint('daily-transcript-pipeline', '主流程', "2026-11-26T05:05:09Z KeyError: '代號' at row 98")
 check(a == b, '指紋應忽略數字與時間')
 
+# ---------- 2026/12/04 錯誤段：收尾雜訊不算，指紋不拿通用的 exit code ----------
+LOG_1204 = '\n'.join([
+    '2026-12-04T02:30:10.1Z ##[group]Run python -B scripts/main_volume_check.py standby',
+    '2026-12-04T02:30:10.2Z ##[endgroup]',
+    '2026-12-04T02:30:11.0Z Traceback (most recent call last):',
+    '2026-12-04T02:35:40.0Z requests.exceptions.ReadTimeout: HTTPSConnectionPool(host=\'script.google.com\', port=443): Read timed out. (read timeout=330)',
+    '2026-12-04T02:35:40.1Z ##[error]Process completed with exit code 1.',
+    '2026-12-04T02:35:40.2Z Post job cleanup.',
+] + ['2026-12-04T02:35:41.0Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader'] * 90
+  + ['2026-12-04T02:35:42.0Z Cleaning up orphan processes'])
+tail = rules.error_tail(LOG_1204)
+check('ReadTimeout' in tail and 'git config' not in tail and 'Cleaning up' not in tail, '錯誤段要截在最後一個 ##[error]，不含收尾')
+check(rules.classify(tail) == 'network', '12/04 主資料分卷逾時要歸網路或服務暫時錯誤')
+check(rules.error_tail('a\nPost job cleanup.\nb') == 'a', '沒有錯誤標記時截在收尾之前')
+other = LOG_1204.replace('ReadTimeout: HTTPSConnectionPool', 'KeyError: 備用卷')
+check(rules.fingerprint('main-volume', 's', rules.error_tail(LOG_1204)) != rules.fingerprint('main-volume', 's', rules.error_tail(other)),
+      '不同錯誤的指紋要不同（不能都落在 exit code 1）')
+check(rules.fingerprint('x', 's', '##[error]Process completed with exit code 1.') != '', '只有 exit code 時照舊用它')
+
 # ---------- 決策 ----------
 morning = datetime(2026, 11, 26, 11, 50, tzinfo=T)
 late = datetime(2026, 11, 26, 15, 10, tzinfo=T)

@@ -32,8 +32,29 @@ def client_and_email():
     return gspread.service_account_from_dict(info), info.get('client_email', '')
 
 
+RETRY_OPS = {'main-status', 'main-trim-preview', 'main-standby', 'main-route'}   # 可重複執行的動作
+TRIES, WAIT = 3, 60
+
+
+def call_with_retry(op, payload, call=None, sleep=time.sleep):
+    """2026/12/04：10:30 排程呼叫 main-standby 等 330 秒沒回應（平常 40–55 秒）就整個失敗。
+    逾時或連線中斷時，Apps Script 端多半仍在跑；等 60 秒再呼叫一次（建立或沿用備用卷、對齊表頭都可重複執行），最多 3 次。
+    selftest 會寫測試列，不自動重試。"""
+    import requests
+    call = call or mv._call
+    tries = TRIES if op in RETRY_OPS else 1
+    for i in range(1, tries + 1):
+        try:
+            return call(op, payload)
+        except (requests.Timeout, requests.ConnectionError) as e:
+            if i == tries:
+                raise SystemExit(f'Apps Script {op} 連續 {tries} 次沒有回應（{type(e).__name__}）') from e
+            print(f'Apps Script {op} 第 {i} 次沒有回應（{type(e).__name__}），{WAIT} 秒後再試')
+            sleep(WAIT)
+
+
 def gas(op, payload=None):
-    data = mv._call(op, payload or {})
+    data = call_with_retry(op, payload or {})
     if not data:
         raise SystemExit(f'Apps Script 沒有回應 {op}（/exec 可能還不是含分卷的版本）')
     if not data.get('ok', False):

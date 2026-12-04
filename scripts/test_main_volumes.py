@@ -139,4 +139,38 @@ import importlib.util  # noqa: E402
 spec = importlib.util.spec_from_file_location('pl_check', ROOT / 'pipeline' / 'pipeline.py')
 src = (ROOT / 'pipeline' / 'pipeline.py').read_text(encoding='utf-8')
 assert 'main_volumes.rebind(fn)' in src and 'main_volumes.active_id(SPREADSHEET_ID, who)' in src and 'main_volumes.merged_values(ss, "日K快取"' in src
+# 五、2026/12/04 10:30 main-standby 等 330 秒沒回應：可重複的動作等 60 秒再呼叫，最多 3 次；selftest 不重試
+import requests  # noqa: E402
+sys.path.insert(0, str(ROOT / 'scripts'))
+import main_volume_check as mvc  # noqa: E402
+calls, naps = [], []
+
+
+def flaky(op, payload):
+    calls.append(op)
+    if len(calls) < 3:
+        raise requests.ReadTimeout('Read timed out. (read timeout=330)')
+    return {'ok': True, 'created': False}
+
+
+assert mvc.call_with_retry('main-standby', {}, call=flaky, sleep=naps.append) == {'ok': True, 'created': False}
+assert calls == ['main-standby'] * 3 and naps == [60, 60]
+calls.clear()
+try:
+    mvc.call_with_retry('main-selftest', {}, call=flaky, sleep=naps.append)
+    raise AssertionError('selftest 不該重試')
+except SystemExit as e:
+    assert calls == ['main-selftest'] and 'ReadTimeout' in str(e)
+calls[:] = ['x', 'x', 'x', 'x']   # 之後每次都失敗
+
+
+def dead(op, payload):
+    raise requests.ConnectionError('reset')
+
+
+try:
+    mvc.call_with_retry('main-standby', {}, call=dead, sleep=lambda s: None)
+    raise AssertionError('三次都失敗要結束')
+except SystemExit as e:
+    assert '連續 3 次' in str(e) and 'ConnectionError' in str(e)
 print('主資料分卷（GitHub 端）：11/25 寫不進去會先清空白欄、再換新卷並重試成功；舊卷綁定改讀新卷；兩卷合併讀取對齊；舊版 Apps Script 照舊 — 通過')

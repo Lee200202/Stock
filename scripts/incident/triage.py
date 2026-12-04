@@ -47,16 +47,14 @@ def gh(method, path, **kw):
 
 
 def failed_step(run_id):
-    """第一個失敗的 job 與步驟，以及該 job 錯誤紀錄的尾段（去掉時間戳記，最多 80 行）。"""
+    """第一個失敗的 job 與步驟，以及該 job 錯誤紀錄截到最後一個錯誤標記的尾段（rules.error_tail，最多 80 行）。"""
     jobs = gh('GET', f'/repos/{REPO}/actions/runs/{run_id}/jobs?per_page=50').json().get('jobs', [])
     for job in jobs:
         if job.get('conclusion') not in ('failure', 'timed_out', 'startup_failure'):
             continue
         step = next((s.get('name', '') for s in job.get('steps') or [] if s.get('conclusion') in ('failure', 'timed_out')), job.get('name', ''))
         log = gh('GET', f'/repos/{REPO}/actions/jobs/{job["id"]}/logs').text if job.get('id') else ''
-        lines = [re.sub(r'^\d{4}-\d\d-\d\dT[\d:.]+Z\s?', '', l) for l in log.splitlines()]
-        lines = [l for l in lines if l.strip() and not l.startswith(('##[group]', '##[endgroup]'))]
-        return job.get('name', ''), step, '\n'.join(lines[-80:])
+        return job.get('name', ''), step, rules.error_tail(log)
     return '', '', ''
 
 

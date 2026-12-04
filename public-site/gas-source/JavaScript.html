@@ -1042,10 +1042,10 @@ function restatesEarlier_(key, earlier) {
     if (!rows || !rows.length) {
       var st = String(state || '').trim();
       if (st.indexOf('待解析') === 0 || st === '處理中') {
-        return emptyLine('⏳ 正在等待 AI 模型解析中...');
+        return emptyLine('正在等待 AI 模型解析中...');
       }
       if (st === '解析失敗') {
-        return emptyLine('⚠️ AI 模型解析失敗，可至後台重新解析。');
+        return emptyLine('AI 模型解析失敗，可至後台重新解析。');
       }
       if (st === '已解析（未寫入）') {
         return emptyLine('此則已完成解析，但沒有可併入操作紀錄或會員持股的個股指令。');

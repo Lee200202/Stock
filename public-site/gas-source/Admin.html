@@ -749,7 +749,7 @@ details.dz-card[open] > summary { margin-bottom: 10px; }
   content: ""; flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%;
   border: 2px solid currentColor; opacity: .55; box-sizing: border-box;
 }
-.steps .step.done::before { content: "✓"; opacity: 1; border: 0; background: var(--fall); color: var(--panel);
+.steps .step.done::before { content: "完"; opacity: 1; border: 0; background: var(--fall); color: var(--panel);
   display: grid; place-items: center; font-size: 12px; font-weight: 700; }
 .steps .step.on::before { opacity: 1; background: var(--beam); border-color: var(--beam); }
 .steps .step.fail::before { content: "!"; opacity: 1; border: 0; background: var(--rise); color: var(--panel);
@@ -790,7 +790,7 @@ html[data-view="mobile"] .steps .step::before {
   content: ""; flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%;
   border: 2px solid currentColor; opacity: .55; box-sizing: border-box;
 }
-html[data-view="mobile"] .steps .step.done::before { content: "✓"; opacity: 1; border: 0; background: var(--fall); color: var(--panel);
+html[data-view="mobile"] .steps .step.done::before { content: "完"; opacity: 1; border: 0; background: var(--fall); color: var(--panel);
   display: grid; place-items: center; font-size: 12px; font-weight: 700; }
 html[data-view="mobile"] .steps .step.on::before { opacity: 1; background: var(--beam); border-color: var(--beam); }
 html[data-view="mobile"] .steps .step.fail::before { content: "!"; opacity: 1; border: 0; background: var(--rise); color: var(--panel);
@@ -5878,7 +5878,7 @@ setTimeout(initCrawlDayPills, 50);
   /* v87：推送模式、每日與盤中各有幾位會收到、收不到的原因、今天每日總覽卡在哪、最近的推送紀錄。只讀。 */
   $('lineDiag').onclick = function () { tool(this, 'apiAdminLineDiagnose', undefined, function (r) { return r.ok ? r.data.lines.join(String.fromCharCode(10)) : r.reason; }); };
   $('lineBind').onclick = function () { tool(this, 'apiAdminLineBindCode', undefined, function (r) { return r.ok ? '綁定碼 ' + r.code + '（' + r.minutes + ' 分鐘內有效）。在 LINE 對官方帳號輸入：綁定 ' + r.code : r.reason; }); };
-  $('lineValidate').onclick = function () { tool(this, 'apiAdminLineValidate', undefined, function (r) { return r.items ? r.items.map(function (x) { return (x.ok ? '✓ ' : '✗ ') + x.name + (x.error ? '　' + x.error : ''); }).join('\n') : r.reason; }); };
+  $('lineValidate').onclick = function () { tool(this, 'apiAdminLineValidate', undefined, function (r) { return r.items ? r.items.map(function (x) { return (x.ok ? '通過 ' : '未通過 ') + x.name + (x.error ? '　' + x.error : ''); }).join('\n') : r.reason; }); };
   $('lineRich').onclick = function () { if (!confirm('會建立並驗證新的兩頁圖文選單，成功後切換為預設，再清理舊版選單。繼續？')) { return; } tool(this, 'apiAdminLineSetupRichMenu', undefined, function (r) { return (r.ok ? '完成。\n' : '失敗：' + r.reason + '\n') + (r.log || []).join('\n'); }); };
   function testFmt(r) { return r.results ? r.results.map(function (x) { return x.user + '：' + (x.ok ? 'LINE 已接受' : x.error); }).join('\n') : r.reason; }
   $('lineTestDaily').onclick = function () { tool(this, 'apiAdminLineTestPush', 'daily', testFmt); };

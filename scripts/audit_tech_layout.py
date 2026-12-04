@@ -47,6 +47,22 @@ def check():
  assert len(images)==25 and len({i['src'] for i in images})==25
  for im in images:assert (ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1]).exists()
  assert len(legacy.select('.chapter-proof[data-evidence-kind]'))>=25
+ # v239: every chapter is reachable from the home page; each layout carries the data its renderer needs.
+ home=[int(a['data-home-chapter']) for a in root.select('.apple-stage-chapters a[data-home-chapter]')]
+ assert sorted(home)==list(range(1,26)),home
+ for a in root.select('.apple-stage-chapters a'):assert re.fullmatch(r'#tech-ch-\d\d',a['href'])
+ for d in diagrams:
+  kind=d['data-flow-layout'];n=len(d.select('[data-flow-index]'))
+  if kind=='branch':assert d.get('data-branch-question') and len(d.select('[data-edge]'))==n-1
+  if kind=='inline':assert len(json.loads(d['data-inline-cases'])['cases'])>=2
+  if kind=='lanes':cfg=json.loads(d['data-lanes']);assert len(cfg['lanes'])>=2 and len(cfg['modes'])==2==len(cfg['notes'])
+  if kind=='layers':assert d.get('data-layer-style') in ('stack','capacity') and d.get('data-layer-note')
+  if kind=='loop':assert '終止' in d.get('data-loop-limit','')
+ semantic=(ROOT/'public-site/gas-source/TechSemantic.html').read_text(encoding='utf-8')
+ assert 'techDecardV239' in semantic and 'google.script.url.getLocation' in semantic and '__activateTab' in semantic
+ assert not re.search('[\U0001F300-\U0001FAFF☀-➿]',semantic+source+legacy.decode())
+ for script in BeautifulSoup(semantic,'html.parser').select('script'):
+  r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
  print('Tech: 25 chapters / 6 semantic layouts / 3–8 steps / 25 unique primary visuals / traceable source evidence PASS')
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--javascript',action='store_true');a=p.parse_args();print(AUDIT_JS) if a.javascript else check()

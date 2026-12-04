@@ -57,3 +57,4 @@ p.write_text(str(doc),encoding='utf-8')
 # Last pass uses each chapter's natural structure, rather than the seed grid.
 import runpy
 runpy.run_path(str(r/'scripts/refine_tech_semantics.py'))
+runpy.run_path(str(r/'scripts/refine_tech_decard.py'))

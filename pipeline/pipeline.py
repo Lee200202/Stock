@@ -8496,9 +8496,17 @@ def source_inventory(segments):
     return found_items
 
 
+# 2026/12/04 週檢討：只念一次代號、前面是「股票／代號／這一支」引出、後面緊接句讀（12/02「昨天最紅的股票，1815。」＝富喬，
+# 接著講今天去買是違反原則），也列盤點候選；身分與立場仍交問卷（tuning.md 第 2 節：念出代號時保留身分待辨候選）。
+# 「叫做／就是」後面常接價位（「最高買點叫做2280」），不算；後面接單位、買賣、低點缺口的照舊不算。
+_CODE_INTRO_ONCE = re.compile(r'(?:股票|代號|代碼|這一?[支檔隻](?:股票)?)[，,、：:]?$')
+
+
 def _bare_code_mentions(flat):
-    """原文單獨念出、至少三次的四位數代號。前後緊貼數字、價位單位或買賣動詞的是價位與金額（「1580買的」「7200億」「2490的缺口」），不算。"""
-    counts = {}
+    """原文單獨念出、至少三次的四位數代號。前後緊貼數字、價位單位或買賣動詞的是價位與金額（「1580買的」「7200億」「2490的缺口」），不算。
+
+    只念一次也算的情況：前面是「股票／代號／這一支」、後面緊接句讀（_CODE_INTRO_ONCE，2026/12/04 週檢討）。"""
+    counts, introduced = {}, set()
     for m in re.finditer(r'(?<![\d.,])([1-9]\d{3})(?![\d.,])', str(flat or '')):
         before, after = flat[max(0, m.start() - 2):m.start()], flat[m.end():m.end() + 2]
         after_clause = flat[m.end():m.end() + 24]
@@ -8509,7 +8517,10 @@ def _bare_code_mentions(flat):
                 or re.search(r'(?:成本|缺口|低點|高點|價位|目標價)[^。！？!?]{0,8}$', before_clause):   # 「最低點3615」「3615，一定破」「3615不是最低點」是價位（2026/10/29–30 世芯-KY 低點，不是安可）
             continue
         counts[m.group(1)] = counts.get(m.group(1), 0) + 1
-    return [code for code, n in counts.items() if n >= 3]
+        if _CODE_INTRO_ONCE.search(before_clause) and re.match(r'(?:[。，,！？!?；;]|$)', after) \
+                and not re.match(r'[，,、]\d', after):
+            introduced.add(m.group(1))
+    return [code for code, n in counts.items() if n >= 3 or code in introduced]
 
 
 # 盤點會在分批估算時對同一段反覆計算（逐段加進去試算請求大小），整份重算一次要十幾秒。
@@ -15665,6 +15676,10 @@ def _add_notice_verdict_candidates(signals, transcript, date_str):
 
 
 _CODE_INTRO = re.compile(r'(?:叫做|叫|代號|代碼|股票|這一?[支檔隻](?:股票)?(?:叫做|是|就是)?|就是)[，,、：:]?$')
+# 2026/12/04 週檢討：紀錄上部位的代號直接放在句子開頭當主詞（12/04「好，5289 現在在跌張震的股票嘛…會不會上來？會啊」＝宜鼎），
+# 前面只有句讀或語助詞、後面不是價位、一串數字或低點缺口，也算念出本股代號。仍只讓本股成為送裁決的候選。
+_CODE_CLAUSE_START = re.compile(r'(?:^|[，,。！？!?；;：:])(?:好|來|啊|那|欸|對|再來|然後|你看|看一下)?[，,、]?$')
+_CODE_AFTER_LEVEL = re.compile(r'[，,、]?(?:\d|是?(?:最低點|最高點|高點|低點|支撐|壓力)|一定破|必破|會破|跌破|破了|有沒有破|守住|沒破|這個缺口|缺口)')
 
 
 def open_position_code_mention(code, transcript):
@@ -15684,6 +15699,9 @@ def open_position_code_mention(code, transcript):
         if re.search(r'(?:成本|缺口|低點|高點|價位|目標價)[^。！？!?]{0,8}$', before):
             continue
         if _CODE_INTRO.search(before):
+            return code
+        if _CODE_CLAUSE_START.search(before) and not re.search(r'\d[、，,]?$', before) \
+                and not _CODE_AFTER_LEVEL.match(flat[m.end():m.end() + 12]):
             return code
     return ''
 

@@ -1,0 +1,227 @@
+[
+  {
+    "chapter": 1,
+    "layout": "transit",
+    "steps": 4,
+    "image": "ch01-search-20261204.webp",
+    "kind": "capture",
+    "source": "public-site/gas-source/TechCaseStudies.html",
+    "note": "誤字查詢必須有已知對照，不能把一般詞硬配成股票。"
+  },
+  {
+    "chapter": 2,
+    "layout": "transit",
+    "steps": 5,
+    "image": "stage01-transcript-seal.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/Tech.html",
+    "note": "文章、行情與績效有各自的資料處理階段；單一成功訊息不能代替全部讀回。"
+  },
+  {
+    "chapter": 3,
+    "layout": "layers",
+    "steps": 3,
+    "image": "stage03-entity-loupe.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/TechReader.html",
+    "note": "本章照片延後載入；這不代表主站所有資料都已做靜態分片。"
+  },
+  {
+    "chapter": 4,
+    "layout": "branch",
+    "steps": 4,
+    "image": "ch04-cache-drawer.webp",
+    "kind": "AI concept",
+    "source": "site-api/worker.mjs",
+    "note": "快取有自己的讀取路徑；Pages 的部署狀態不能證明資料已更新。"
+  },
+  {
+    "chapter": 5,
+    "layout": "inline",
+    "steps": 5,
+    "image": "ch05-overlap-ribbons.webp",
+    "kind": "AI concept",
+    "source": "pipeline/pipeline.py",
+    "note": "原稿分塊大小由程式定義；此參數不能證明每次請求都有重疊視窗。"
+  },
+  {
+    "chapter": 6,
+    "layout": "layers",
+    "steps": 5,
+    "image": "ch06-context-measures.webp",
+    "kind": "AI concept",
+    "source": "pipeline/pipeline.py",
+    "note": "切塊字數與模型上下文上限是不同概念；這不是實際 token 帳單。"
+  },
+  {
+    "chapter": 7,
+    "layout": "branch",
+    "steps": 4,
+    "image": "ch07-permission-lock.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/Aiservice.gs",
+    "note": "公開助理由固定入口處理，不能憑教學圖擴增正式寫入權限。"
+  },
+  {
+    "chapter": 8,
+    "layout": "lanes",
+    "steps": 6,
+    "image": "ch08-blind-compare.webp",
+    "kind": "AI concept",
+    "source": "scripts/check_tech_chapters.py",
+    "note": "回歸腳本檢查既有章節與契約；通過不等於模型準確率提高。"
+  },
+  {
+    "chapter": 9,
+    "layout": "branch",
+    "steps": 6,
+    "image": "ch09-alias-20261204.webp",
+    "kind": "capture",
+    "source": "public-site/gas-source/TechCaseStudies.html",
+    "note": "相同字形要按股票語境與官方名稱分流。"
+  },
+  {
+    "chapter": 10,
+    "layout": "inline",
+    "steps": 5,
+    "image": "stock-2308-kline-20261203.webp",
+    "kind": "capture",
+    "source": "public-site/gas-source/TechCaseStudies.html",
+    "note": "互動示例與節目原話分開；未核對的數字不能補成真實成交。"
+  },
+  {
+    "chapter": 11,
+    "layout": "lanes",
+    "steps": 6,
+    "image": "ch11-anonymous-dossier.webp",
+    "kind": "AI concept",
+    "source": "scripts/check_gate_audit_tolerance.js",
+    "note": "匿名候選須符合原句與行情條件，單靠鄰近畫面不能下結論。"
+  },
+  {
+    "chapter": 12,
+    "layout": "inline",
+    "steps": 5,
+    "image": "ch12-subject-nameplates.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/Tech.html",
+    "note": "外部籌碼、觀眾提問與講者操作不能共用主體。"
+  },
+  {
+    "chapter": 13,
+    "layout": "branch",
+    "steps": 6,
+    "image": "stage04-dual-tray-sort.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/TechCaseStudies.html",
+    "note": "有效票、多數與可重用快取是三個不同條件。"
+  },
+  {
+    "chapter": 14,
+    "layout": "transit",
+    "steps": 4,
+    "image": "ch14-source-strips.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/Tech.html",
+    "note": "同日來源仍要核對時間與部位，不能把晚間回顧當成新成交。"
+  },
+  {
+    "chapter": 15,
+    "layout": "inline",
+    "steps": 5,
+    "image": "stage05-five-stamps-desk.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/Tech.html",
+    "note": "公開文字要守住來源、因果、主詞、套話與公開邊界。"
+  },
+  {
+    "chapter": 16,
+    "layout": "branch",
+    "steps": 4,
+    "image": "ch16-claim-sieve.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/Tech.html",
+    "note": "候選提名和有證據支持的投資看法分開。"
+  },
+  {
+    "chapter": 17,
+    "layout": "inline",
+    "steps": 5,
+    "image": "ch17-structure.svg",
+    "kind": "structure",
+    "source": "public-site/gas-source/Tech.html",
+    "note": "部分賣出與全數出場不同，條件句不等於已成交。"
+  },
+  {
+    "chapter": 18,
+    "layout": "transit",
+    "steps": 4,
+    "image": "pages-release-20261203.webp",
+    "kind": "capture",
+    "source": ".github/workflows/public-site.yml",
+    "note": "程式上 main 之後還有建置與部署；Apps Script 和 Worker 分別發布。"
+  },
+  {
+    "chapter": 19,
+    "layout": "transit",
+    "steps": 4,
+    "image": "ch19-review-20261204.webp",
+    "kind": "capture",
+    "source": "scripts/check_review_history.cjs",
+    "note": "修改紀錄的契約與寄送帳本不同；網站修正不表示重新寄信。"
+  },
+  {
+    "chapter": 20,
+    "layout": "lanes",
+    "steps": 6,
+    "image": "ch20-fingerprint-scrolls.webp",
+    "kind": "AI concept",
+    "source": "public-site/gas-source/SheetService.gs",
+    "note": "換稿必須區分來源指紋，舊工單不能無條件蓋回新稿。"
+  },
+  {
+    "chapter": 21,
+    "layout": "transit",
+    "steps": 5,
+    "image": "ch21-tracker-20261204.webp",
+    "kind": "capture",
+    "source": "scripts/check_tracker_expiry.cjs",
+    "note": "追蹤期限有自己的回歸檢查；本頁示意不更改成本與報酬公式。"
+  },
+  {
+    "chapter": 22,
+    "layout": "loop",
+    "steps": 5,
+    "image": "ch22-recovery-toggle.webp",
+    "kind": "AI concept",
+    "source": "pipeline/pipeline.py",
+    "note": "讀寫重試由程式控制，展示動畫不會觸發正式重跑。"
+  },
+  {
+    "chapter": 23,
+    "layout": "loop",
+    "steps": 4,
+    "image": "ch23-menu-20261204.webp",
+    "kind": "capture",
+    "source": "scripts/audit_tech_layout.py",
+    "note": "介面修正後跑契約檢查，還要另外到正式瀏覽器驗收。"
+  },
+  {
+    "chapter": 24,
+    "layout": "layers",
+    "steps": 3,
+    "image": "ch24-structure.svg",
+    "kind": "structure",
+    "source": "public-site/gas-source/Config.gs",
+    "note": "本站是第三方整理；節目、AI 整理和投資決策的責任不同。"
+  },
+  {
+    "chapter": 25,
+    "layout": "lanes",
+    "steps": 7,
+    "image": "screen-identify-frame.webp",
+    "kind": "capture",
+    "source": ".github/workflows/screen-identify.yml",
+    "note": "畫面辨識有獨立工作流；片內時間必須連同來源影片識別。"
+  }
+]

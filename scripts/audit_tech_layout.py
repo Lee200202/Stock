@@ -18,9 +18,9 @@ def check():
  assert len(legacy.select('[data-chapter] [data-tech-flow]'))==25
  assert len(root.select('.apple-visual [data-tech-flow]'))==6
  for flow in list(root.select('[data-tech-flow]'))+list(legacy.select('[data-tech-flow]')):
-  items=json.loads(flow['data-flow-steps']);assert len(items)==8
-  assert len(flow.select('[data-flow-index]'))==8
-  assert len({i['icon'] for i in items})>=4
+  items=json.loads(flow['data-flow-steps']);assert 3<=len(items)<=8
+  assert len(flow.select('[data-flow-index]'))==len(items)
+  assert len({i['icon'] for i in items})>=2
   assert all(len(i['op'])>=8 and len(i['done'])>=8 for i in items)
   assert flow.select_one('[data-flow-play]') and flow.select_one('[data-flow-replay]')
   assert not flow.select('[data-flow-prev],[data-flow-next]')
@@ -41,6 +41,12 @@ def check():
  assert 'opacity: 0;' not in source and 'opacity:0;' not in source,'內容不可預設透明'
  for script in s.select('script'):
   r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
- print('Tech Apple: 6 stages / 12 chapters / 5 flips / 5 gates / 3 real captures / motion fallback / 31 detailed eight-step diagrams PASS')
+ diagrams=legacy.select('[data-flow-layout]')
+ assert len(diagrams)==25 and len({d['data-flow-layout'] for d in diagrams})==6
+ images=legacy.select('[data-chapter] .reader-figure img')
+ assert len(images)==25 and len({i['src'] for i in images})==25
+ for im in images:assert (ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1]).exists()
+ assert len(legacy.select('.chapter-proof[data-evidence-kind]'))>=25
+ print('Tech: 25 chapters / 6 semantic layouts / 3–8 steps / 25 unique primary visuals / traceable source evidence PASS')
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--javascript',action='store_true');a=p.parse_args();print(AUDIT_JS) if a.javascript else check()

@@ -53,3 +53,7 @@ for n in [9,13]:
 for pager in doc.select('.book-pager'):
  for b in pager.select('button[data-open-contents],a[href="#book-index"]'):b.decompose()
 p.write_text(str(doc),encoding='utf-8')
+
+# Last pass uses each chapter's natural structure, rather than the seed grid.
+import runpy
+runpy.run_path(str(r/'scripts/refine_tech_semantics.py'))

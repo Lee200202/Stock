@@ -115,6 +115,10 @@ function backfillHourlyHistoryJobRun_(force, restart) {
     var now=new Date(),day=Utilities.formatDate(now,TZ,'yyyy/MM/dd');
     var from=new Date(now.getTime()-89*86400000),state=hourHistorySheetState_();
     var codes=trackedCodes_().sort(),cursor={},tally={ok:0,none:[],fail:[]};
+    /* v240r2：同一天的續跑共用一份統計（先前每一棒重算，摘要只剩最後一棒，看不出整輪補了幾檔）。
+       added＝本輪新寫入的K棒數；gaps＝整段無成交、來源回 404 的區間數；err＝第一個非 404 錯誤。 */
+    try{var kept=JSON.parse(p.getProperty('hourHistoryTally')||'{}');if(kept.day===day){tally=kept;}}catch(e){}
+    tally.day=day;tally.added=tally.added||0;tally.gaps=tally.gaps||0;
     try{cursor=JSON.parse(p.getProperty('hourHistoryCursor')||'{}');}catch(e){}
     if(cursor.day!==day){cursor={day:day,code:''};}
     // 保險觸發器比六分鐘硬上限晚，若平台強制中止也不失聯。
@@ -132,12 +136,17 @@ function backfillHourlyHistoryJobRun_(force, restart) {
         for(var ri=0;ri<ranges.length;ri++){
           if(Date.now()-started>210000){complete=false;break;}
           fugleHistPace_();
-          var range=ranges[ri],json=fugleFetch_('/historical/candles/'+encodeURIComponent(code)+'?timeframe=60&sort=asc&from='+range.from+'&to='+range.to);
+          /* v240r2：一段區間回 404 只代表那段沒有成交（富果文件：查無資料回 404，不回空陣列），
+             先前這會讓整檔跳到 catch，連其他段已抓到的K棒都不存，之後每天都被標成「來源無資料」。
+             現在只略過那一段；權限與限流照舊整輪停止。 */
+          var range=ranges[ri],json;
+          try{json=fugleFetch_('/historical/candles/'+encodeURIComponent(code)+'?timeframe=60&sort=asc&from='+range.from+'&to='+range.to);}
+          catch(rangeErr){if(Number(rangeErr.httpCode)===404){tally.gaps++;continue;}throw rangeErr;}
           var fresh=(json.data||[]).map(function(r){return [Utilities.formatDate(new Date(r.date),TZ,'yyyy/MM/dd HH:mm'),Number(r.open),Number(r.high),Number(r.low),Number(r.close),Number(r.volume)];})
             .filter(function(a){return a[0].slice(0,10)<day&&a[4]>0&&a.slice(1).every(function(v){return isFinite(v)&&v>=0;});});
-          var by={};bars.forEach(function(b){by[b[0]]=b;});fresh.forEach(function(b){if(!by[b[0]]){by[b[0]]=b;}});bars=Object.keys(by).sort().map(function(k){return by[k];});
+          var by={};bars.forEach(function(b){by[b[0]]=b;});fresh.forEach(function(b){if(!by[b[0]]){tally.added++;}by[b[0]]=b;});bars=Object.keys(by).sort().map(function(k){return by[k];});
         }
-        if(!bars.length){throw new Error('來源沒有有效分K，保留原資料');}
+        if(!bars.length){var none=new Error('來源沒有有效分K，保留原資料');none.httpCode=404;throw none;}
         saveHourHistory_(state,code,bars,'完成');
         if(!complete){saveHourHistory_(state,code,bars,'部分缺口已補；等待續跑');break;}
         tally.ok++;
@@ -146,7 +155,7 @@ function backfillHourlyHistoryJobRun_(force, restart) {
         p.setProperty('hourHistoryProgress',code+'｜待補：'+String(e.message||e));
         // 權限與限流不是沒有行情；本輪停，不高速重試，更不能用空值蓋掉好資料。
         if([401,403,429].indexOf(Number(e.httpCode))>=0){Logger.log('分K歷史停止：'+e.message);complete=true;break;}
-        if(Number(e.httpCode)===404){tally.none.push(code);}else{tally.fail.push(code);}
+        if(Number(e.httpCode)===404){tally.none.push(code);}else{tally.fail.push(code);if(!tally.err){tally.err=code+' '+String(e.message||e).slice(0,40);}}
         if(Number(e.httpCode)===404){
           var kept=[];try{kept=prior?JSON.parse(prior.values[2]||'[]'):[];}catch(ignore){}
           saveHourHistory_(state,code,kept,'來源404；保留既有資料，隔日再試，Yahoo另補空缺');
@@ -155,11 +164,11 @@ function backfillHourlyHistoryJobRun_(force, restart) {
       }
       // 失敗檔也記本輪已嘗試，避免前幾檔故障讓後面的永遠輪不到。隔日會重試。
       cursor.code=code;p.setProperty('hourHistoryCursor',JSON.stringify(cursor));
+      try{p.setProperty('hourHistoryTally',JSON.stringify({day:day,ok:tally.ok,none:tally.none.slice(0,60),fail:tally.fail.slice(0,60),added:tally.added,gaps:tally.gaps,err:tally.err||''}));}catch(e){}
     }
     if(complete){
       // v107：本輪跑完寫摘要，不讓最後一檔（例如 9958 的 404）蓋成「整批卡住」。404＝來源沒有這檔 60 分 K，不算待補。
-      p.setProperty('hourHistoryProgress',('本輪結束｜完成 '+tally.ok+' 檔｜來源無資料 '+tally.none.length+' 檔'+
-        (tally.none.length?'（'+tally.none.slice(0,4).join('、')+(tally.none.length>4?'…':'')+'）':'')+'｜待補 '+tally.fail.length+' 檔｜'+day).slice(0,100));
+      p.setProperty('hourHistoryProgress',('本輪結束｜完成 '+tally.ok+' 檔｜新增 '+tally.added+' 根｜無成交區間 '+tally.gaps+'｜來源無資料 '+tally.none.length+' 檔｜待補 '+tally.fail.length+' 檔'+(tally.err?'（'+tally.err+'）':'')+'｜'+day).slice(0,100));
       Logger.log('分K本輪結束；各檔狀態可用 auditHourlyCoverage(代號) 核對');
     }
   } finally {

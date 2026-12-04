@@ -102,6 +102,13 @@ def main():
         a = r.get('align') or {}
         print(f"備用卷：{'新建立' if r.get('created') else '沿用既有'}（第 {r.get('volume')} 卷）；分享給服務帳號：{'是' if r.get('shared') else '否'}；"
               f"分頁 {a.get('tabs')} 張、本次新建 {a.get('created')} 張、補表頭 {len(a.get('fixed') or [])} 張、表頭不一致 {len(a.get('mismatch') or [])} 張；{time.time() - t0:.0f} 秒")
+        ms = r.get('ms') or {}
+        if ms:   # 2026/12/04 起 Apps Script 回報各段耗時，看得出慢在哪裡（舊版 /exec 沒有這一行）
+            label = {'openMain': '開主表', 'openStandby': '開備用卷', 'share': '分享', 'list': '列分頁',
+                     'mainHeads': '讀主表表頭', 'standbyHeads': '讀備用卷表頭', 'write': '補表頭', 'total': '合計'}
+            via = {'batch': '一次讀完', 'per-tab': '逐張讀', 'none': '無'}
+            how = '／'.join(via.get(x, x) for x in str(a.get('via', '')).split('/'))
+            print(f'  表頭讀法：{how}；' + '、'.join(f'{label.get(k, k)} {v / 1000:.1f} 秒' for k, v in ms.items()))
         if a.get('mismatch'):
             print('  表頭不一致的分頁：' + '、'.join(a['mismatch']))
             return 1

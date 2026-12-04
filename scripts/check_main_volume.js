@@ -202,4 +202,43 @@ function seedMain(w, tooLarge) {
   const r = w.ctx.mainVolumeRequest_('main-route', {}, 'MAIN');
   assert.strictEqual(r.active, 'MAIN');
 }
+// ---------- 六、2026/12/04 表頭一次讀完：有 Sheets 進階服務就每本一個請求；沒有或失敗就逐張讀，結果相同 ----------
+{
+  const w = world();
+  const main = seedMain(w, false);
+  w.ctx.mainVolumeStandby_('bot@proj.iam.gserviceaccount.com');            // 先建好備用卷
+  const sb = w.books[JSON.parse(w.props.MAIN_VOLUMES).standby.id];
+  main._sheets.push(makeSheet(main, "王's 新分頁", [['甲', '乙']]));        // 主表新增分頁（名稱含單引號）
+  main.getSheetByName('日K快取')._rows[0].push('成交筆數');                 // 主表新增欄位
+  sb.getSheetByName('日K快取')._rows.length = 1;                           // 備用卷該分頁還沒有資料列
+  const calls = [];
+  const read = (book, ranges) => ranges.map(a1 => {
+    const name = a1.slice(1, a1.lastIndexOf("'!")).replace(/''/g, "'");
+    const sh = book.getSheetByName(name);
+    return { values: sh && sh._rows[0] ? [sh._rows[0].slice()] : undefined };
+  });
+  w.ctx.Sheets = { Spreadsheets: { Values: { batchGet: (id, opt) => { calls.push([id, opt.ranges.length]); return { valueRanges: read(w.books[id], opt.ranges) }; } } } };
+  let lastCol = 0;
+  [main, sb].forEach(b => b._sheets.forEach(sh => { const f = sh.getLastColumn; sh.getLastColumn = () => { lastCol++; return f(); }; }));
+  const r = w.ctx.mainVolumeStandby_('bot@proj.iam.gserviceaccount.com');
+  assert.strictEqual(r.align.via, 'batch/batch', '有進階服務時兩本都批次讀');
+  eq(calls.map(c => c[1]), [main.getSheets().length, main.getSheets().length - 1], '主表一個請求讀全部分頁、備用卷一個請求讀既有分頁');
+  assert.strictEqual(lastCol, 0, '不再逐張呼叫 getLastColumn');
+  assert.strictEqual(r.align.created, 1, '新分頁建到備用卷');
+  eq(sb.getSheetByName("王's 新分頁").getRange(1, 1, 1, 2).getValues()[0], ['甲', '乙'], '新分頁表頭');
+  eq(sb.getSheetByName('日K快取').getRange(1, 1, 1, 8).getValues()[0], DK.concat(['成交筆數']), '新欄位補進表頭');
+  assert.ok(r.ms && typeof r.ms.total === 'number' && 'mainHeads' in r.ms && 'standbyHeads' in r.ms, '回報各段毫秒數');
+
+  // 進階服務丟錯：退回逐張讀，結果一樣
+  w.ctx.Sheets = { Spreadsheets: { Values: { batchGet: () => { throw new Error('Sheets API has not been used in project'); } } } };
+  main.getSheetByName('使用紀錄')._rows[0].push('來源');
+  const r2 = w.ctx.mainVolumeStandby_('bot@proj.iam.gserviceaccount.com');
+  assert.strictEqual(r2.align.via, 'per-tab/per-tab');
+  eq(r2.align.fixed, ['使用紀錄'], '逐張讀也找得到要補的表頭');
+  // 沒有進階服務：同上
+  delete w.ctx.Sheets;
+  const r3 = w.ctx.mainVolumeStandby_('bot@proj.iam.gserviceaccount.com');
+  assert.strictEqual(r3.align.via, 'per-tab/per-tab');
+  eq([r3.align.created, r3.align.fixed.length, r3.align.mismatch.length], [0, 0, 0], '已對齊就不再動');
+}
 console.log('主資料分卷：11/25 寫不進去會先清空白欄、再整本換新並重跑成功；兩卷合併讀取對齊；不相干錯誤不換卷 — 全部通過');

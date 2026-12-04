@@ -157,10 +157,12 @@ function mainVolumeFolder_() {
 }
 /** 建立（或沿用）備用卷，並把每張分頁的表頭對齊到使用中的一卷。serviceEmail 有給就分享給它編輯。 */
 function mainVolumeStandby_(serviceEmail) {
-  var s = mainVolumeState_(), book = null, created = false;
+  var t0 = Date.now(), ms = {};
+  var s = mainVolumeState_(), book = null, created = false, src = getSS_();
+  ms.openMain = Date.now() - t0;
   if (s.standby && s.standby.id) { try { book = SpreadsheetApp.openById(s.standby.id); } catch (e) { book = null; } }
   if (!book) {
-    var src = getSS_(), n = s.chain.length + 2;
+    var n = s.chain.length + 2;
     book = SpreadsheetApp.create('盤勢有據－主資料 第 ' + n + ' 卷（備用）');
     DriveApp.getFileById(book.getId()).moveTo(mainVolumeFolder_());
     book.setSpreadsheetTimeZone(src.getSpreadsheetTimeZone() || 'Asia/Taipei');
@@ -168,25 +170,65 @@ function mainVolumeStandby_(serviceEmail) {
     mainVolumeSave_(s);
     created = true;
   }
+  ms.openStandby = Date.now() - t0 - ms.openMain;
+  var t1 = Date.now();
   var shared = serviceEmail ? mainVolumeShare_(book.getId(), serviceEmail) : false;
-  var align = mainVolumeAlign_(getSS_(), book);
-  return { ok: true, created: created, shared: shared, standby: mainVolumeMask_(book.getId()), volume: s.standby.volume, align: align };
+  ms.share = Date.now() - t1;
+  var align = mainVolumeAlign_(src, book);
+  Object.keys(align.ms || {}).forEach(function (k) { ms[k] = align.ms[k]; });
+  ms.total = Date.now() - t0;
+  return { ok: true, created: created, shared: shared, standby: mainVolumeMask_(book.getId()), volume: s.standby.volume, align: align, ms: ms };
+}
+/** 一本試算表多張分頁的第一列，一次讀完（2026/12/04：逐張讀 46 張 × 兩本，主表變大後一次要 330 秒以上）。
+ *  有開「Google Sheets API」進階服務就一個請求讀完；沒開或失敗就逐張讀（仍可用，只是慢）。回 { heads: {名稱: 第一列}, via }。 */
+function mainVolumeHeads_(book, names) {
+  var out = {};
+  if (!names.length) { return { heads: out, via: 'none' }; }
+  if (typeof Sheets !== 'undefined' && Sheets.Spreadsheets && Sheets.Spreadsheets.Values) {
+    try {
+      var res = Sheets.Spreadsheets.Values.batchGet(book.getId(), {
+        ranges: names.map(function (n) { return "'" + String(n).replace(/'/g, "''") + "'!1:1"; }),
+        valueRenderOption: 'UNFORMATTED_VALUE'
+      });
+      var got = res.valueRanges || [];
+      if (got.length === names.length) {
+        names.forEach(function (n, i) { out[n] = (got[i].values && got[i].values[0]) || []; });
+        return { heads: out, via: 'batch' };
+      }
+    } catch (e) { Logger.log('批次讀表頭失敗，改逐張讀：' + e); }
+  }
+  names.forEach(function (n) {
+    var sh = book.getSheetByName(n);
+    out[n] = sh ? sh.getRange(1, 1, 1, Math.max(1, sh.getMaxColumns())).getValues()[0] : [];
+  });
+  return { heads: out, via: 'per-tab' };
+}
+function mainVolumeTrimTail_(row) {
+  var out = (row || []).slice();
+  while (out.length && String(out[out.length - 1]).trim() === '') { out.pop(); }
+  return out;
 }
 /** 讓 dst 的每張分頁都有 src 同名分頁與同一列表頭。dst 已有資料列的分頁表頭不同時只回報、不改。 */
 function mainVolumeAlign_(src, dst) {
-  var names = {}, made = [], fixed = [], mismatch = [];
-  src.getSheets().forEach(function (sh) {
-    var name = sh.getName(); names[name] = 1;
-    var width = Math.max(1, sh.getLastColumn());
-    var head = sh.getRange(1, 1, 1, width).getValues()[0];
-    while (head.length && String(head[head.length - 1]).trim() === '') { head.pop(); }
+  var names = {}, made = [], fixed = [], mismatch = [], ms = {}, t = Date.now();
+  var order = src.getSheets().map(function (sh) { return sh.getName(); });
+  var have = {};
+  dst.getSheets().forEach(function (d) { have[d.getName()] = d; });
+  ms.list = Date.now() - t; t = Date.now();
+  var srcHeads = mainVolumeHeads_(src, order);
+  ms.mainHeads = Date.now() - t; t = Date.now();
+  var dstHeads = mainVolumeHeads_(dst, order.filter(function (n) { return have[n]; }));
+  ms.standbyHeads = Date.now() - t; t = Date.now();
+  order.forEach(function (name) {
+    names[name] = 1;
+    var head = mainVolumeTrimTail_(srcHeads.heads[name]);
     if (!head.length) { head = ['']; }
-    var d = dst.getSheetByName(name);
+    var d = have[name];
     if (!d) {
       d = dst.insertSheet(name);
       made.push(name);
     }
-    var dw = Math.max(1, d.getLastColumn()), dh = mainVolumeTrimHead_(d.getRange(1, 1, 1, dw).getValues()[0]);
+    var dh = mainVolumeTrimHead_(made.indexOf(name) >= 0 ? [] : mainVolumeTrimTail_(dstHeads.heads[name]));
     while (dh.length && dh[dh.length - 1] === '') { dh.pop(); }
     var want = mainVolumeTrimHead_(head);
     if (dh.join('\u0001') === want.join('\u0001')) { return; }
@@ -202,7 +244,9 @@ function mainVolumeAlign_(src, dst) {
   dst.getSheets().forEach(function (d) {   // 建立時 Google 自動附的空白分頁
     if (!names[d.getName()] && d.getLastRow() === 0 && dst.getSheets().length > 1) { dst.deleteSheet(d); }
   });
-  return { tabs: Object.keys(names).length, created: made.length, fixed: fixed, mismatch: mismatch };
+  ms.write = Date.now() - t;
+  return { tabs: Object.keys(names).length, created: made.length, fixed: fixed, mismatch: mismatch,
+    via: srcHeads.via + '/' + dstHeads.via, ms: ms };
 }
 
 /* ---------- 一、清空白欄（不動資料） ---------- */

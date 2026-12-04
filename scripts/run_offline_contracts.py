@@ -57,6 +57,7 @@ SUITES = [
     'test_weekly_20261113b',
     'test_weekly_20261120',
     'test_weekly_20261127',
+    'test_weekly_20261204',
     'test_line_rulings',
     'test_notice_ruling',
     'test_apply_robustness_1110',

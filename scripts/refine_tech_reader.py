@@ -58,3 +58,4 @@ p.write_text(str(doc),encoding='utf-8')
 import runpy
 runpy.run_path(str(r/'scripts/refine_tech_semantics.py'))
 runpy.run_path(str(r/'scripts/refine_tech_decard.py'))
+runpy.run_path(str(r/'scripts/refine_tech_home_media.py'))

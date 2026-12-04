@@ -1,0 +1,107 @@
+{
+  "media": [
+    {
+      "stage": 1,
+      "file": "main01-source.webp",
+      "caption": "原稿先保存，再開始整理；錄音與紙本各留來源。",
+      "kind": "AI concept"
+    },
+    {
+      "stage": 2,
+      "file": "main02-screen.webp",
+      "caption": "逐支影片比對畫面與原稿，時間相近仍要確認來源相同。",
+      "kind": "AI concept"
+    },
+    {
+      "stage": 3,
+      "file": "main03-identity.webp",
+      "caption": "把名稱、代號與上下文對在一起，不能只憑相似字形認股。",
+      "kind": "AI concept"
+    },
+    {
+      "stage": 4,
+      "file": "main04-decision.webp",
+      "caption": "逐項核對證據；缺證據留待核，多數票也不能補出原句。",
+      "kind": "AI concept"
+    },
+    {
+      "stage": 5,
+      "file": "main05-editor.webp",
+      "caption": "公開前刪去無依據的因果與套話，保留可回查的事實。",
+      "kind": "AI concept"
+    },
+    {
+      "stage": 6,
+      "file": "main06-reading.webp",
+      "caption": "發布後按日期回查，將原稿、回合與最新行情分開核對。",
+      "kind": "AI concept"
+    }
+  ],
+  "removedControls": [
+    {
+      "label": "閱讀完整25章手冊",
+      "target": "#tech-ch-01",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-start",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-transcript-progress",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-ch-25",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-ch-25",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-names",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-number",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-source-priority",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-verdict",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-public-notes",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-claim-verification",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-failure",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    },
+    {
+      "label": "查核資料",
+      "target": "#tech-hold",
+      "reason": "同階段章節清單與首頁目錄已提供相同入口"
+    }
+  ]
+}

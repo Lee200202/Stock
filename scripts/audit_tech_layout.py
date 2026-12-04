@@ -47,6 +47,12 @@ def check():
  assert len(images)==25 and len({i['src'] for i in images})==25
  for im in images:assert (ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1]).exists()
  assert len(legacy.select('.chapter-proof[data-evidence-kind]'))>=25
+ home_images=root.select('.apple-visual .reader-stage-picture img')
+ assert len(home_images)==6 and len({i['src'] for i in home_images})==6
+ assert not ({i['src'] for i in home_images}&{i['src'] for i in images}), '首頁照片不得重複章節主圖'
+ assert not root.select('[data-apple-source],.apple-hero [data-reader-book]'), '同階段已有章節清單，不重複入口'
+ for script in BeautifulSoup((ROOT/'public-site/gas-source/TechSemantic.html').read_text(encoding='utf-8'),'html.parser').select('script'):
+  result=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert result.returncode==0,result.stderr
  # v239: every chapter is reachable from the home page; each layout carries the data its renderer needs.
  home=[int(a['data-home-chapter']) for a in root.select('.apple-stage-chapters a[data-home-chapter]')]
  assert sorted(home)==list(range(1,26)),home

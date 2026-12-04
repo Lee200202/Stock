@@ -38,7 +38,7 @@ jobs:
   triage:
     if: github.event_name != 'workflow_run' || contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 90       # 20 分鐘內到期的重跑由這一輪自己等、自己看結果（巡檢排程常延誤數小時）
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

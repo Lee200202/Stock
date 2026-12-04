@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -25,6 +26,10 @@ import rules  # noqa: E402
 API = 'https://api.github.com'
 REPO = os.environ.get('GITHUB_REPOSITORY', 'Lee200202/Stock')
 TAB = '事故紀錄'
+# 2026/12/04：巡檢排程（cron 每 30 分鐘）實際上一天只被 GitHub 叫起 1–2 次、時間不定，
+# 「20 分鐘後重跑」因此常拖好幾個小時。到期時間在 INLINE_WAIT_MIN 分鐘內的重跑，改由這一輪自己等、自己重跑、自己看結果。
+INLINE_WAIT_MIN = 35
+FOLLOW_MIN = 40
 HEAD = ['建立時間', '事故ID', '日期', '工作流程', '執行', '嘗試', '失敗步驟', '分類', '指紋', '連續失敗', '決策', '預定重跑',
         '說明', '處理狀態', '分支', '結果', '更新時間', '錯誤摘要']
 NOTICE_FEATURE = 'incident-notice-v233'
@@ -184,9 +189,31 @@ def cmd_triage(run_id, dry_run=False):
         notice(book, rows_of, {'id': iid, 'workflow': wf, 'label': rules.LABEL[cat], 'decision': d['action'], 'why': d['why'],
                                'due': row['預定重跑'][11:16], 'step': step[:60], 'runUrl': run.get('html_url', ''),
                                'time': stamp()[11:16]}, urgent=d['action'] in ('notify', 'stop') or cat == 'capacity')
-    if d['action'] == 'retry' and d['due'] and d['due'] <= now() + timedelta(minutes=1):
-        cmd_sweep(False)
+    if d['action'] == 'retry' and d['due'] and d['due'] <= now() + timedelta(minutes=INLINE_WAIT_MIN):
+        wait_and_rerun(run_id, d['due'], int(attempt))
+    else:
+        flush_notices(book, rows_of)
     return 0
+
+
+def wait_and_rerun(run_id, due, attempt, sleep=time.sleep, clock=time.time):
+    """等到預定重跑時間 → 用巡檢同一段邏輯送出重跑 → 等重跑結束 → 再巡檢一次記成「已恢復」或再判斷。
+    重跑超過 FOLLOW_MIN 分鐘還沒結束就交給下一次巡檢。"""
+    left = (due - now()).total_seconds()
+    if left > 0:
+        print(f'等 {left / 60:.0f} 分鐘到預定重跑時間（不靠巡檢排程）')
+        sleep(left + 5)
+    cmd_sweep(False)
+    deadline = clock() + FOLLOW_MIN * 60
+    while clock() < deadline:
+        sleep(60)
+        run = gh('GET', f'/repos/{REPO}/actions/runs/{run_id}').json()
+        if int(run.get('run_attempt') or 0) > attempt and run.get('status') == 'completed':
+            print(f"重跑結束：{run.get('conclusion')}")
+            cmd_sweep(False)
+            return True
+    print(f'重跑 {FOLLOW_MIN} 分鐘內沒有結束，交給下一次巡檢')
+    return False
 
 
 def cmd_sweep(dry_run=False):

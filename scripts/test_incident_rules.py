@@ -145,6 +145,27 @@ out = p.stdout.strip().splitlines()
 card = json.loads(out[0])
 check(card['type'] == 'flex' and card['rows'] == 3 and card['btn'] == 1 and '自動處理 2 件' in card['title'], f'事故卡內容：{card}')
 check(out[1] == 'true', '五分鐘排程要認得事故卡')
+# ---------- 2026/12/04 到期的重跑由這一輪自己等，不靠一天只跑 1–2 次的巡檢 ----------
+import triage  # noqa: E402
+from datetime import timedelta  # noqa: E402
+events, naps = [], []
+fake_now = [datetime(2026, 12, 4, 10, 36, tzinfo=T)]
+runs = iter([{'run_attempt': 1, 'status': 'completed'}, {'run_attempt': 2, 'status': 'in_progress'},
+             {'run_attempt': 2, 'status': 'completed', 'conclusion': 'success'}])
+triage.now = lambda: fake_now[0]
+triage.cmd_sweep = lambda dry=False: events.append('sweep')
+triage.gh = lambda m, path, **k: type('R', (), {'json': lambda self: next(runs)})()
+clock = iter(range(0, 10000, 60))
+done = triage.wait_and_rerun('47252079734', fake_now[0] + timedelta(minutes=20), 1, sleep=naps.append, clock=lambda: next(clock))
+check(done and naps[0] == 20 * 60 + 5, f'先等到預定時間：{naps[:1]}')
+check(events == ['sweep', 'sweep'], '到期送重跑一次、重跑結束再巡檢一次記結果')
+check(triage.INLINE_WAIT_MIN >= rules.RETRY_DELAY_MIN, '20 分鐘的重跑要落在自己等的範圍內')
+check('timeout-minutes: 90' in wf, '事故處理工作要等得夠久')
+runs = iter([{'run_attempt': 1, 'status': 'completed'}] * 100)
+events.clear()
+clock = iter(range(0, 100000, 60))
+check(not triage.wait_and_rerun('1', fake_now[0], 1, sleep=lambda s: None, clock=lambda: next(clock)) and events == ['sweep'],
+      '重跑一直沒結束就交給下一次巡檢')
 cfg = (ROOT / 'public-site/gas-source/Config.gs').read_text(encoding='utf-8')
 trg = (ROOT / 'scripts/incident/triage.py').read_text(encoding='utf-8')
 feat = trg.split("NOTICE_FEATURE = '")[1].split("'")[0]

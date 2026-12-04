@@ -859,6 +859,16 @@
       "entry",
       "returns",
       "performance"
+    ],
+    "tech-screen-cloud": [
+      "source",
+      "segments",
+      "transcript",
+      "screen1",
+      "screen2",
+      "zoom",
+      "neighbor",
+      "align"
     ]
   }
 }

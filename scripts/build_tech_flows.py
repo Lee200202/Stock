@@ -147,6 +147,8 @@ paths={
 'check':'M3 12l6 6L21 5',
 'wave':'M3 10v4 M7 6v12 M12 2v20 M17 6v12 M21 10v4',
  'tool':'M5 4l5 5-2 2-5-5 M8 11l10 10 3-3-10-10 M14 3l7 7'}
+flows['tech-screen-cloud']='source segments transcript screen1 screen2 zoom neighbor align'
+
 def icon(kind):return f'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{paths[kind]}"/></svg>'
 def render(key,title):
  items=[dict(steps[k],key=k) for k in flows[key].split()];assert len(items)==8

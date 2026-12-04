@@ -19,5 +19,37 @@
       "scope": "2026/12/03 正式狀態；僅保留步驟、彙總與時間。密鑰、個人 Email、LINE 身分與私人原文均不在截圖範圍。",
       "source": "https://github.com/Lee200202/Stock/blob/main/public-site/gas-source/Admin.html"
     }
-  ]
+  ],
+  "reader_additional_captures": [
+    {
+      "file": "daily-overview-20261203.webp",
+      "captured": "2026-12-03",
+      "source": "https://lee200202.github.io/Stock/"
+    },
+    {
+      "file": "stock-2308-history-20261203.webp",
+      "captured": "2026-12-03",
+      "source": "https://lee200202.github.io/Stock/?stock=2308"
+    },
+    {
+      "file": "stock-2308-kline-20261203.webp",
+      "captured": "2026-12-03",
+      "source": "https://lee200202.github.io/Stock/?stock=2308"
+    },
+    {
+      "file": "pages-release-20261203.webp",
+      "captured": "2026-12-03",
+      "source": "https://github.com/Lee200202/Stock/actions/runs/47134897519"
+    }
+  ],
+  "conceptual_images": {
+    "source": "User-provided 25.html embedded images",
+    "kind": "AI generated conceptual illustrations, not screenshots",
+    "files": [
+      "stage01-transcript-seal.webp",
+      "stage03-entity-loupe.webp",
+      "stage04-dual-tray-sort.webp",
+      "stage05-five-stamps-desk.webp"
+    ]
+  }
 }

@@ -15,7 +15,7 @@ def check():
   file=ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1];assert file.exists() and im.get('alt') and im.get('loading')=='lazy',file
  assert len(root.select('.apple-proof-grid img'))==3
  legacy=BeautifulSoup((ROOT/'public-site/gas-source/Tech.html').read_text(encoding='utf-8'),'html.parser')
- assert len(legacy.select('[data-chapter] > [data-tech-flow]'))==24
+ assert len(legacy.select('[data-chapter] > [data-tech-flow]'))==25
  assert len(root.select('.apple-visual [data-tech-flow]'))==6
  for flow in list(root.select('[data-tech-flow]'))+list(legacy.select('[data-tech-flow]')):
   items=json.loads(flow['data-flow-steps']);assert len(items)==8
@@ -23,6 +23,11 @@ def check():
   assert len({i['icon'] for i in items})>=4
   assert all(len(i['op'])>=8 and len(i['done'])>=8 for i in items)
   assert flow.select_one('[data-flow-prev]') and flow.select_one('[data-flow-next]') and flow.select_one('[data-flow-play]') and flow.select_one('[data-flow-replay]')
+ reader=BeautifulSoup((ROOT/'public-site/gas-source/TechReader.html').read_text(encoding='utf-8'),'html.parser')
+ assert len(legacy.select('[data-reader-exercise]'))==25
+ assert {e['data-reader-exercise'] for e in legacy.select('[data-reader-exercise]')}=={'table','compare','rules','timeline'}
+ for script in reader.select('script'):
+  r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
  engine=BeautifulSoup((ROOT/'public-site/gas-source/TechFlows.html').read_text(encoding='utf-8'),'html.parser')
  for script in engine.select('script'):
   r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
@@ -32,6 +37,6 @@ def check():
  assert 'opacity: 0;' not in source and 'opacity:0;' not in source,'內容不可預設透明'
  for script in s.select('script'):
   r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
- print('Tech Apple: 6 stages / 12 chapters / 5 flips / 5 gates / 3 real captures / motion fallback / 30 detailed eight-step diagrams PASS')
+ print('Tech Apple: 6 stages / 12 chapters / 5 flips / 5 gates / 3 real captures / motion fallback / 31 detailed eight-step diagrams PASS')
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--javascript',action='store_true');a=p.parse_args();print(AUDIT_JS) if a.javascript else check()

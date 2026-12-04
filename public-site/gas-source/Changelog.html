@@ -934,3 +934,5 @@ everyFiveMinJob 帶動，而從週五最後一棒之後就沒有再成功寫進�
  var dates=Object.keys(groups).sort().reverse();dates.forEach(function(day,i){var items=groups[day];group(day,items,i===0).dataset.versionDate=day;});if(undated.length)group('早期紀錄（原文未標日期）',undated,false);var count=document.getElementById('versionDayCount');if(count)count.textContent=dates.length+' 個有日期的更新日 · '+nodes.length+' 項紀錄';document.querySelectorAll('[data-version-jump]').forEach(function(b){b.addEventListener('click',function(){var list=root.querySelectorAll('[data-version-date]'),target=list[b.dataset.versionJump==='last'?0:list.length-1];if(target){target.open=true;target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});}});});
  }if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initVersionDays);else initVersionDays();})();
 </script>
+
+<li><b>2026/12/04 · v236</b> 技術說明首頁與25章手冊分開閱讀；新增章節搜尋、階段篩選、三段摘要、四類互動、圖片來源標示與畫面辨識專章。概念圖片與正式截圖分開標示。</li>

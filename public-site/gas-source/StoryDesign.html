@@ -43,7 +43,7 @@ html.book-motion-ready .tech-book .book-reveal:not(.is-in){transform:translateX(
 function initBook(){
 var root=document.querySelector('[data-tech-book]');if(!root||root.dataset.bookReady)return;
 var chapters=Array.from(root.querySelectorAll('[data-chapter]')),panel=root.closest('.panel'),reduced=matchMedia('(prefers-reduced-motion: reduce)'),modal=root.querySelector('#bookArtDialog'),contents=root.querySelector('#bookContents');
-var states=[],active=null,frame=0,last=null,modalOpen=false,routeQueued=false,aliases={};
+var states=[],active=null,frame=0,last=null,modalOpen=false,routeQueued=false,aliases={};chapters.forEach(function(ch,i){aliases['tech-ch-'+String(i+1).padStart(2,'0')]=ch.id;});
 chapters.forEach(function(ch){ch.querySelectorAll('.book-alias').forEach(function(a){aliases[a.id]=ch.id;});});
 var revealObserver=!reduced.matches&&'IntersectionObserver' in window?new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting){e.target.classList.add('is-in');revealObserver.unobserve(e.target);}});},{threshold:0,rootMargin:'0px 0px -8% 0px'}):null;
 if(revealObserver){chapters.forEach(function(ch){Array.from(ch.querySelectorAll('.book-stage,.book-expanded,.book-subsection')).forEach(function(el,i){el.classList.add('book-reveal');el.style.setProperty('--book-delay',Math.min(i%3,2)*70+'ms');revealObserver.observe(el);});});}

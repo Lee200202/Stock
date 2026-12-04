@@ -67,9 +67,9 @@
   var THEME_KEY = 'theme';
   var VIEW_KEY = 'view';
   var AXES = ['fs', 'w', 'ls', 'lh'];
-  var BADGE_KEY = 'zzBadge', BADGE_DEF = { show: 'off', mult: '2', days: '5', filled: 'show' };
+  var BADGE_KEY = 'zzBadge', BADGE_DEF = { show: 'off', mult: '2', days: '5', filled: 'show', vol: 'on', gap: 'on', both: 'off', gapPct: '2', minLots: '500' };
   /* 自訂數字的範圍：倍數 1～20（小數一位）、均量天數 2～60（整數）。超出就夾回範圍，空白回到預設。 */
-  var BADGE_NUM = { mult: [1, 20, 1], days: [2, 60, 0] };
+  var BADGE_NUM = { mult: [1, 20, 1], days: [2, 60, 0], gapPct: [0, 10, 1], minLots: [0, 100000, 0] };
 
   function read(k) {
     try { return localStorage.getItem(k) || ''; } catch (e) { return ''; }
@@ -178,12 +178,22 @@
     '<div class="setmenu-h setmenu-sub">個股警示</div>' +
     seg('b-show', '爆量／跳空警示', [['off', '關閉'], ['on', '開啟']]) +
     '<div class="badge-opts" id="badgeOpts" hidden>' +
+      /* v242：爆量、跳空兩顆獨立開關，另一顆「僅看同時符合」只在兩者都成立時標示（管理者 2026/12/04 規格）。 */
+      '<div class="txset-row"><span class="txset-l">標示項目</span><span class="oval-toggles">' +
+        '<button type="button" class="oval-toggle" data-tg="vol" aria-pressed="false">爆量</button>' +
+        '<button type="button" class="oval-toggle" data-tg="gap" aria-pressed="false">跳空</button>' +
+        '<button type="button" class="oval-toggle" data-tg="both" aria-pressed="false">僅看同時符合</button>' +
+      '</span></div>' +
       '<div class="txset-row"><label class="txset-l" for="badgeMult">爆量倍數</label>' +
         '<span class="num-field"><span>預估全日量達均量的</span><input type="number" id="badgeMult" data-num="mult" inputmode="decimal" min="1" max="20" step="0.1"><span>倍</span></span></div>' +
       '<div class="txset-row"><label class="txset-l" for="badgeDays">均量天數</label>' +
         '<span class="num-field"><span>近</span><input type="number" id="badgeDays" data-num="days" inputmode="numeric" min="2" max="60" step="1"><span>個交易日的平均量</span></span></div>' +
+      '<div class="txset-row"><label class="txset-l" for="badgeMinLots">最低成交量</label>' +
+        '<span class="num-field"><span>累計至少</span><input type="number" id="badgeMinLots" data-num="minLots" inputmode="numeric" min="0" max="100000" step="100"><span>張才算爆量</span></span></div>' +
+      '<div class="txset-row"><label class="txset-l" for="badgeGapPct">跳空幅度</label>' +
+        '<span class="num-field"><span>開盤距昨收至少</span><input type="number" id="badgeGapPct" data-num="gapPct" inputmode="decimal" min="0" max="10" step="0.1"><span>%</span></span></div>' +
       seg('b-filled', '跳空回補後', [['show', '仍標示'], ['hide', '不標示']]) +
-      '<p class="txset-hint">盤中依目前累計量估算全日量；報價約每 5 分鐘更新。</p>' +
+      '<p class="txset-hint">盤中依目前累計量估算全日量；報價約每 5 分鐘更新。新的交易日開盤後先清空，等當天報價再重算。</p>' +
     '</div>';
 
   /* 面板上的按下狀態。
@@ -200,6 +210,9 @@
       b.setAttribute('aria-pressed', String(on));
     });
     syncViewLock();
+    box.querySelectorAll('.oval-toggle').forEach(function (b) {
+      b.setAttribute('aria-pressed', String((badge[b.dataset.tg] || BADGE_DEF[b.dataset.tg]) === 'on'));
+    });
     var opts = document.getElementById('badgeOpts');
     if (opts) { opts.hidden = (badge.show || BADGE_DEF.show) !== 'on'; }
     box.querySelectorAll('input[data-num]').forEach(function (inp) {
@@ -256,6 +269,16 @@
       applyAxes();
       paint();
       notify(k);
+    });
+  });
+
+  box.querySelectorAll('.oval-toggle').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var f = b.dataset.tg, v = (badge[f] || BADGE_DEF[f]) === 'on' ? 'off' : 'on';
+      if (v === BADGE_DEF[f]) { delete badge[f]; } else { badge[f] = v; }
+      write(BADGE_KEY, Object.keys(badge).length ? JSON.stringify(badge) : '');
+      paint();
+      notify('badge');
     });
   });
 

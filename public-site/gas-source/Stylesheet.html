@@ -5495,21 +5495,30 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 /* 持有天數為一個完整詞組；空間不足時整組換行。 */
 .tx-out .tx-holding-days { display: inline-block; white-space: nowrap; overflow-wrap: normal; }
 
-/* v240 個股量價標籤：只用文字的橢圓按鈕；上漲紅、下跌綠沿用全站 rise/fall，爆量用 wait。 */
+/* v242 個股警示（管理者 2026/12/04 規格）：標在代號右邊；8–10% 淺霧底色、深色文字、細框，只用文字不用箭頭。
+   向上跳空紅、向下跳空綠沿用台股慣例；爆量琥珀。展開時底色加深、框線加粗，字色不變（深淺色都可讀）。 */
+.dcode-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .qbadges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .qbadges:empty { display: none; }
-.qbadge { font: inherit; font-size: calc(14px * var(--rd-fs)); font-weight: 700; line-height: 1.4; padding: 5px 14px; border-radius: var(--r-pill); border: 1.5px solid currentColor; background: color-mix(in srgb, currentColor 10%, var(--panel)); cursor: pointer; }
-.qbadge.qb-vol { color: var(--wait); }
-.qbadge.qb-gap.up { color: var(--rise); }
-.qbadge.qb-gap.down { color: var(--fall); }
-.qbadge.qb-filled { color: var(--muted); border-style: dashed; }
-/* 展開時反白：顏色規則要和各類別同樣具體，否則 .qb-gap.up 的字色會蓋過反白（深色模式實測字與底同色）。 */
-.qbadge.qb-vol[aria-expanded="true"] { color: var(--panel); background: var(--wait); border-color: var(--wait); }
-.qbadge.qb-gap.up[aria-expanded="true"] { color: var(--panel); background: var(--rise); border-color: var(--rise); }
-.qbadge.qb-gap.down[aria-expanded="true"] { color: var(--panel); background: var(--fall); border-color: var(--fall); }
-.qbadge.qb-filled[aria-expanded="true"] { color: var(--panel); background: var(--muted); border-color: var(--muted); border-style: solid; }
+.qbadge { --qb: #8A5A00; --qb-bg: rgba(138, 90, 0, .09); --qb-bd: rgba(138, 90, 0, .28);
+  font: inherit; font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-size: calc(13.5px * var(--rd-fs)); font-weight: 600; line-height: 1.4; letter-spacing: 0;
+  padding: 3px 12px; border-radius: var(--r-pill); color: var(--qb); background: var(--qb-bg); border: 1px solid var(--qb-bd); cursor: pointer; white-space: nowrap; }
+.qbadge.qb-gap.up { --qb: #B4232C; --qb-bg: rgba(180, 35, 44, .08); --qb-bd: rgba(180, 35, 44, .26); }
+.qbadge.qb-gap.down { --qb: #0A6E53; --qb-bg: rgba(10, 110, 83, .08); --qb-bd: rgba(10, 110, 83, .26); }
+.qbadge.qb-filled { --qb: var(--muted); --qb-bg: transparent; --qb-bd: var(--rule); border-style: dashed; }
+[data-theme="dark"] .qbadge { --qb: #E8B959; --qb-bg: rgba(232, 185, 89, .14); --qb-bd: rgba(232, 185, 89, .36); }
+[data-theme="dark"] .qbadge.qb-gap.up { --qb: #F37A82; --qb-bg: rgba(243, 122, 130, .13); --qb-bd: rgba(243, 122, 130, .34); }
+[data-theme="dark"] .qbadge.qb-gap.down { --qb: #3FD1A7; --qb-bg: rgba(63, 209, 167, .13); --qb-bd: rgba(63, 209, 167, .34); }
+[data-theme="dark"] .qbadge.qb-filled { --qb: var(--muted); --qb-bg: transparent; --qb-bd: var(--rule); }
+.qbadge[aria-expanded="true"] { background: color-mix(in srgb, var(--qb) 18%, transparent); border-width: 1.5px; border-color: var(--qb); border-style: solid; }
 .qbadge:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .qbadge-why { flex: 1 0 100%; margin: 0; font-size: calc(14px * var(--rd-fs)); color: var(--ink); line-height: 1.6; }
+/* 版面設定裡的三顆橢圓開關：按下為實心，未按為細框。 */
+.oval-toggles { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.oval-toggle { font: inherit; font-size: calc(15px * var(--rd-fs)); font-weight: 600; min-height: 44px; padding: 8px 18px; border-radius: var(--r-pill);
+  color: var(--muted); background: var(--panel); border: 1.5px solid var(--rule); cursor: pointer; white-space: nowrap; }
+.oval-toggle[aria-pressed="true"] { color: var(--panel); background: var(--ink); border-color: var(--ink); }
+.oval-toggle:focus-visible { outline: 2px solid var(--beam); outline-offset: 2px; }
 .setmenu-sub { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .badge-opts { padding-top: 2px; }
 .num-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; font-size: calc(15.5px * var(--rd-fs)); color: var(--ink); }

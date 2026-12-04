@@ -19,4 +19,17 @@ t('ex-div real gap up',Q({prevClose:95,open:98,high:99,low:97.5}),null,{vol:[fal
 t('k>12% skip gap',Q({prevClose:50,open:60,high:61,low:59}),null,{vol:[false,1.14,false],gap:null});
 t('provisional today row excluded',Q({}),base.concat([{date:'2026/12/04',open:100,high:101,low:99,close:100,volume:500,_provisional:true}]),{vol:[false,1.14,false],gap:null});
 t('previous-day quote: 2 base days, no volume verdict; gap vs day before',Q({date:'2026/12/03',stamp:'2026/12/03 13:30:00',volume:1000,open:104,high:105,low:103.5}),null,{vol:null,gap:['up',true,false]});
-if (process.exitCode) { console.error('quote badge check FAILED'); } else { console.log('quote badges: volume estimate, gap, fill, ex-dividend adjustment PASS'); }
+// v241：跳空幅度門檻 2%、爆量最低 500 張、新交易日先清空。
+const P2={...P,gapPct:2,minLots:500};
+const t2=(name,q,exp)=>{const v=quoteBadgeView_(q,base,P2);const got=JSON.stringify({vol:v.vol&&v.vol.hit,gap:v.gap&&[v.gap.dir,+v.gap.pct.toFixed(1)]});const ok=got===JSON.stringify(exp);if(!ok)process.exitCode=1;console.log((ok?'PASS ':'FAIL ')+name+' '+got);};
+{const tight=base.map(r=>({...r,high:101}));const v=quoteBadgeView_(Q({open:101.5,high:102,low:101.3}),tight,P2);const ok=!v.gap;if(!ok)process.exitCode=1;console.log((ok?'PASS ':'FAIL ')+'open 101.5 is above yesterday high 101 but only 1.5% from close: no gap '+JSON.stringify(v.gap&&v.gap.pct));
+ const w=quoteBadgeView_(Q({open:101.5,high:102,low:101.3}),tight,P);const ok2=!!w.gap;if(!ok2)process.exitCode=1;console.log((ok2?'PASS ':'FAIL ')+'same open with no % bar is still a gap');}
+t2('gap 4% passes the 2% bar',Q({open:104,high:106,low:103}),{vol:false,gap:['up',4]});
+t2('gap down 4% passes',Q({open:96,high:97,low:95}),{vol:false,gap:['down',-4]});
+const thin=[1,2,3].map(i=>({date:`2026/12/0${i}`,open:100,high:102,low:98,close:100,volume:100}));
+{const v=quoteBadgeView_(Q({volume:400}),thin,P2);const ok=v.vol&&v.vol.ratio>2&&!v.vol.hit;if(!ok)process.exitCode=1;console.log((ok?'PASS ':'FAIL ')+'400 lots at 9x average is not a spike under the 500-lot floor '+JSON.stringify(v.vol&&[v.vol.hit,+v.vol.ratio.toFixed(1)]));}
+{const RD=Date;const at=(iso)=>{global.Date=class extends RD{constructor(...a){if(a.length)super(...a);else super(iso);}static now(){return new RD(iso).getTime();}};};
+ const cases=[['Fri 09:10, quote from Thu -> clear','2026-12-04T09:10:00+08:00','2026/12/03',true],['Fri 09:10, quote from today -> keep','2026-12-04T09:10:00+08:00','2026/12/04',false],
+   ['Sat, quote from Fri -> keep','2026-12-05T10:00:00+08:00','2026/12/04',false],['Mon 08:00, quote from Fri -> clear','2026-12-07T08:00:00+08:00','2026/12/04',true]];
+ cases.forEach(([n,iso,qd,exp])=>{at(iso);const got=badgeDayStale_({date:qd});global.Date=RD;const ok=got===exp;if(!ok)process.exitCode=1;console.log((ok?'PASS ':'FAIL ')+n+' '+got);});}
+if (process.exitCode) { console.error('quote badge check FAILED'); } else { console.log('quote badges: volume estimate, gap, fill, ex-dividend adjustment, 2% gap bar, 500-lot floor, new-day clear PASS'); }

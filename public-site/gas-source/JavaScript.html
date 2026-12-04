@@ -940,7 +940,10 @@ function restatesEarlier_(key, earlier) {
   function renderQuotes(q, scope) {
     Object.keys(q||{}).forEach(function(code){var incoming=q[code],old=displayedQuotes[code];if(!quoteView(incoming))return;
       if(old && isFinite(quoteMillis(old)) && (!isFinite(quoteMillis(incoming)) || quoteMillis(incoming)<quoteMillis(old)))return;
-      incoming=Object.assign({},incoming);var view=quoteView(incoming);incoming.changePct=view.pct;incoming.change=Number(incoming.prevClose)>0?view.last-Number(incoming.prevClose):null;displayedQuotes[code]=incoming;
+      incoming=Object.assign({},incoming);
+      /* v242：個股摘要的報價沒有開高低，時間又和批次報價相同，先前會整筆蓋掉，跳空標示因此開面板後幾秒就消失。同一天時沿用已有的開高低。 */
+      if(old&&String(old.date||'')===String(incoming.date||'')){['open','high','low'].forEach(function(k){if(!(Number(incoming[k])>0)&&Number(old[k])>0){incoming[k]=old[k];}});}
+      var view=quoteView(incoming);incoming.changePct=view.pct;incoming.change=Number(incoming.prevClose)>0?view.last-Number(incoming.prevClose):null;displayedQuotes[code]=incoming;
     });
     document.querySelectorAll('[data-px]').forEach(function(el){var v=quoteView(displayedQuotes[el.dataset.px]);el.textContent=v&&v.readable?fmtPx(v.last):'—';
       el.title=v&&!v.readable?'報價待更新':v?'點選個股查看行情資料':'目前無可核對的行情';
@@ -3134,7 +3137,9 @@ function restatesEarlier_(key, earlier) {
      開盤不到 5 分鐘不判斷，量太少，估出來的倍數不可靠。
      跳空：今日最低高於昨日最高是向上跳空，今日最高低於昨日最低是向下跳空；開盤跳空、盤中又回到昨日區間就是已回補。
      除權息日：用今日參考價與昨收的比例調整昨日高低點，避免把除息當成跳空；比例超過 12% 多半是日 K 缺漏或分割，不判斷。
-     警示預設關閉；訪客在版面設定開啟後才顯示，倍數與天數可自行輸入，只存在這個瀏覽器（Settings.html 的 zzBadge）。 */
+     警示預設關閉；訪客在版面設定開啟後才顯示，倍數與天數可自行輸入，只存在這個瀏覽器（Settings.html 的 zzBadge）。
+     v242（管理者 2026/12/04 規格）：標在代號右邊；爆量另需累計至少 500 張，跳空另需開盤距昨收 2% 以上（皆可自訂）；
+     爆量、跳空可各自關閉，「僅看同時符合」時兩者都成立才標；淺霧底色，文字附倍數與幅度，不用箭頭符號。 */
   var VOL_CURVE_ = [[0,0],[5,.12],[15,.22],[30,.32],[60,.44],[120,.56],[180,.65],[240,.77],[265,.9],[270,1]];
   function volCurveAt_(min) {
     if (min >= 270) { return 1; }
@@ -3146,7 +3151,9 @@ function restatesEarlier_(key, earlier) {
   }
   function badgePrefs_() {
     var p = window.__badgePrefs || {};
-    return { show: p.show === 'on', mult: Number(p.mult) || 2, days: Number(p.days) || 5, filled: p.filled !== 'hide' };
+    var num = function (v, d) { var n = Number(v); return v === undefined || v === '' || !isFinite(n) ? d : n; };
+    return { show: p.show === 'on', mult: Number(p.mult) || 2, days: Number(p.days) || 5, filled: p.filled !== 'hide',
+             vol: p.vol !== 'off', gap: p.gap !== 'off', both: p.both === 'on', gapPct: num(p.gapPct, 2), minLots: num(p.minLots, 500) };
   }
   function quoteBadgeView_(q, dayRows, prefs) {
     var out = { vol: null, gap: null };
@@ -3165,7 +3172,8 @@ function restatesEarlier_(key, earlier) {
     if (recent.length >= Math.min(3, prefs.days) && vol > 0 && min != null && min >= 5) {
       var avg = recent.reduce(function (s, r) { return s + Number(r.volume); }, 0) / recent.length;
       var est = vol / volCurveAt_(min);
-      out.vol = { hit: est / avg >= prefs.mult, ratio: est / avg, est: est, avg: avg, vol: vol, days: recent.length,
+      /* v242：累計量未達最低張數（預設 500 張）不算爆量，冷門股幾張成交就會估出好幾倍。 */
+      out.vol = { hit: est / avg >= prefs.mult && vol >= (prefs.minLots || 0), ratio: est / avg, minLots: prefs.minLots || 0, est: est, avg: avg, vol: vol, days: recent.length,
                   final: min >= 270, clock: clock ? clock[0] : '' };
     }
     var y = base[base.length - 1], k = 1;
@@ -3176,31 +3184,44 @@ function restatesEarlier_(key, earlier) {
     var o = Number(q.open), h = Number(q.high), l = Number(q.low), yh = Number(y.high) * k, yl = Number(y.low) * k;
     if (Math.abs(k - 1) <= 0.12 && o > 0 && h > 0 && l > 0 && yh > 0 && yl > 0) {
       var dir = o > yh ? 'up' : o < yl ? 'down' : '';
-      if (dir) { out.gap = { dir: dir, open: dir === 'up' ? l > yh : h < yl, o: o, h: h, l: l, yh: yh, yl: yl, adjusted: k !== 1 }; }
+      /* v242：開盤除了越過昨日高低點，還要距昨收（除權息日為參考價）達幅度門檻（預設 2%），只跳一兩檔不標。 */
+      var ref = Number(q.prevClose) > 0 ? Number(q.prevClose) : Number(y.close) * k, pct = ref > 0 ? (o / ref - 1) * 100 : 0;
+      if (dir && Math.abs(pct) + 1e-9 >= (prefs.gapPct || 0)) { out.gap = { dir: dir, open: dir === 'up' ? l > yh : h < yl, o: o, h: h, l: l, yh: yh, yl: yl, pct: pct, ref: ref, adjusted: k !== 1 }; }
     }
     return out;
+  }
+  /* v242：新的交易日先清空（管理者 2026/12/04）。平日報價日期早於今天，代表今天的報價還沒進來，
+     不沿用前一交易日的爆量／跳空；週末仍顯示最後一個交易日的結果。平日休市也會清空，當天本來就沒有新訊號。 */
+  function badgeDayStale_(q) {
+    var qd = String(q && (q.date || q.stamp) || '').slice(0, 10).replace(/-/g, '/');
+    var now = new Date(), today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(now).replace(/-/g, '/');
+    var dow = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', weekday: 'short' }).format(now);
+    return !qd || (qd < today && dow !== 'Sat' && dow !== 'Sun');
   }
   function renderQuoteBadges_() {
     var box = $('dBadges'), why = $('dBadgeWhy');
     if (!box || !why) { return; }
     var code = currentCode, memo = typeof candleMemo !== 'undefined' ? candleMemo[code] : null, prefs = badgePrefs_();
     var q = displayedQuotes[code] || (DETAIL.header && DETAIL.header.quote);
-    var v = prefs.show && $('detail').classList.contains('open') ? quoteBadgeView_(q, memo && memo.day, prefs) : { vol: null, gap: null };
+    var v = prefs.show && $('detail').classList.contains('open') && !badgeDayStale_(q) ? quoteBadgeView_(q, memo && memo.day, prefs) : { vol: null, gap: null };
     var items = [];
-    if (v.vol && v.vol.hit) {
+    var volHit = !!(v.vol && v.vol.hit), gapHit = !!(v.gap && (v.gap.open || prefs.filled));
+    if (prefs.both && !(volHit && gapHit)) { volHit = gapHit = false; }
+    if (volHit && prefs.vol) {
       var x = v.vol, times = x.ratio.toFixed(1) + ' 倍';
-      items.push({ key: 'vol', cls: 'qb-vol', text: '爆量', why: (x.final
+      items.push({ key: 'vol', cls: 'qb-vol', text: '爆量 ' + times, why: (x.final
         ? '全日成交 ' + fmtLots(x.vol) + ' 張，是近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張的 ' + times
         : (x.clock ? x.clock + ' ' : '') + '累計 ' + fmtLots(x.vol) + ' 張，依盤中量分布估全日約 ' + fmtLots(x.est) + ' 張，是近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張的 ' + times + '（盤中估算）')
-        + '；門檻 ' + prefs.mult + ' 倍。' });
+        + '；門檻 ' + prefs.mult + ' 倍' + (x.minLots ? '、累計至少 ' + fmtLots(x.minLots) + ' 張' : '') + '。' });
     }
-    if (v.gap && (v.gap.open || prefs.filled)) {
-      var g = v.gap, up = g.dir === 'up';
+    if (gapHit && prefs.gap) {
+      var g = v.gap, up = g.dir === 'up', gp = (g.pct > 0 ? '+' : '') + g.pct.toFixed(1) + '%';
       items.push({ key: 'gap', cls: 'qb-gap ' + (g.open ? (up ? 'up' : 'down') : 'qb-filled'),
-        text: g.open ? (up ? '向上跳空' : '向下跳空') : '跳空已回補',
+        text: (g.open ? (up ? '向上跳空 ' : '向下跳空 ') : '跳空已回補 ') + gp,
         why: (g.open
           ? (up ? '今日最低 ' + fmtPx(g.l) + ' 高於昨日最高 ' + fmtPx(g.yh) : '今日最高 ' + fmtPx(g.h) + ' 低於昨日最低 ' + fmtPx(g.yl)) + '，缺口尚未回補。'
           : (up ? '開盤 ' + fmtPx(g.o) + ' 高於昨日最高 ' + fmtPx(g.yh) + '，盤中最低 ' + fmtPx(g.l) : '開盤 ' + fmtPx(g.o) + ' 低於昨日最低 ' + fmtPx(g.yl) + '，盤中最高 ' + fmtPx(g.h)) + ' 已回到昨日區間。')
+          + '開盤 ' + fmtPx(g.o) + ' 距昨收 ' + fmtPx(g.ref) + ' ' + gp + '，門檻 ' + prefs.gapPct + '%。'
           + (g.adjusted ? '昨日高低點已依除權息參考價調整。' : '') });
     }
     var open = box.dataset.open || '';

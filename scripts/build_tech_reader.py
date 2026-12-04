@@ -45,6 +45,10 @@ timelines={
 concept=['stage01-transcript-seal.webp','stage03-entity-loupe.webp','stage04-dual-tray-sort.webp','stage05-five-stamps-desk.webp']
 s=BeautifulSoup((base/'Tech.html').read_text(encoding='utf-8'),'html.parser');chapters=s.select('[data-chapter]');cfg=[]
 for i,ch in enumerate(chapters,1):
+ for detail in ch.select('details.reader-flow-details'):
+  summary=detail.select_one(':scope > summary')
+  if summary:summary.decompose()
+  detail.unwrap()
  stage=1 if i<=4 else 2 if i<=8 or i==25 else 3 if i<=12 else 4 if i<=14 else 5 if i<=18 else 6
  risk,solution,value=meta[i-1];cfg.append({'n':i,'id':ch['id'],'title':ch.select_one('h2')['data-toc'],'stage':stage})
  for old in ch.select('.reader-summary,.reader-exercise,.reader-figure'):old.decompose()

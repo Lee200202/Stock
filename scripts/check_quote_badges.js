@@ -40,4 +40,24 @@ const thin=[1,2,3].map(i=>({date:`2026/12/0${i}`,open:100,high:102,low:98,close:
  const cases=[Q({date:'2026/12/01',stamp:'2026/12/01 10:00:00',volume:1500,open:106,high:107,low:105.5}),
    Q({date:'2026/11/27',stamp:'2026/11/27 13:30:00',volume:3000,open:96,high:97,low:95})];
  cases.forEach((q,i)=>{const a=JSON.stringify(quoteBadgeView_(q,full,P3)),b=JSON.stringify(quoteBadgeView_(q,boardRows_(slim),P3));const ok=a===b;if(!ok)process.exitCode=1;console.log((ok?'PASS ':'FAIL ')+'card board rows match full daily K, case '+(i+1)+(ok?'':' '+a+' vs '+b));});}
-if (process.exitCode) { console.error('quote badge check FAILED'); } else { console.log('quote badges: volume estimate, gap, fill, ex-dividend adjustment, 2% gap bar, 500-lot floor, new-day clear PASS'); }
+// Opening-gap boundaries stay fixed as intraday prices fill the original band.
+const assert=require('node:assert/strict');
+for(const [name,quote,expected] of [
+ ['up untouched',Q({open:104,high:106,low:104}),[102,104,'unfilled',0,102,104]],
+ ['up partly filled',Q({open:104,high:106,low:103}),[102,104,'partial',50,102,103]],
+ ['up touch fills',Q({open:104,high:106,low:102}),[102,104,'filled',100,null,null]],
+ ['up cross clamps fill',Q({open:104,high:106,low:99}),[102,104,'filled',100,null,null]],
+ ['down untouched',Q({open:96,high:96,low:95}),[96,98,'unfilled',0,96,98]],
+ ['down partly filled',Q({open:96,high:97,low:95}),[96,98,'partial',50,97,98]],
+ ['down touch fills',Q({open:96,high:98,low:95}),[96,98,'filled',100,null,null]]
+]) {
+ const g=quoteBadgeView_(quote,base,P2).gap;
+ assert.deepEqual([g.lower,g.upper,g.fillState,g.fillPct,g.remainingLower,g.remainingUpper],expected,name);
+ console.log('PASS gap bounds / fill '+name);
+}
+{
+ const g=quoteBadgeView_(Q({prevClose:95,open:98,high:99,low:97.5}),base,P2).gap;
+ assert.equal(g.adjusted,true);assert.ok(Math.abs(g.lower-96.9)<1e-8);assert.equal(g.upper,98);
+ assert.equal(g.fillState,'partial');assert.ok(Math.abs(g.fillPct-45.45454545)<1e-6);
+}
+if (process.exitCode) { console.error('quote badge check FAILED'); } else { console.log('quote badges: bounds / partial fill, existing thresholds, volume and new-day clear PASS'); }

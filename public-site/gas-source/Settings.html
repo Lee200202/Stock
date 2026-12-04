@@ -173,12 +173,13 @@
     seg('w', '內容欄寬', [['n', '窄'], ['m', '標準'], ['w', '寬']]) +
     seg('ls', '字距', [['m', '標準'], ['w', '略寬'], ['x', '寬']]) +
     seg('lh', '行距', [['t', '緊湊'], ['m', '標準'], ['l', '寬鬆']]) +
+    '<div class="setmenu-h setmenu-sub" id="badgeSettingsTitle">個股警示</div>' +
+    seg('b-show', '爆量／跳空警示', [['off', '關閉'], ['on', '開啟']]) +
     '<p class="txset-hint">設定會記在此瀏覽器。字距與行距只調整長文。</p>' +
-    '</div><div class="set-col set-col-alerts">' +
+    '</div><div class="set-col set-col-alerts" id="badgeSettingsColumn" hidden>' +
     /* v240：個股面板的爆量／跳空警示（管理者 2026/12/04：訪客各自調整，預設關閉）。
        關閉時個股面板與現在完全一樣；開啟後才出現下面的定義，數字由訪客自己輸入。 */
-    '<div class="setmenu-h setmenu-sub">個股警示</div>' +
-    seg('b-show', '爆量／跳空警示', [['off', '關閉'], ['on', '開啟']]) +
+    '<div class="setmenu-h setmenu-sub">警示條件</div>' +
     '<div class="badge-opts" id="badgeOpts" hidden>' +
       /* v242：爆量、跳空兩顆獨立開關，另一顆「僅看同時符合」只在兩者都成立時標示（管理者 2026/12/04 規格）。 */
       '<div class="txset-row"><span class="txset-l">標示項目</span><span class="oval-toggles">' +
@@ -215,8 +216,13 @@
     box.querySelectorAll('.oval-toggle').forEach(function (b) {
       b.setAttribute('aria-pressed', String((badge[b.dataset.tg] || BADGE_DEF[b.dataset.tg]) === 'on'));
     });
-    var opts = document.getElementById('badgeOpts');
-    if (opts) { opts.hidden = (badge.show || BADGE_DEF.show) !== 'on'; }
+    var enabled = (badge.show || BADGE_DEF.show) === 'on';
+    var opts = document.getElementById('badgeOpts'), col = document.getElementById('badgeSettingsColumn');
+    if (opts) { opts.hidden = !enabled; }
+    if (col) { col.hidden = !enabled; }
+    menu.classList.toggle('has-alert-settings', enabled);
+    var showButton = box.querySelector('[data-k="b-show"][data-v="on"]');
+    if (showButton) { showButton.setAttribute('aria-controls', 'badgeSettingsColumn'); showButton.setAttribute('aria-expanded', String(enabled)); }
     box.querySelectorAll('input[data-num]').forEach(function (inp) {
       if (document.activeElement !== inp) { inp.value = badge[inp.dataset.num] || BADGE_DEF[inp.dataset.num]; }
     });
@@ -261,6 +267,7 @@
         if (v === BADGE_DEF[f]) { delete badge[f]; } else { badge[f] = v; }
         write(BADGE_KEY, Object.keys(badge).length ? JSON.stringify(badge) : '');
         paint();
+        if (f === 'show' && v === 'on' && window.matchMedia('(min-width: 1100px)').matches) { menu.scrollTop = 0; }
         notify('badge');
         return;
       }

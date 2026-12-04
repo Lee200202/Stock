@@ -43,7 +43,7 @@
   var root = document.documentElement;
 
   window.__onLayoutChange = function (what) {
-    if (what === 'badge') { renderQuoteBadges_(); loadAlertBoard_(true); return; }
+    if (what === 'badge') { renderQuoteBadges_(); loadAlertBoard_(); return; }
     // v200r3：字體設定也要重畫圖表——座標軸、價位標籤的字是圖表函式庫畫在 canvas 上的，不吃 CSS
     if (what === 'theme' || what === 'fs') {
       restyleCharts();
@@ -3189,7 +3189,16 @@ function restatesEarlier_(key, earlier) {
       var dir = o > yh ? 'up' : o < yl ? 'down' : '';
       /* v242：開盤除了越過昨日高低點，還要距昨收（除權息日為參考價）達幅度門檻（預設 2%），只跳一兩檔不標。 */
       var ref = Number(q.prevClose) > 0 ? Number(q.prevClose) : Number(y.close) * k, pct = ref > 0 ? (o / ref - 1) * 100 : 0;
-      if (dir && Math.abs(pct) + 1e-9 >= (prefs.gapPct || 0)) { out.gap = { dir: dir, open: dir === 'up' ? l > yh : h < yl, o: o, h: h, l: l, yh: yh, yl: yl, pct: pct, ref: ref, adjusted: k !== 1 }; }
+      if (dir && Math.abs(pct) + 1e-9 >= (prefs.gapPct || 0)) {
+        var up = dir === 'up', lower = up ? yh : o, upper = up ? o : yl;
+        var filled = up ? l <= yh : h >= yl;
+        var fill = Math.max(0, Math.min(1, (up ? o - l : h - o) / (upper - lower)));
+        out.gap = { dir: dir, open: !filled, o: o, h: h, l: l, yh: yh, yl: yl, pct: pct, ref: ref, adjusted: k !== 1,
+          lower: lower, upper: upper, fillPct: filled ? 100 : fill * 100,
+          fillState: filled ? 'filled' : fill > 0 ? 'partial' : 'unfilled',
+          remainingLower: filled ? null : up ? lower : Math.max(lower, h),
+          remainingUpper: filled ? null : up ? Math.min(upper, l) : upper };
+      }
     }
     return out;
   }
@@ -3210,10 +3219,10 @@ function restatesEarlier_(key, earlier) {
     var items = badgeItems_(v, prefs);
     var open = box.dataset.open || '';
     box.innerHTML = items.map(function (i) {
-      return '<button type="button" class="qbadge ' + i.cls + '" data-badge="' + i.key + '" aria-expanded="' + (open === i.key) + '" aria-controls="dBadgeWhy">' + i.text + '</button>';
+      return '<button type="button" class="qbadge ' + i.cls + '" data-badge="' + i.key + '" aria-expanded="' + (open === i.key) + '" aria-controls="dBadgeWhy">' + badgeLabelHtml_(i) + '</button>';
     }).join('');
     var shown = items.filter(function (i) { return i.key === open; })[0];
-    why.textContent = shown ? shown.why : '';
+    why.innerHTML = shown ? (shown.gap ? gapRangeHtml_(shown.gap) : '') + '<span class="qb-explanation">' + esc(shown.why) + '</span>' : '';
     why.hidden = !shown;
     if (!shown) { delete box.dataset.open; }
     box.querySelectorAll('[data-badge]').forEach(function (b) {
@@ -3222,6 +3231,21 @@ function restatesEarlier_(key, earlier) {
         renderQuoteBadges_();
       });
     });
+  }
+  function gapFillLabel_(g) {
+    return g.fillState === 'filled' ? '已回補' : g.fillState === 'partial' ? '部分回補' : '未回補';
+  }
+  function badgeLabelHtml_(item) {
+    return '<span class="qb-main">' + esc(item.text) + '</span>' + (item.rangeText ? '<span class="qb-range">' + esc(item.rangeText) + '</span>' : '');
+  }
+  function gapRangeHtml_(g) {
+    var amount = Math.max(0, Math.min(100, g.fillPct)), state = gapFillLabel_(g);
+    var percent = amount >= 100 ? '100' : Math.min(99.9, amount).toFixed(1).replace(/\.0$/, '');
+    return '<span class="qgap-detail" role="group" aria-label="缺口區間與回補狀態">' +
+      '<span class="qgap-status">開盤缺口 <b>' + state + '</b><span>回補 ' + percent + '%</span></span>' +
+      '<span class="qgap-track" aria-hidden="true"><span class="qgap-fill" style="left:' + (g.dir === 'up' ? 100 - amount : 0) + '%;width:' + amount + '%"></span></span>' +
+      '<span class="qgap-ends"><span>下界 ' + fmtPx(g.lower) + '</span><span>上界 ' + fmtPx(g.upper) + '</span></span>' +
+      (g.fillState === 'filled' ? '' : '<span class="qgap-remaining">未補 ' + fmtPx(g.remainingLower) + '–' + fmtPx(g.remainingUpper) + '</span>') + '</span>';
   }
   /** 面板與首頁卡片共用：依訪客設定把判斷結果轉成要標的項目（文字、樣式、判斷依據）。 */
   function badgeItems_(v, prefs) {
@@ -3239,8 +3263,9 @@ function restatesEarlier_(key, earlier) {
       var g = v.gap, up = g.dir === 'up', gp = (g.pct > 0 ? '+' : '') + g.pct.toFixed(1) + '%';
       items.push({ key: 'gap', cls: 'qb-gap ' + (g.open ? (up ? 'up' : 'down') : 'qb-filled'),
         text: (g.open ? (up ? '向上跳空 ' : '向下跳空 ') : '跳空已回補 ') + gp,
+        gap: g, rangeText: '缺口 ' + fmtPx(g.lower) + '–' + fmtPx(g.upper) + ' · ' + gapFillLabel_(g),
         why: (g.open
-          ? (up ? '今日最低 ' + fmtPx(g.l) + ' 高於昨日最高 ' + fmtPx(g.yh) : '今日最高 ' + fmtPx(g.h) + ' 低於昨日最低 ' + fmtPx(g.yl)) + '，缺口尚未回補。'
+          ? (up ? '今日最低 ' + fmtPx(g.l) + ' 高於昨日最高 ' + fmtPx(g.yh) : '今日最高 ' + fmtPx(g.h) + ' 低於昨日最低 ' + fmtPx(g.yl)) + (g.fillState === 'partial' ? '，缺口已部分回補，尚未全補。' : '，缺口尚未回補。')
           : (up ? '開盤 ' + fmtPx(g.o) + ' 高於昨日最高 ' + fmtPx(g.yh) + '，盤中最低 ' + fmtPx(g.l) : '開盤 ' + fmtPx(g.o) + ' 低於昨日最低 ' + fmtPx(g.yl) + '，盤中最高 ' + fmtPx(g.h)) + ' 已回到昨日區間。')
           + '開盤 ' + fmtPx(g.o) + ' 距昨收 ' + fmtPx(g.ref) + ' ' + gp + '，門檻 ' + prefs.gapPct + '%。'
           + (g.adjusted ? '昨日高低點已依除權息參考價調整。' : '') });
@@ -3279,7 +3304,7 @@ function restatesEarlier_(key, earlier) {
         var q = newerQuote_(board.quotes && board.quotes[code], displayedQuotes[code]);
         if (q && !badgeDayStale_(q)) {
           html = badgeItems_(quoteBadgeView_(q, boardRows_(base), prefs), prefs).map(function (i) {
-            return '<span class="qbadge qb-card ' + i.cls + '" title="' + esc(i.why) + '">' + i.text + '</span>';
+            return '<span class="qbadge qb-card ' + i.cls + '" title="' + esc(i.why) + '">' + badgeLabelHtml_(i) + '</span>';
           }).join('');
         }
       }
@@ -3287,7 +3312,10 @@ function restatesEarlier_(key, earlier) {
     });
   }
   function loadAlertBoard_(force) {
-    if (!badgePrefs_().show) { paintListAlerts_(); return; }
+    if (!badgePrefs_().show) {
+      if (alertBoardTimer) { clearInterval(alertBoardTimer); alertBoardTimer = null; }
+      paintListAlerts_(); return;
+    }
     if (!document.querySelector('[data-alert]')) { return; }
     if (alertBoardPending || (!force && ALERT_BOARD && Date.now() - alertBoardAt < 240000)) { paintListAlerts_(); return; }
     alertBoardPending = true;

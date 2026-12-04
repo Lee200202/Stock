@@ -5517,7 +5517,20 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .sk-alerts { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .sk-alerts:empty { display: none; }
 .qbadge.qb-card { cursor: inherit; font-size: calc(12.5px * var(--rd-fs)); padding: 2px 10px; }
+.qbadge:has(.qb-range) { display: inline-flex; flex-direction: column; align-items: flex-start; max-width: 100%; white-space: normal; text-align: left; }
+.qb-main { display: block; }
+.qb-range { display: block; font-size: calc(12px * var(--rd-fs)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.sk-alerts { max-width: 100%; min-width: 0; }
 .qbadge-why { flex: 1 0 100%; margin: 0; font-size: calc(14px * var(--rd-fs)); color: var(--ink); line-height: 1.6; }
+.qgap-detail { display: block; max-width: 600px; margin: 8px 0 14px; padding: 12px 0; border-block: 1px solid var(--rule); }
+.qgap-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 10px; }
+.qgap-status > span { margin-left: auto; color: var(--muted); font-size: calc(12px * var(--rd-fs)); }
+.qgap-status b { color: var(--beam); }
+.qgap-track { display: block; position: relative; height: 12px; overflow: hidden; border: 1px solid var(--rule); border-radius: 3px; background: color-mix(in srgb,var(--beam) 20%,var(--panel)); }
+.qgap-fill { display: block; position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg,var(--panel-2) 0 3px,var(--rule) 3px 5px); }
+.qgap-ends { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font: calc(12px * var(--rd-fs))/1.6 "IBM Plex Mono",monospace; }
+.qgap-remaining { display: block; margin-top: 6px; font-size: calc(12px * var(--rd-fs)); color: var(--muted); }
+.qb-explanation { display: block; }
 /* 版面設定裡的三顆橢圓開關：按下為實心，未按為細框。 */
 .oval-toggles { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
 .oval-toggle { font: inherit; font-size: calc(15px * var(--rd-fs)); font-weight: 600; min-height: 44px; padding: 8px 18px; border-radius: var(--r-pill);
@@ -5527,12 +5540,18 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .setmenu-sub { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
 /* v243：寬螢幕分兩欄，左邊版面、右邊個股警示，開啟警示後不必往下捲（管理者 2026/12/04：版面設定太擠）。 */
 @media (min-width: 1100px) {
-  .setmenu { width: min(max(calc(760px * var(--rd-fs)), 50vw), 1180px, calc(100vw - 24px)); }
-  #txSet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .setmenu.has-alert-settings { width: min(max(calc(760px * var(--rd-fs)), 50vw), 1180px, calc(100vw - 24px)); }
+  .setmenu.has-alert-settings #txSet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
   .set-col-alerts { border-left: 1px solid var(--rule); padding-left: 28px; }
   .set-col-alerts > .setmenu-sub { margin-top: 0; padding-top: 0; border-top: 0; }
 }
 .badge-opts { padding-top: 2px; }
+.set-col { min-width: 0; }
+.set-col-alerts[hidden], .badge-opts[hidden] { display: none !important; }
+@media(max-width:1099px) {
+  .set-col-alerts { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--rule); }
+  .set-col-alerts > .setmenu-sub { margin-top: 0; padding-top: 0; border-top: 0; }
+}
 .num-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; font-size: calc(15.5px * var(--rd-fs)); color: var(--ink); }
 .num-field input { width: 6.5em; min-height: 44px; padding: 6px 10px; font: inherit; font-family: "IBM Plex Mono", monospace; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r-sm); }
 .num-field input:focus-visible { outline: 2px solid var(--beam); outline-offset: 1px; }

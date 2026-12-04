@@ -3249,6 +3249,13 @@ function snapshotIntradayJob() {
   codes.forEach(function (c) {
     var v = q[c];
     if (!v || v.last == null) { return; }
+    /* 只記今天、而且 20 分鐘內更新過的報價（2026/12/04 v240r1，管理者核准修正）。
+       先前不看報價日期：開盤頭幾輪快取裡還是前一天的收盤報價，帶著前一天的全日累計量，
+       被當成今天 09:00 的快照寫進來；收盤聚合取「到目前為止的最大累計量」，
+       於是 09:00 那一根吃下前一天的全日量，之後各根都是 0、價格也停在昨收
+       （2317：11/30 各根加總 72035 張＝12/01 09:00 那一根）。
+       過舊的報價同理不能當成這一刻的快照：寧可少一個點，不寫錯的點。 */
+    if (String(v.date || '') !== d || quoteAgeMin_(v.stamp) > 20) { return; }
     rows.push([d, t, c, v.last, v.volume || 0]);
   });
   if (!rows.length) { return; }
@@ -3299,14 +3306,29 @@ function aggregateSnapshotJob() {
   try { snaps = readSnapshotRows_(); } catch (e) { return; }
   if (!snaps.length) { return; }
 
-  // 代號 → 時段 → 這一小時內的每一筆
-  var byCode = {};
+  /* 當日累計成交量只會變大（2026/12/04 v240r1）。某一筆比「之後任何一筆」都大，就不是這一刻的行情——
+     典型是開盤頭幾輪寫進來的前一天收盤報價（帶著前一天的全日量），整筆丟掉，價格也不用。
+     快照寫入端已改成只記今天的報價；這一道擋的是改版前已經寫進表的列，以及任何同類的舊值。 */
+  var byCodeAll = {};
   snaps.forEach(function (r) {
     if (r.date !== d || !r.code || !r.time || !r.price) { return; }
-    var slot = r.time.slice(0, 2) + ':00';
-    if (!byCode[r.code]) { byCode[r.code] = {}; }
-    if (!byCode[r.code][slot]) { byCode[r.code][slot] = []; }
-    byCode[r.code][slot].push({ t: r.time, p: r.price, v: r.cumVolume });
+    (byCodeAll[r.code] = byCodeAll[r.code] || []).push({ t: r.time, p: r.price, v: r.cumVolume });
+  });
+  // 代號 → 時段 → 這一小時內的每一筆
+  var byCode = {}, dropped = 0;
+  Object.keys(byCodeAll).forEach(function (code) {
+    var pts = byCodeAll[code].sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
+    var later = Infinity, keep = [];
+    for (var i = pts.length - 1; i >= 0; i--) {
+      if (pts[i].v > later) { dropped++; continue; }
+      keep.unshift(pts[i]);
+      if (pts[i].v > 0) { later = Math.min(later, pts[i].v); }
+    }
+    keep.forEach(function (x) {
+      var slot = x.t.slice(0, 2) + ':00';
+      if (!byCode[code]) { byCode[code] = {}; }
+      (byCode[code][slot] = byCode[code][slot] || []).push(x);
+    });
   });
 
   var out = [];
@@ -3352,7 +3374,7 @@ function aggregateSnapshotJob() {
 
   _HK_INDEX = null;
   kcDrop_('hk2_', Object.keys(byCode));
-  Logger.log('小時K：' + d + ' 聚合出 ' + out.length + ' 根');
+  Logger.log('小時K：' + d + ' 聚合出 ' + out.length + ' 根' + (dropped ? '；略過 ' + dropped + ' 筆累計量倒退的舊快照' : ''));
 }
 
 

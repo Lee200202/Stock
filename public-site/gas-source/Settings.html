@@ -67,6 +67,9 @@
   var THEME_KEY = 'theme';
   var VIEW_KEY = 'view';
   var AXES = ['fs', 'w', 'ls', 'lh'];
+  var BADGE_KEY = 'zzBadge', BADGE_DEF = { show: 'off', mult: '2', days: '5', filled: 'show' };
+  /* 自訂數字的範圍：倍數 1～20（小數一位）、均量天數 2～60（整數）。超出就夾回範圍，空白回到預設。 */
+  var BADGE_NUM = { mult: [1, 20, 1], days: [2, 60, 0] };
 
   function read(k) {
     try { return localStorage.getItem(k) || ''; } catch (e) { return ''; }
@@ -95,6 +98,13 @@
      那時必須把已存的值刪掉，而不是留著淺色。 */
   var theme = read(THEME_KEY);
   var view = read(VIEW_KEY) === 'mobile' ? 'mobile' : '';
+
+  var badge = (function () {
+    var o = {};
+    try { var p = JSON.parse(localStorage.getItem(BADGE_KEY) || '{}'); Object.keys(BADGE_DEF).forEach(function (k) { if (p[k]) { o[k] = String(p[k]); } }); } catch (e) {}
+    return o;
+  })();
+  window.__badgePrefs = badge;
 
   var root = document.documentElement;
 
@@ -162,7 +172,19 @@
     seg('w', '內容欄寬', [['n', '窄'], ['m', '標準'], ['w', '寬']]) +
     seg('ls', '字距', [['m', '標準'], ['w', '略寬'], ['x', '寬']]) +
     seg('lh', '行距', [['t', '緊湊'], ['m', '標準'], ['l', '寬鬆']]) +
-    '<p class="txset-hint">設定會記在此瀏覽器。字距與行距只調整長文。</p>';
+    '<p class="txset-hint">設定會記在此瀏覽器。字距與行距只調整長文。</p>' +
+    /* v240：個股面板的爆量／跳空警示（管理者 2026/12/04：訪客各自調整，預設關閉）。
+       關閉時個股面板與現在完全一樣；開啟後才出現下面的定義，數字由訪客自己輸入。 */
+    '<div class="setmenu-h setmenu-sub">個股警示</div>' +
+    seg('b-show', '爆量／跳空警示', [['off', '關閉'], ['on', '開啟']]) +
+    '<div class="badge-opts" id="badgeOpts" hidden>' +
+      '<div class="txset-row"><label class="txset-l" for="badgeMult">爆量倍數</label>' +
+        '<span class="num-field"><span>預估全日量達均量的</span><input type="number" id="badgeMult" data-num="mult" inputmode="decimal" min="1" max="20" step="0.1"><span>倍</span></span></div>' +
+      '<div class="txset-row"><label class="txset-l" for="badgeDays">均量天數</label>' +
+        '<span class="num-field"><span>近</span><input type="number" id="badgeDays" data-num="days" inputmode="numeric" min="2" max="60" step="1"><span>個交易日的平均量</span></span></div>' +
+      seg('b-filled', '跳空回補後', [['show', '仍標示'], ['hide', '不標示']]) +
+      '<p class="txset-hint">盤中依目前累計量估算全日量；報價約每 5 分鐘更新。</p>' +
+    '</div>';
 
   /* 面板上的按下狀態。
 
@@ -173,10 +195,16 @@
       var k = b.dataset.k, v = b.dataset.v, on;
       if (k === 'theme') { on = (theme || '') === v; }
       else if (k === 'view') { on = view === v; }
+      else if (k.indexOf('b-') === 0) { on = (badge[k.slice(2)] || BADGE_DEF[k.slice(2)]) === v; }
       else { on = state[k] === v && v !== ''; }
       b.setAttribute('aria-pressed', String(on));
     });
     syncViewLock();
+    var opts = document.getElementById('badgeOpts');
+    if (opts) { opts.hidden = (badge.show || BADGE_DEF.show) !== 'on'; }
+    box.querySelectorAll('input[data-num]').forEach(function (inp) {
+      if (document.activeElement !== inp) { inp.value = badge[inp.dataset.num] || BADGE_DEF[inp.dataset.num]; }
+    });
   }
 
   /* 版面切換會改 --wrap，而欄寬設定也在改同一個東西。
@@ -213,6 +241,15 @@
         return;
       }
 
+      if (k.indexOf('b-') === 0) {
+        var f = k.slice(2);
+        if (v === BADGE_DEF[f]) { delete badge[f]; } else { badge[f] = v; }
+        write(BADGE_KEY, Object.keys(badge).length ? JSON.stringify(badge) : '');
+        paint();
+        notify('badge');
+        return;
+      }
+
       // 其餘四軸：再按一次同一個選項就取消，回到預設
       state[k] = (state[k] === v) ? '' : v;
       write(KEY, JSON.stringify(state));
@@ -222,17 +259,33 @@
     });
   });
 
+  box.querySelectorAll('input[data-num]').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var f = inp.dataset.num, r = BADGE_NUM[f], n = Number.parseFloat(inp.value);
+      if (!isFinite(n)) { delete badge[f]; }
+      else {
+        n = Math.min(r[1], Math.max(r[0], n));
+        n = r[2] ? Math.round(n * 10) / 10 : Math.round(n);
+        if (String(n) === BADGE_DEF[f]) { delete badge[f]; } else { badge[f] = String(n); }
+      }
+      write(BADGE_KEY, Object.keys(badge).length ? JSON.stringify(badge) : '');
+      inp.value = badge[f] || BADGE_DEF[f];
+      notify('badge');
+    });
+  });
+
   paint();
 
   document.getElementById('resetLayout').addEventListener('click', function () {
     theme = view = '';
     AXES.forEach(function (key) { state[key] = ''; });
-    [THEME_KEY, VIEW_KEY, KEY].forEach(function (key) { write(key, ''); });
+    Object.keys(badge).forEach(function (key) { delete badge[key]; });
+    [THEME_KEY, VIEW_KEY, KEY, BADGE_KEY].forEach(function (key) { write(key, ''); });
     applyTheme();
     applyView();
     applyAxes();
     paint();
-    ['theme','view','fs'].forEach(notify);
+    ['theme','view','fs','badge'].forEach(notify);
   });
 
   function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }

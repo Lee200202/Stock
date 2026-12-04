@@ -43,6 +43,7 @@
   var root = document.documentElement;
 
   window.__onLayoutChange = function (what) {
+    if (what === 'badge') { renderQuoteBadges_(); return; }
     // v200r3：字體設定也要重畫圖表——座標軸、價位標籤的字是圖表函式庫畫在 canvas 上的，不吃 CSS
     if (what === 'theme' || what === 'fs') {
       restyleCharts();
@@ -969,6 +970,7 @@ function restatesEarlier_(key, earlier) {
       var shared=displayedQuotes[currentCode],view=quoteView(shared);
       if(view){DETAIL.header.quote=Object.assign({},shared,{ok:true});$('dPrice').textContent=view.readable?fmtPx(view.last):'—';$('dPrice').className='p '+signCls(view.readable?view.pct:null);$('dPrice').title='成交時間：'+view.time;
         $('dChange').textContent=!view.readable?view.label:(view.pct==null?'—':(view.pct>0?'▲ ':view.pct<0?'▼ ':'')+Math.abs(Number(shared.change)).toFixed(2)+'　'+view.pct.toFixed(2)+'%')+'　'+view.label;$('dChange').className='d '+signCls(view.readable?view.pct:null);$('dChange').title='成交時間：'+view.time;}
+      renderQuoteBadges_();
     }
   }
   // 同頁共用補查佇列：先畫已取得的報價，只有過期／缺值才接續，不空等下一分鐘。
@@ -2147,6 +2149,7 @@ function restatesEarlier_(key, earlier) {
     }).observe(box);
   })();
   function paintTrend() {
+    renderQuoteBadges_();
     var box = $('dPxRange');
     if (!box) { return; }
     var t = trackerItemForView_(DETAIL.tracker), m = t ? (trendModel(t, DETAIL.trendRound) || trendModel(t)) : null;
@@ -3094,6 +3097,7 @@ function restatesEarlier_(key, earlier) {
     $('dName').textContent = '\u00b7\u00b7\u00b7';
     $('dPrice').textContent = '\u00b7\u00b7\u00b7';
     $('dChange').textContent = '';
+    $('dBadges').innerHTML = ''; delete $('dBadges').dataset.open; $('dBadgeWhy').hidden = true;
     $('dTracker').innerHTML = skelKv(4);
     $('dRecord').innerHTML = skel(4);
     $('dFundNote').textContent = '';
@@ -3122,6 +3126,97 @@ function restatesEarlier_(key, earlier) {
       .apiGetStockFundamentals(code);
 
     loadCandles(code, period);
+  }
+
+  /* 個股量價標籤（v240，管理者 2026/12/04）：爆量與跳空。只用面板已載入的報價與日 K，不另打 API。
+     爆量：收盤後直接用全日量比近 N 日均量；盤中把累計量依盤中量分布換算成預估全日量再比。
+     分布表取自 2330 近 19 個交易日的 60 分 K（開盤一小時約 44%，13:00 後含收盤集合競價約 23%），各股共用，只算估算。
+     開盤不到 5 分鐘不判斷，量太少，估出來的倍數不可靠。
+     跳空：今日最低高於昨日最高是向上跳空，今日最高低於昨日最低是向下跳空；開盤跳空、盤中又回到昨日區間就是已回補。
+     除權息日：用今日參考價與昨收的比例調整昨日高低點，避免把除息當成跳空；比例超過 12% 多半是日 K 缺漏或分割，不判斷。
+     警示預設關閉；訪客在版面設定開啟後才顯示，倍數與天數可自行輸入，只存在這個瀏覽器（Settings.html 的 zzBadge）。 */
+  var VOL_CURVE_ = [[0,0],[5,.12],[15,.22],[30,.32],[60,.44],[120,.56],[180,.65],[240,.77],[265,.9],[270,1]];
+  function volCurveAt_(min) {
+    if (min >= 270) { return 1; }
+    for (var i = 1; i < VOL_CURVE_.length; i++) {
+      var a = VOL_CURVE_[i - 1], b = VOL_CURVE_[i];
+      if (min <= b[0]) { return a[1] + (b[1] - a[1]) * (min - a[0]) / (b[0] - a[0]); }
+    }
+    return 1;
+  }
+  function badgePrefs_() {
+    var p = window.__badgePrefs || {};
+    return { show: p.show === 'on', mult: Number(p.mult) || 2, days: Number(p.days) || 5, filled: p.filled !== 'hide' };
+  }
+  function quoteBadgeView_(q, dayRows, prefs) {
+    var out = { vol: null, gap: null };
+    if (!q || !(Number(q.last) > 0) || !Array.isArray(dayRows)) { return out; }
+    var qd = String(q.date || q.stamp || '').slice(0, 10).replace(/-/g, '/');
+    if (!/^\d{4}\/\d{2}\/\d{2}$/.test(qd)) { return out; }
+    var base = dayRows.filter(function (r) {
+      return String(r.date).slice(0, 10).replace(/-/g, '/') < qd && !r._provisional && Number(r.volume) > 0;
+    });
+    if (!base.length) { return out; }
+    var clock = String(q.tradeStamp || q.stamp || q.time || '').match(/(\d{2}):(\d{2})/);
+    var closed = /收盤/.test(String(q.source || '') + ' ' + String(q.time || '')) || /(?:T| )13:3\d:\d\d/.test(String(q.stamp || ''));
+    var min = clock ? Number(clock[1]) * 60 + Number(clock[2]) - 540 : null;
+    if (closed || (min != null && min >= 270)) { min = 270; }
+    var recent = base.slice(-prefs.days), vol = Number(q.volume) || 0;
+    if (recent.length >= Math.min(3, prefs.days) && vol > 0 && min != null && min >= 5) {
+      var avg = recent.reduce(function (s, r) { return s + Number(r.volume); }, 0) / recent.length;
+      var est = vol / volCurveAt_(min);
+      out.vol = { hit: est / avg >= prefs.mult, ratio: est / avg, est: est, avg: avg, vol: vol, days: recent.length,
+                  final: min >= 270, clock: clock ? clock[0] : '' };
+    }
+    var y = base[base.length - 1], k = 1;
+    if (Number(q.prevClose) > 0 && Number(y.close) > 0) {
+      k = Number(q.prevClose) / Number(y.close);
+      if (Math.abs(k - 1) < 0.0005) { k = 1; }
+    }
+    var o = Number(q.open), h = Number(q.high), l = Number(q.low), yh = Number(y.high) * k, yl = Number(y.low) * k;
+    if (Math.abs(k - 1) <= 0.12 && o > 0 && h > 0 && l > 0 && yh > 0 && yl > 0) {
+      var dir = o > yh ? 'up' : o < yl ? 'down' : '';
+      if (dir) { out.gap = { dir: dir, open: dir === 'up' ? l > yh : h < yl, o: o, h: h, l: l, yh: yh, yl: yl, adjusted: k !== 1 }; }
+    }
+    return out;
+  }
+  function renderQuoteBadges_() {
+    var box = $('dBadges'), why = $('dBadgeWhy');
+    if (!box || !why) { return; }
+    var code = currentCode, memo = typeof candleMemo !== 'undefined' ? candleMemo[code] : null, prefs = badgePrefs_();
+    var q = displayedQuotes[code] || (DETAIL.header && DETAIL.header.quote);
+    var v = prefs.show && $('detail').classList.contains('open') ? quoteBadgeView_(q, memo && memo.day, prefs) : { vol: null, gap: null };
+    var items = [];
+    if (v.vol && v.vol.hit) {
+      var x = v.vol, times = x.ratio.toFixed(1) + ' 倍';
+      items.push({ key: 'vol', cls: 'qb-vol', text: '爆量', why: (x.final
+        ? '全日成交 ' + fmtLots(x.vol) + ' 張，是近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張的 ' + times
+        : (x.clock ? x.clock + ' ' : '') + '累計 ' + fmtLots(x.vol) + ' 張，依盤中量分布估全日約 ' + fmtLots(x.est) + ' 張，是近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張的 ' + times + '（盤中估算）')
+        + '；門檻 ' + prefs.mult + ' 倍。' });
+    }
+    if (v.gap && (v.gap.open || prefs.filled)) {
+      var g = v.gap, up = g.dir === 'up';
+      items.push({ key: 'gap', cls: 'qb-gap ' + (g.open ? (up ? 'up' : 'down') : 'qb-filled'),
+        text: g.open ? (up ? '向上跳空' : '向下跳空') : '跳空已回補',
+        why: (g.open
+          ? (up ? '今日最低 ' + fmtPx(g.l) + ' 高於昨日最高 ' + fmtPx(g.yh) : '今日最高 ' + fmtPx(g.h) + ' 低於昨日最低 ' + fmtPx(g.yl)) + '，缺口尚未回補。'
+          : (up ? '開盤 ' + fmtPx(g.o) + ' 高於昨日最高 ' + fmtPx(g.yh) + '，盤中最低 ' + fmtPx(g.l) : '開盤 ' + fmtPx(g.o) + ' 低於昨日最低 ' + fmtPx(g.yl) + '，盤中最高 ' + fmtPx(g.h)) + ' 已回到昨日區間。')
+          + (g.adjusted ? '昨日高低點已依除權息參考價調整。' : '') });
+    }
+    var open = box.dataset.open || '';
+    box.innerHTML = items.map(function (i) {
+      return '<button type="button" class="qbadge ' + i.cls + '" data-badge="' + i.key + '" aria-expanded="' + (open === i.key) + '" aria-controls="dBadgeWhy">' + i.text + '</button>';
+    }).join('');
+    var shown = items.filter(function (i) { return i.key === open; })[0];
+    why.textContent = shown ? shown.why : '';
+    why.hidden = !shown;
+    if (!shown) { delete box.dataset.open; }
+    box.querySelectorAll('[data-badge]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (box.dataset.open === b.dataset.badge) { delete box.dataset.open; } else { box.dataset.open = b.dataset.badge; }
+        renderQuoteBadges_();
+      });
+    });
   }
 
   function renderHeader(d) {

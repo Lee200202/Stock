@@ -5494,4 +5494,25 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .totop:active { transform: translate(-50%, 1px); }
 /* 持有天數為一個完整詞組；空間不足時整組換行。 */
 .tx-out .tx-holding-days { display: inline-block; white-space: nowrap; overflow-wrap: normal; }
+
+/* v240 個股量價標籤：只用文字的橢圓按鈕；上漲紅、下跌綠沿用全站 rise/fall，爆量用 wait。 */
+.qbadges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.qbadges:empty { display: none; }
+.qbadge { font: inherit; font-size: calc(14px * var(--rd-fs)); font-weight: 700; line-height: 1.4; padding: 5px 14px; border-radius: var(--r-pill); border: 1.5px solid currentColor; background: color-mix(in srgb, currentColor 10%, var(--panel)); cursor: pointer; }
+.qbadge.qb-vol { color: var(--wait); }
+.qbadge.qb-gap.up { color: var(--rise); }
+.qbadge.qb-gap.down { color: var(--fall); }
+.qbadge.qb-filled { color: var(--muted); border-style: dashed; }
+/* 展開時反白：顏色規則要和各類別同樣具體，否則 .qb-gap.up 的字色會蓋過反白（深色模式實測字與底同色）。 */
+.qbadge.qb-vol[aria-expanded="true"] { color: var(--panel); background: var(--wait); border-color: var(--wait); }
+.qbadge.qb-gap.up[aria-expanded="true"] { color: var(--panel); background: var(--rise); border-color: var(--rise); }
+.qbadge.qb-gap.down[aria-expanded="true"] { color: var(--panel); background: var(--fall); border-color: var(--fall); }
+.qbadge.qb-filled[aria-expanded="true"] { color: var(--panel); background: var(--muted); border-color: var(--muted); border-style: solid; }
+.qbadge:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.qbadge-why { flex: 1 0 100%; margin: 0; font-size: calc(14px * var(--rd-fs)); color: var(--ink); line-height: 1.6; }
+.setmenu-sub { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.badge-opts { padding-top: 2px; }
+.num-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; font-size: calc(15.5px * var(--rd-fs)); color: var(--ink); }
+.num-field input { width: 6.5em; min-height: 44px; padding: 6px 10px; font: inherit; font-family: "IBM Plex Mono", monospace; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.num-field input:focus-visible { outline: 2px solid var(--beam); outline-offset: 1px; }
 </style>

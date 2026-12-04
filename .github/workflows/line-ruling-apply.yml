@@ -77,7 +77,7 @@ jobs:
       - name: 管理者裁示標記已完成
         env:
           GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
-          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID || vars.REVIEW_LOG_ID }}
+          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID }}
           GEMINI_API_KEY: offline
           BRANCH: ${{ github.ref_name }}
         run: |
@@ -86,7 +86,7 @@ jobs:
         if: failure() && steps.apply.outcome == 'failure'
         env:
           GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
-          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID || vars.REVIEW_LOG_ID }}
+          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID }}
           GEMINI_API_KEY: offline
           BRANCH: ${{ github.ref_name }}
         run: |

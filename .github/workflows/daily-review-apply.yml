@@ -102,7 +102,7 @@ jobs:
       - name: 複核紀錄標記已修正
         env:
           GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
-          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID || vars.REVIEW_LOG_ID }}
+          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID }}
           SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
           APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
@@ -123,7 +123,7 @@ jobs:
         if: failure() && steps.apply.outcome == 'failure'
         env:
           GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
-          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID || vars.REVIEW_LOG_ID }}
+          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID }}
           SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
           APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}

@@ -22,10 +22,9 @@ for i, chapter in enumerate(chapters):
     assert heading and heading.get('tabindex') == '-1', chapter['id']
     pager = chapter.select_one('nav.book-pager')
     assert pager, chapter['id']
-    expected = [('#' + chapters[i - 1]['id']) if i else '#book-index',
-                ('#' + chapters[i + 1]['id']) if i + 1 < declared else '#book-index']
+    expected = ([] if i==0 else ['#'+chapters[i-1]['id']]) + ([] if i+1==declared else ['#'+chapters[i+1]['id']])
     assert [a['href'] for a in pager.select('a')] == expected
-    assert f'／{declared}章' in pager.get_text()
+    assert not pager.select('[data-open-contents]'), 'One chapter drawer is sufficient'
     assert chapter.select_one('figure, .review-evidence-flow, .quality-relationship'), chapter['id']
 for anchor in book.select('a[href^="#"]'):
     assert anchor['href'][1:] in ids, anchor['href']

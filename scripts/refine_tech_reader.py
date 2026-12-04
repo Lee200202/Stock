@@ -50,4 +50,6 @@ for n in [9,13]:
   d=doc.new_tag('details',attrs={'class':'reader-flow-details'});summary=doc.new_tag('summary');summary.string='查看逐步查核流程';d.append(summary);flow.replace_with(d);d.append(flow)
 for n in [9,13]:
  ch=doc.select_one(f'[data-chapter="{n}"]');d=ch.select_one('.reader-flow-details');d.extract();ch.select_one('[data-reader-exercise]').insert_after(d)
+for pager in doc.select('.book-pager'):
+ for b in pager.select('button[data-open-contents],a[href="#book-index"]'):b.decompose()
 p.write_text(str(doc),encoding='utf-8')

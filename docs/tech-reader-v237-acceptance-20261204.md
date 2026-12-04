@@ -33,3 +33,10 @@
 - 後續應確認Pages完成的是最新介面程式，讀回`.book-pager [data-open-contents]`與`.book-pager a[href="#book-index"]`皆為0，然後驗首／末章上下頁與返回首頁。
 
 回退：上一版正式GAS619保留；Pages可使用1f592f037原版閱讀器。不在資料分支或寄送帳本做任何回退。
+
+## 本輪實際畫面
+
+- [桌機案例](tech-ui-v237/after-desktop.jpg)
+- [375px覆蓋目錄](tech-ui-v237/after-menu-375.jpg)
+
+手機重新開啟選單時，已實測scrollTop=0，搜尋與階段篩選在最上方，無橫向溢出。

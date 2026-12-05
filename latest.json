@@ -1,10 +1,10 @@
 {
-  "at": "2026-12-04T18:03:37.417482+00:00",
+  "at": "2026-12-05T09:08:34.579005+00:00",
   "main": {
-    "allocatedCells": 6730262,
+    "allocatedCells": 6730268,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 3269738,
+    "remainingCellsToProjectThreshold": 3269732,
     "publishedCellUtilization": 0.336513,
     "tabs": [
       {
@@ -213,9 +213,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4306,
+        "rows": 4307,
         "columns": 6,
-        "cells": 25836
+        "cells": 25842
       },
       {
         "name": "影片清單",
@@ -284,7 +284,7 @@
         "cells": 5990
       }
     ],
-    "dateColumnReadSeconds": 1.625,
+    "dateColumnReadSeconds": 1.066,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -344,19 +344,19 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.8032,
-      "netGrowthCells": 88678,
-      "cellsPerDay": 49176.91,
-      "daysToProjectRotationThreshold": 66.49,
-      "daysToPublishedCellLimit": 269.84,
+      "sampleDays": 1.2964,
+      "netGrowthCells": 43110,
+      "cellsPerDay": 33252.97,
+      "daysToProjectRotationThreshold": 98.33,
+      "daysToPublishedCellLimit": 399.05,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.8032,
-      "netGrowthCells": 633060,
-      "cellsPerDay": 351067.2,
-      "daysToProjectRotationThreshold": 17.22,
-      "daysToPublishedCellLimit": 45.7,
+      "sampleDays": 1.2964,
+      "netGrowthCells": 317312,
+      "cellsPerDay": 244759.17,
+      "daysToProjectRotationThreshold": 24.7,
+      "daysToPublishedCellLimit": 65.55,
       "status": "measured"
     }
   },

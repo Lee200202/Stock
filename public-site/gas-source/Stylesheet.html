@@ -5499,6 +5499,28 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 /* 持有天數為一個完整詞組；空間不足時整組換行。 */
 .tx-out .tx-holding-days { display: inline-block; white-space: nowrap; overflow-wrap: normal; }
 
+/* v250 警示配色（管理者 2026/12/06 配色重整）：每種警示一個色相，避開漲紅、跌綠、觀望不碰琥珀、觀望注意青藍、目前持有靛藍。
+   跳空橄欖、缺口玫瑰、爆量墨黑實心；時機圓點固定墨色，不隨多空變紅綠。
+   布林（管理者選方案二）：一律用 K 線布林線的藍，偏多淺藍底加實線框、偏空淺藍底、整理灰藍淺底，多空寫在文字裡；
+   不用實心藍，避免和頂部「目前持有」的實心膠囊相像。次級形態用中性墨色外框。
+   對比已疊在卡片底（淺 #E9F2F0、深 #173F45）與面板底上計算，全部 4.5 以上（docs/布林通道形態/警示配色提案.md）。 */
+:root {
+  --al-gap: #4F6B00; --al-gap-ink: #FFFFFF; --al-gap-soft: #3F5600; --al-gap-tint: rgba(79, 107, 0, .10); --al-gap-line: rgba(79, 107, 0, .45);
+  --al-fill: #A1195A; --al-fill-ink: #FFFFFF; --al-fill-soft: #93174F; --al-fill-line: rgba(161, 25, 90, .55);
+  --al-vol: #263238; --al-vol-ink: #FFFFFF;
+  --al-dot: var(--ink);
+  --al-bb-bull: #1A44BF; --al-bb-bull-tint: rgba(29, 78, 216, .10); --al-bb-bull-line: #1D4ED8;
+  --al-bb-bear: #1A44BF; --al-bb-bear-tint: rgba(29, 78, 216, .10);
+  --al-bb-flat: #3E4A62; --al-bb-flat-tint: rgba(62, 74, 98, .08); --al-bb-sub: var(--ink); --al-bb-sub-line: rgba(18, 22, 26, .55);
+}
+[data-theme="dark"] {
+  --al-gap: #B5D36A; --al-gap-ink: #1A2500; --al-gap-soft: #C9E28A; --al-gap-tint: rgba(181, 211, 106, .14); --al-gap-line: rgba(181, 211, 106, .45);
+  --al-fill: #F49AC5; --al-fill-ink: #3A0921; --al-fill-soft: #F7B6D4; --al-fill-line: rgba(244, 154, 197, .55);
+  --al-vol: #E6ECEE; --al-vol-ink: #12191D;
+  --al-bb-bull: #B3C9FF; --al-bb-bull-tint: rgba(143, 178, 255, .16); --al-bb-bull-line: #8FB2FF;
+  --al-bb-bear: #B3C9FF; --al-bb-bear-tint: rgba(143, 178, 255, .12);
+  --al-bb-flat: #CBD4E6; --al-bb-flat-tint: rgba(203, 212, 230, .10); --al-bb-sub: var(--ink); --al-bb-sub-line: rgba(227, 234, 230, .55);
+}
 /* v242 個股警示（管理者 2026/12/04 規格）：標在代號右邊；8–10% 淺霧底色、深色文字、細框，只用文字不用箭頭。
    向上跳空紅、向下跳空綠沿用台股慣例；爆量琥珀。展開時底色加深、框線加粗，字色不變（深淺色都可讀）。 */
 .dcode-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
@@ -5509,24 +5531,19 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .dquote-row .qbadge { font-size: calc(14.5px * var(--rd-fs)); padding: 5px 14px; }
 .dquote-row .d { white-space: nowrap; }
 @media (max-width: 640px) { .dquote-row .d { padding: 6px 12px; font-size: calc(15px * var(--rd-fs)); } }
-.qbadge { --qb: #8A5A00; --qb-bg: rgba(138, 90, 0, .09); --qb-bd: rgba(138, 90, 0, .28);
+.qbadge { --qb: var(--al-vol-ink); --qb-bg: var(--al-vol); --qb-bd: var(--al-vol);
   font: inherit; font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-size: calc(13.5px * var(--rd-fs)); font-weight: 600; line-height: 1.4; letter-spacing: 0;
   padding: 3px 12px; border-radius: var(--r-pill); color: var(--qb); background: var(--qb-bg); border: 1px solid var(--qb-bd); cursor: pointer; white-space: nowrap; }
 /* v247 色系（管理者 2026/12/06：跳空、缺口不和布林的紅綠混用）：參考 Okabe–Ito 色盲友善配色與 IBM Carbon 標籤做法。
    跳空藍、缺口紫、爆量琥珀、布林紅綠灰。v247r1：同一類依狀態分深淺（管理者：不要同一個顏色）——
    向上跳空實心深藍、向下跳空淺藍框；缺口未補實心紫、缺口已補淺紫虛線。方向與狀態仍寫在文字裡，不只靠顏色。 */
-.qbadge.qb-gap.up { --qb: #FFFFFF; --qb-bg: #0F62FE; --qb-bd: #0F62FE; }
-.qbadge.qb-gap.down { --qb: #0043CE; --qb-bg: rgba(15, 98, 254, .08); --qb-bd: rgba(15, 98, 254, .40); }
-.qbadge.qb-fill { --qb: #FFFFFF; --qb-bg: #8A3FFC; --qb-bd: #8A3FFC; }
-.qbadge.qb-fill.done { --qb: #6929C4; --qb-bg: transparent; --qb-bd: rgba(138, 63, 252, .50); border-style: dashed; }
-[data-theme="dark"] .qbadge { --qb: #E8B959; --qb-bg: rgba(232, 185, 89, .14); --qb-bd: rgba(232, 185, 89, .36); }
-[data-theme="dark"] .qbadge.qb-gap.up { --qb: #001141; --qb-bg: #78A9FF; --qb-bd: #78A9FF; }
-[data-theme="dark"] .qbadge.qb-gap.down { --qb: #A6C8FF; --qb-bg: rgba(69, 137, 255, .14); --qb-bd: rgba(120, 169, 255, .45); }
-[data-theme="dark"] .qbadge.qb-fill { --qb: #1C0F30; --qb-bg: #BE95FF; --qb-bd: #BE95FF; }
-[data-theme="dark"] .qbadge.qb-fill.done { --qb: #D4BBFF; --qb-bg: transparent; --qb-bd: rgba(190, 149, 255, .50); }
+.qbadge.qb-gap.up { --qb: var(--al-gap-ink); --qb-bg: var(--al-gap); --qb-bd: var(--al-gap); }
+.qbadge.qb-gap.down { --qb: var(--al-gap-soft); --qb-bg: var(--al-gap-tint); --qb-bd: var(--al-gap-line); }
+.qbadge.qb-fill { --qb: var(--al-fill-ink); --qb-bg: var(--al-fill); --qb-bd: var(--al-fill); }
+.qbadge.qb-fill.done { --qb: var(--al-fill-soft); --qb-bg: transparent; --qb-bd: var(--al-fill-line); border-style: dashed; }
 .qbadge[aria-expanded="true"] { background: color-mix(in srgb, var(--qb) 18%, transparent); border-width: 1.5px; border-color: var(--qb); border-style: solid; }
-/* 實心的兩顆（向上跳空、缺口未補）展開時保留實心，外加一圈框線。 */
-.qbadge.qb-gap.up[aria-expanded="true"], .qbadge.qb-fill:not(.done)[aria-expanded="true"] { background: var(--qb-bg); border-color: var(--qb-bg); outline: 2px solid var(--qb-bg); outline-offset: 2px; }
+/* 實心的幾顆（向上跳空、缺口未補、爆量）展開時保留實心，外加一圈框線。 */
+.qbadge.qb-gap.up[aria-expanded="true"], .qbadge.qb-fill:not(.done)[aria-expanded="true"], .qbadge.qb-vol[aria-expanded="true"] { background: var(--qb-bg); border-color: var(--qb-bg); outline: 2px solid var(--qb-bg); outline-offset: 2px; }
 .qbadge:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* v243：個股卡片代號右邊的警示，只標示不展開（整張卡片點了開面板，面板裡可看依據）。 */
 .sk-alerts { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -5592,19 +5609,20 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .bb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
 .bb-actions .act { min-height: 44px; }
 
-.qbadge.qb-bb { --qb: #9F2028; --qb-bg: rgba(180, 35, 44, .07); --qb-bd: rgba(180, 35, 44, .20); font-family: "Noto Sans TC", sans-serif; letter-spacing: .02em; }
-.qbadge.qb-bb.bear { --qb: #095F48; --qb-bg: rgba(10, 110, 83, .07); --qb-bd: rgba(10, 110, 83, .20); }
-.qbadge.qb-bb.flat { --qb: #454E56; --qb-bg: rgba(18, 22, 26, .05); --qb-bd: rgba(18, 22, 26, .14); }
-[data-theme="dark"] .qbadge.qb-bb { --qb: #F38B92; --qb-bg: rgba(243, 122, 130, .12); --qb-bd: rgba(243, 122, 130, .28); }
-[data-theme="dark"] .qbadge.qb-bb.bear { --qb: #54D6B0; --qb-bg: rgba(63, 209, 167, .12); --qb-bd: rgba(63, 209, 167, .28); }
-[data-theme="dark"] .qbadge.qb-bb.flat { --qb: #B8C2BD; --qb-bg: rgba(241, 244, 242, .08); --qb-bd: rgba(241, 244, 242, .18); }
-.qbadge.qb-bb.qb-card, .qbadge.qb-vol.qb-card { cursor: pointer; position: relative; min-height: 0; height: auto; margin: 0; padding: 2px 10px; line-height: 1.4; box-shadow: none; }
+/* 布林主形態與次級形態：維持橢圓；次級形態白底、中性墨色外框、粗字，和主形態分得開。 */
+.qbadge.qb-bb, .qbadge.qb-sub { font-family: "Noto Sans TC", sans-serif; letter-spacing: .02em; }
+.qbadge.qb-bb { --qb: var(--al-bb-bull); --qb-bg: var(--al-bb-bull-tint); --qb-bd: var(--al-bb-bull-line); border-width: 1.5px; }
+.qbadge.qb-bb.bear { --qb: var(--al-bb-bear); --qb-bg: var(--al-bb-bear-tint); --qb-bd: transparent; }
+.qbadge.qb-bb.flat { --qb: var(--al-bb-flat); --qb-bg: var(--al-bb-flat-tint); --qb-bd: transparent; }
+.qbadge.qb-sub { --qb: var(--al-bb-sub); --qb-bg: transparent; --qb-bd: var(--al-bb-sub-line); border-width: 1.5px; font-weight: 700; }
+.qbadge.qb-bb.qb-card, .qbadge.qb-sub.qb-card, .qbadge.qb-vol.qb-card { cursor: pointer; position: relative; min-height: 0; height: auto; margin: 0; padding: 2px 10px; line-height: 1.4; box-shadow: none; }
 /* 卡片上的布林標記和其他標記同高；可點範圍用透明延伸，手指仍好點。 */
-.qbadge.qb-bb.qb-card::after, .qbadge.qb-vol.qb-card::after { content: ''; position: absolute; inset: -8px -3px; }
+.qbadge.qb-bb.qb-card::after, .qbadge.qb-sub.qb-card::after, .qbadge.qb-vol.qb-card::after { content: ''; position: absolute; inset: -8px -3px; }
 .qb-bb .qb-tag { margin-left: 6px; font-size: .86em; font-weight: 500; opacity: .8; }
 .qbadge.qb-bb { display: inline-flex; align-items: center; }
 .qbadge.qb-bb .qb-main { display: inline; }
-.qb-bb .qb-dot { display: inline-block; width: 5px; height: 5px; margin-right: 6px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+/* v250：時機圓點固定墨色（和多空、漲跌無關），外圈留一點底色，實心標記上也看得到。 */
+.qb-bb .qb-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--al-dot); box-shadow: 0 0 0 1.5px var(--panel); flex: 0 0 auto; }
 .qb-bb .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .bb-pop { position: fixed; z-index: 170; width: min(calc(380px * var(--rd-fs)), calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box;
@@ -5642,6 +5660,18 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .bb-timing { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--panel-2); }
 .bb-timing p { margin: 0; }
 .bb-timing p + p { margin-top: 4px; }
+/* v250 說明視窗的次級形態量化檢核：每一項一塊，標題、操作思路、觸發依據。 */
+.bb-sub { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--rule); }
+.bb-sub > p { margin: 0; }
+.bb-sub-item { padding: 8px 0 0; }
+.bb-sub-item + .bb-sub-item { margin-top: 8px; border-top: 1px solid var(--rule); }
+.bb-sub-item p { margin: 0 0 6px; line-height: 1.6; }
+.bb-sub-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.bb-sub-h span { color: var(--muted); font-size: calc(13px * var(--rd-fs)); }
+.bb-sub .bb-dl { font-size: calc(13.5px * var(--rd-fs)); }
+.bb-sub .bb-dl dd { overflow-wrap: anywhere; }
+.bb-sub .bb-note { margin-top: 8px; }
+.bb-subvol[hidden], #bollSubVolNum[hidden] { display: none; }
 .bb-note { margin: 12px 0 0; color: var(--muted); font-size: calc(12.5px * var(--rd-fs)); }
 .bb-pop-guide { margin-top: 12px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--panel-2); color: var(--ink); font: inherit; font-size: calc(13.5px * var(--rd-fs)); cursor: pointer; }
 .bb-pop-guide:hover { border-color: var(--beam); color: var(--beam); }
@@ -5652,8 +5682,7 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .vp-row b { font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-weight: 600; white-space: nowrap; }
 .vp-bar { position: relative; height: 10px; border-radius: 5px; background: var(--panel-2); }
 .vp-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: color-mix(in srgb, var(--muted) 55%, transparent); }
-.vp-row.today .vp-bar i { background: #B07800; }
-[data-theme="dark"] .vp-row.today .vp-bar i { background: #E8B959; }
+.vp-row.today .vp-bar i { background: var(--al-vol); }
 .vp-bar em, .vp-key em { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); }
 .vp-key { position: relative; margin: 0; padding-left: 12px; color: var(--muted); font-size: calc(12.5px * var(--rd-fs)); }
 .vp-key em { left: 2px; top: 2px; bottom: 2px; }

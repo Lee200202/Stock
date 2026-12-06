@@ -3283,7 +3283,7 @@ function restatesEarlier_(key, earlier) {
     if (gapHit && prefs.gap) {
       var g = v.gap, up = g.dir === 'up', gp = (g.pct > 0 ? '+' : '') + g.pct.toFixed(1) + '%';
       /* v247（管理者 2026/12/06）：標記只寫四個字、不寫數字；跳空與缺口拆成兩顆，數字留在點開後的說明。
-         由左到右：跳空、缺口、布林，爆量排最後。顏色：跳空藍、缺口紫、布林紅綠灰、爆量琥珀，不和漲跌紅綠混用。 */
+         由左到右：跳空、缺口、布林，爆量排最後。v250 配色：跳空橄欖、缺口玫瑰、布林藍、爆量墨黑，不和漲跌紅綠及分類色混用（Stylesheet 的 --al-*）。 */
       var gapWhy = (g.open
           ? (up ? '今日最低 ' + fmtPx(g.l) + ' 高於昨日最高 ' + fmtPx(g.yh) : '今日最高 ' + fmtPx(g.h) + ' 低於昨日最低 ' + fmtPx(g.yl)) + (g.fillState === 'partial' ? '，缺口已部分回補，尚未全補。' : '，缺口尚未回補。')
           : (up ? '開盤 ' + fmtPx(g.o) + ' 高於昨日最高 ' + fmtPx(g.yh) + '，盤中最低 ' + fmtPx(g.l) : '開盤 ' + fmtPx(g.o) + ' 低於昨日最低 ' + fmtPx(g.yl) + '，盤中最高 ' + fmtPx(g.h)) + ' 已回到昨日區間。')
@@ -3507,6 +3507,143 @@ function bbEvaluate_(bars, opts) {
   };
 }
 /* BB-CORE-END */
+/* BB-SUB-BEGIN */
+/* v250 布林次級形態（管理者 2026/12/06 交接規格第一部分）：量價複合 4 種＋結構反轉 4 種，疊在六種主形態之外，不改 BB-CORE。
+   逐日未還原 OHLCV、母體標準差；條件全部達標才標，模糊就不標。同日多項只標優先序最前的一項，說明視窗列出全部。
+   是否開放由本站逐日資料三段回測決定（BB_SUB_FLAGS；docs/布林通道形態/次級形態回測.md）。scripts/check_bollinger_sub_signals.mjs 與參考模組逐筆比對。 */
+var BB_SUB_META = {
+  volume_breakdown: { label: '爆量破底', bias: 'bear', priority: 10, note: '下降通道中帶量收在低檔並跌破近五日收盤，屬於空方動能延續訊號；操作思路以控管風險與觀察止跌量縮為主，不急於左側承接。' },
+  buying_climax: { label: '高檔力竭', bias: 'bear', priority: 20, note: '上漲通道高位爆量卻留長上影或收黑於低檔，顯示高檔換手與獲利了結賣壓湧現；操作思路可觀察分批調節節奏並留意中軌支撐。' },
+  selling_climax: { label: '爆量止跌', bias: 'bull', priority: 30, note: '下跌通道觸及下軌後爆量收長下影或中紅於高檔，顯示低檔承接買盤進場；操作思路可列為止跌觀察點，留意後續是否守穩低點且不再破底。' },
+  volume_breakout: { label: '爆量加速', bias: 'bull', priority: 40, note: '偏多通道中帶量收實體紅 K 於上軌強勢區，屬於動能加速訊號；操作思路可追蹤沿軌強勢節奏，並以中軌或前低作為防守觀察位。' },
+  head_fake_bear: { label: '假突破', bias: 'bear', priority: 50, note: '低波動縮口後短線突破上軌卻無量站不穩，反手放量跌回中軌下方；操作思路須防範誘多轉空風險，留意前波低點支撐力道。' },
+  head_fake_bull: { label: '假跌破', bias: 'bull', priority: 60, note: '低波動縮口後短線跌破下軌隨即放量站回中軌上方；操作思路可觀察誘空轉多契機，留意是否續守中軌並朝上軌推進。' },
+  w_bottom: { label: 'W底反轉', bias: 'bull', priority: 70, note: '左腳測破下軌、右腳位階墊高未再深破且已站上兩腳間頸線，屬於結構轉強觀察點；操作思路可留意頸線回測支撐與量能續航。' },
+  m_top: { label: 'M頭反轉', bias: 'bear', priority: 80, note: '左頭衝破上軌、右頭力道轉弱且已跌破兩頭間頸線，屬於高檔結構轉弱警戒；操作思路以檢視持股水位與留意中下軌壓力為主。' }
+};
+var BB_SUB_DEF = { maPeriod: 20, bbStd: 2, volMaPeriod: 20, volMult: 2, useVolumeFilterForB: true, squeezeBwMax: 0.15, maxLagDays: 10 };
+function bbSubInt_(v, lo, hi) { var n = Math.round(Number(v)); if (!isFinite(n)) { return lo; } return Math.max(lo, Math.min(hi, n)); }
+function bbSubR2_(v) { return Math.round(v * 100) / 100; }
+function bbSubSeries_(bars, o) {
+  var mp = bbSubInt_(o.maPeriod, 5, 60), k = isFinite(o.bbStd) && o.bbStd > 0 ? o.bbStd : 2, vp = bbSubInt_(o.volMaPeriod, 5, 60), s = [], i, j;
+  for (i = 0; i < bars.length; i++) {
+    var b = bars[i], mid = null, upper = null, lower = null, pctB = null, bw = null, vma = null;
+    if (i >= mp - 1) {
+      var sum = 0, sq = 0, sd, span;
+      for (j = i - mp + 1; j <= i; j++) { sum += bars[j].close; }
+      mid = sum / mp;
+      for (j = i - mp + 1; j <= i; j++) { sq += (bars[j].close - mid) * (bars[j].close - mid); }
+      sd = Math.sqrt(sq / mp); upper = mid + k * sd; lower = mid - k * sd; span = upper - lower;
+      pctB = span > 1e-9 ? (b.close - lower) / span : 0.5; bw = mid > 1e-9 ? span / mid : 0;
+    }
+    if (i >= vp - 1) {
+      var vs = 0, vc = 0;
+      for (j = i - vp + 1; j <= i; j++) { if (isFinite(bars[j].volume) && bars[j].volume >= 0) { vs += bars[j].volume; vc++; } }
+      vma = vc === vp ? vs / vp : null;
+    }
+    var p5 = i >= 5 ? s[i - 5] : null, range = b.high - b.low, pc = i > 0 ? bars[i - 1].close : null;
+    s.push({ date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, mid: mid, upper: upper, lower: lower, pctB: pctB, bw: bw, vma: vma,
+      sMid: p5 && mid !== null && p5.mid !== null && p5.mid > 1e-9 ? (mid - p5.mid) / p5.mid : null,
+      closePos: range > 1e-9 ? (b.close - b.low) / range : 0.5, body: Math.abs(b.close - b.open),
+      upperWick: b.high - Math.max(b.open, b.close), lowerWick: Math.min(b.open, b.close) - b.low,
+      pctChg: pc && pc > 1e-9 ? (b.close - pc) / pc : 0 });
+  }
+  return s;
+}
+function bbSubVolUp_(p) { return isFinite(p.volume) && isFinite(p.vma) && p.vma > 0 && p.volume >= p.vma * 1.2; }
+/** W 底（bottom＝true）與 M 頭：左腳／左頭、右腳／右頭、兩者之間的頸線、今天確認。 */
+function bbSubTwoLegs_(s, idx, o, bottom) {
+  var cur = s[idx], start = Math.max(o.maPeriod, idx - 35), i, t1 = -1, t2 = -1, tm = -1, best, neck;
+  if (idx - start < 10) { return null; }
+  if (!bottom && cur.pctB < 0.15) { return null; }
+  best = bottom ? Infinity : -Infinity;
+  for (i = start; i <= idx - 6; i++) { if (s[i].pctB === null) { continue; } if (bottom ? s[i].pctB < best : s[i].pctB > best) { best = s[i].pctB; t1 = i; } }
+  if (t1 < 0) { return null; }
+  var b1 = s[t1];
+  if (bottom ? !(b1.pctB <= 0.05 || b1.low <= b1.lower) : !(b1.pctB >= 0.95 || b1.high >= b1.upper)) { return null; }
+  var e = Math.min(idx - 1, t1 + 25);
+  if (t1 + 5 > e) { return null; }
+  best = bottom ? Infinity : -Infinity;
+  for (i = t1 + 5; i <= e; i++) { if (s[i].pctB === null) { continue; } if (bottom ? s[i].close < best : s[i].close > best) { best = s[i].close; t2 = i; } }
+  if (t2 < 0 || idx - t2 > o.maxLagDays) { return null; }
+  var b2 = s[t2];
+  if (bottom ? !(b2.pctB > b1.pctB && b2.pctB <= 0.35 && b2.low >= b2.lower * 0.99) : !(b2.pctB < b1.pctB && b2.pctB >= 0.65 && b2.high <= b2.upper * 1.01)) { return null; }
+  neck = bottom ? -Infinity : Infinity;
+  for (i = t1 + 1; i < t2; i++) { if (bottom ? s[i].close > neck : s[i].close < neck) { neck = s[i].close; tm = i; } }
+  if (tm < 0) { return null; }
+  if ((bottom ? neck - b1.close : b1.close - neck) / b1.close < 0.02) { return null; }
+  if (bottom ? !(cur.close >= neck && cur.close > cur.open) : !(cur.close <= neck && cur.close < cur.open)) { return null; }
+  var shrank = isFinite(b2.volume) && isFinite(b1.volume) && b2.volume < b1.volume, volOk = bbSubVolUp_(cur);
+  if (o.useVolumeFilterForB && !(shrank || volOk)) { return null; }
+  return { leftDate: b1.date, leftPctB: bbSubR2_(b1.pctB), rightDate: b2.date, rightPctB: bbSubR2_(b2.pctB), necklineDate: s[tm].date, necklineClose: bbSubR2_(neck),
+    lagDays: idx - t2, volShrankAtT2: shrank, breakVolOk: volOk };
+}
+function bbSubHeadFake_(s, idx, o) {
+  var cur = s[idx], start = Math.max(o.maPeriod, idx - 5), i, had = false, minBw = Infinity;
+  if (idx - start < 1 || cur.sMid === null) { return null; }
+  for (i = start; i < idx; i++) { if (s[i].bw !== null && s[i].bw <= o.squeezeBwMax) { had = true; if (s[i].bw < minBw) { minBw = s[i].bw; } } }
+  if (!had) { return null; }
+  var sides = [['head_fake_bear', cur.pctB <= 0.35 && cur.sMid <= 0, function (p) { return p.high >= p.upper || p.pctB >= 0.95; }],
+    ['head_fake_bull', cur.pctB >= 0.65 && cur.sMid >= 0, function (p) { return p.low <= p.lower || p.pctB <= 0.05; }]];
+  for (var k = 0; k < sides.length; k++) {
+    if (!sides[k][1]) { continue; }
+    var fake = null;
+    for (i = idx - 1; i >= start; i--) { if (sides[k][2](s[i])) { fake = s[i]; break; } }
+    if (!fake) { continue; }
+    var weak = isFinite(fake.volume) && isFinite(fake.vma) && fake.vma > 0 ? fake.volume < fake.vma : false, strong = bbSubVolUp_(cur);
+    if (!o.useVolumeFilterForB || (weak && strong)) {
+      return { type: sides[k][0], evidence: { squeezeMinBwPct: bbSubR2_(minBw * 100), fakeBreakDate: fake.date, fakeVolWeak: weak, revVolStrong: strong, curPctB: bbSubR2_(cur.pctB) } };
+    }
+  }
+  return null;
+}
+/** bars：由舊到新的日K（open/high/low/close/volume），判最後一根。shape：BB-CORE 的主形態名稱。flags：要判的次級形態（id → true）。 */
+function bbSubDetect_(bars, shape, opts, flags) {
+  var o = {}, k, none = { primary: null, matches: [], metrics: {} };
+  for (k in BB_SUB_DEF) { o[k] = BB_SUB_DEF[k]; }
+  for (k in (opts || {})) { if (opts[k] !== undefined) { o[k] = opts[k]; } }
+  flags = flags || {};
+  bars = bars || [];
+  var idx = bars.length - 1;
+  if (idx < Math.max(o.maPeriod, o.volMaPeriod) + 5) { return none; }
+  var s = bbSubSeries_(bars, o), cur = s[idx];
+  if (cur.mid === null || cur.upper === null || cur.lower === null) { return none; }
+  var bear = shape === '三線齊跌' || shape === '開口向下', bull = shape === '三線齊上' || shape === '開口向上';
+  var hasVol = isFinite(cur.volume) && cur.volume > 0 && isFinite(cur.vma) && cur.vma > 0, ratio = hasVol ? cur.volume / cur.vma : null, spike = hasVol && ratio >= o.volMult;
+  var m = [], add = function (id, ev) { var x = BB_SUB_META[id]; m.push({ id: id, label: x.label, bias: x.bias, priority: x.priority, note: x.note, evidence: ev }); };
+  if (spike) {
+    if (flags.selling_climax && bear && cur.low <= cur.lower * 1.005 && cur.closePos >= 0.60 && (cur.close > cur.open || cur.lowerWick >= cur.body * 1.5)) {
+      add('selling_climax', { volRatio: bbSubR2_(ratio), closePos: bbSubR2_(cur.closePos), pctB: bbSubR2_(cur.pctB), lowVsLowerPct: bbSubR2_((cur.low / cur.lower - 1) * 100) });
+    }
+    var min5 = Infinity;
+    for (k = Math.max(0, idx - 5); k <= idx - 1; k++) { if (s[k].close < min5) { min5 = s[k].close; } }
+    if (flags.volume_breakdown && bear && cur.pctB <= 0.20 && cur.close < cur.open && cur.closePos <= 0.35 && isFinite(min5) && cur.close <= min5) {
+      add('volume_breakdown', { volRatio: bbSubR2_(ratio), closePos: bbSubR2_(cur.closePos), pctB: bbSubR2_(cur.pctB), minPrev5Close: bbSubR2_(min5) });
+    }
+    if (flags.volume_breakout && bull && cur.pctB >= 0.80 && cur.close > cur.open && cur.closePos >= 0.67 && cur.pctChg >= 0.02) {
+      add('volume_breakout', { volRatio: bbSubR2_(ratio), closePos: bbSubR2_(cur.closePos), pctB: bbSubR2_(cur.pctB), pctChgPct: bbSubR2_(cur.pctChg * 100) });
+    }
+    if (flags.buying_climax && bull && cur.high >= cur.upper * 0.995 && (cur.close < cur.open || cur.upperWick >= cur.body * 1.5) && cur.closePos <= 0.40) {
+      add('buying_climax', { volRatio: bbSubR2_(ratio), closePos: bbSubR2_(cur.closePos), pctB: bbSubR2_(cur.pctB), highVsUpperPct: bbSubR2_((cur.high / cur.upper - 1) * 100) });
+    }
+  }
+  var w = flags.w_bottom ? bbSubTwoLegs_(s, idx, o, true) : null;
+  if (w) { add('w_bottom', w); }
+  var t = flags.m_top ? bbSubTwoLegs_(s, idx, o, false) : null;
+  if (t) { add('m_top', t); }
+  var hf = bbSubHeadFake_(s, idx, o);
+  if (hf && flags[hf.type]) { add(hf.type, hf.evidence); }
+  m.sort(function (a, b) { return a.priority - b.priority; });
+  return { primary: m[0] || null, matches: m, metrics: { date: cur.date, maPeriod: o.maPeriod, volMult: o.volMult, pctB: bbSubR2_(cur.pctB), bwPct: bbSubR2_(cur.bw * 100),
+    volRatio: ratio !== null ? bbSubR2_(ratio) : null, closePos: bbSubR2_(cur.closePos) } };
+}
+/* BB-SUB-END */
+  /* v250 次級形態開放清單：依本站逐日資料三段回測（T／H1／H2，docs/布林通道形態/次級形態回測.md），
+     兩段保留期都有正向邊際才開；沒過的維持關閉，不為近期資料改門檻。 */
+  var BB_SUB_FLAGS = { volume_breakdown: false, buying_climax: false, selling_climax: false, volume_breakout: false,
+    head_fake_bear: false, head_fake_bull: false, w_bottom: false, m_top: false };
+  var BB_SUB_ON = Object.keys(BB_SUB_FLAGS).some(function (k) { return BB_SUB_FLAGS[k]; });
+  window.__bbSubOn = BB_SUB_ON;
   var BOLL_SERIES = {}, BOLL_AT = '';
   function bollPrefs_() {
     var p = window.__bollPrefs || {}, on = function (k) { return p[k] !== 'off'; };
@@ -3514,7 +3651,9 @@ function bbEvaluate_(bars, opts) {
     return { show: p.show === 'on', week: p.tf === 'week', plain: p.label === 'plain', timingOnly: p.timing === 'on',
       panel: on('panel'), card: on('card'),
       shapes: { all_up: on('s_all_up'), all_flat: on('s_all_flat'), all_down: on('s_all_down'), open_up: on('s_open_up'), squeeze: on('s_squeeze'), open_down: on('s_open_down') },
-      opts: { period: n('period', 20), mult: n('mult', 2), lookback: n('lookback', 5), slopePct: n('slope', 0.5), expandPct: n('expand', 20), shrinkPct: n('shrink', 10) } };
+      opts: { period: n('period', 20), mult: n('mult', 2), lookback: n('lookback', 5), slopePct: n('slope', 0.5), expandPct: n('expand', 20), shrinkPct: n('shrink', 10) },
+      /* v250：次級形態的爆量倍數預設跟著個股警示的爆量倍數，進階可獨立設定（1.2～5 倍）。 */
+      subVol: p.subVolOwn === 'on' ? Math.max(1.2, Math.min(5, n('subVol', 2))) : (Number(badgePrefs_().mult) || 2) };
   }
   function bbDay_(d) { return String(d || '').slice(0, 10).replace(/-/g, '/'); }
   function bbWeekKeyJs_(date) {
@@ -3537,13 +3676,39 @@ function bbEvaluate_(bars, opts) {
     var closed = /收盤/.test(String(q.source || '') + ' ' + String(q.time || '')) || (clock && Number(clock[1]) * 100 + Number(clock[2]) >= 1330);
     return { prov: !closed, clock: clock ? clock[0] : '' };
   }
+  /* v250 次級形態用的今日量（張）：收盤後用實際全日量；盤中和爆量標記一樣，依台股平常的量分布換算成全日估計。算不出來就是 NaN（不判爆量）。 */
+  function bbQuoteVol_(q, st) {
+    var vol = Number(q.volume) || 0;
+    if (!(vol > 0)) { return NaN; }
+    if (!st.prov) { return vol; }
+    var clock = String(q.tradeStamp || q.stamp || q.time || '').match(/(\d{2}):(\d{2})/), min = clock ? Number(clock[1]) * 60 + Number(clock[2]) - 540 : null;
+    return min != null && min >= 5 ? vol / volCurveAt_(Math.min(270, min)) : NaN;
+  }
+  /** 次級形態：只看日 K、主形態成立時才判；任何一根缺開高低就不判。evidence 的日期沒有實際日期時，改寫成「N 個交易日前」。 */
+  function bbSubFor_(rows, r, prefs) {
+    if (!BB_SUB_ON || prefs.week || !r || r.status !== 'matched' || !rows || !rows.length) { return null; }
+    var bars = rows.slice(-160), L = bars.length;
+    if (!bars.every(function (b) { return isFinite(b.open) && b.open > 0 && b.high > 0 && b.low > 0; })) { return null; }
+    bars = bars.map(function (b, k) { return { date: /^\d{4}\//.test(b.date || '') ? b.date : '#' + (L - 1 - k), open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; });
+    return bbSubDetect_(bars, r.name, { maPeriod: prefs.opts.period, bbStd: prefs.opts.mult, volMult: prefs.subVol }, BB_SUB_FLAGS);
+  }
+  /** 卡片：看板附帶的最近 100 根開高低量（o、h、l、x，量是張）接在收盤序列尾端，再接上今日報價。
+      次級形態未開放前看板不附這些欄位（這裡回 null、不判）；開放時在 Bollinger.gs bbBaseFields_ 與 Worker 的 BOLL_FIELDS 加上 o、h、l、x。 */
+  function bbBoardBars_(s, d, q) {
+    if (!s || !Array.isArray(s.o) || !s.o.length || !Array.isArray(s.h) || !Array.isArray(s.l) || !Array.isArray(s.x)) { return null; }
+    var n = s.o.length, off = s.c.length - n;
+    if (off < 0 || s.h.length !== n || s.l.length !== n || s.x.length !== n) { return null; }
+    var rows = s.o.map(function (o, k) { return { date: k === n - 1 ? d : '', open: Number(o), high: Number(s.h[k]), low: Number(s.l[k]), close: Number(s.c[off + k]), volume: Number(s.x[k]) }; });
+    return bbWithQuote_(rows, q).rows;
+  }
   /* 把報價接成最後一根：比最後一根新就加一根，同一天的暫定棒就換成較新的價。 */
   function bbWithQuote_(rows, q) {
     var info = { prov: false, stamp: rows.length ? '收盤 ' + rows[rows.length - 1].date : '' };
     if (!q || !(Number(q.last) > 0)) { return { rows: rows, info: info }; }
     var qd = bbDay_(q.date || q.stamp), last = rows[rows.length - 1];
     if (!/^\d{4}\/\d{2}\/\d{2}$/.test(qd) || !last || qd < last.date || (qd === last.date && !last._provisional)) { return { rows: rows, info: info }; }
-    var st = bbQuoteState_(q), bar = { date: qd, close: Number(q.last), high: Number(q.high) > 0 ? Number(q.high) : Number(q.last), low: Number(q.low) > 0 ? Number(q.low) : Number(q.last) };
+    var st = bbQuoteState_(q), bar = { date: qd, close: Number(q.last), high: Number(q.high) > 0 ? Number(q.high) : Number(q.last), low: Number(q.low) > 0 ? Number(q.low) : Number(q.last),
+      open: Number(q.open) > 0 ? Number(q.open) : Number(q.last), volume: bbQuoteVol_(q, st) };
     rows = qd === last.date ? rows.slice(0, -1).concat([bar]) : rows.concat([bar]);
     info = { prov: st.prov, stamp: st.prov ? '盤中暫定 ' + qd.slice(5) + (st.clock ? ' ' + st.clock : '') : '收盤 ' + qd };
     return { rows: rows, info: info };
@@ -3551,10 +3716,11 @@ function bbEvaluate_(bars, opts) {
   /** 個股面板：圖表已載入的日K＋目前報價。 */
   function bollFromDaily_(day, q, prefs) {
     var rows = (day || []).filter(function (r) { return r && Number(r.close) > 0; }).map(function (r) {
-      return { date: bbDay_(r.date), close: Number(r.close), high: Number(r.high) || Number(r.close), low: Number(r.low) || Number(r.close), _provisional: !!r._provisional };
+      return { date: bbDay_(r.date), close: Number(r.close), high: Number(r.high) || Number(r.close), low: Number(r.low) || Number(r.close), _provisional: !!r._provisional,
+        open: Number(r.open), volume: r._provisional ? NaN : Number(r.volume) };
     });
-    var j = bbWithQuote_(rows, q), bars = prefs.week ? bbWeeklyJs_(j.rows) : j.rows;
-    return { r: bbEvaluate_(bars, prefs.opts), info: j.info };
+    var j = bbWithQuote_(rows, q), bars = prefs.week ? bbWeeklyJs_(j.rows) : j.rows, res = bbEvaluate_(bars, prefs.opts);
+    return { r: res, info: j.info, sub: bbSubFor_(j.rows, res, prefs) };
   }
   /** 卡片：Worker 看板的收盤序列（c 日、w 週）＋最後一根日K的高低＋目前報價。 */
   function bollFromBoard_(s, base, q, prefs) {
@@ -3563,8 +3729,8 @@ function bbEvaluate_(bars, opts) {
     if (!prefs.week) {
       var rows = s.c.map(function (c) { return { date: '', close: c, high: c, low: c }; });
       rows[rows.length - 1] = { date: d, close: s.c[s.c.length - 1], high: Number(lastR[1]), low: Number(lastR[2]) };
-      var j = bbWithQuote_(rows, q);
-      return { r: bbEvaluate_(j.rows, prefs.opts), info: j.info };
+      var j = bbWithQuote_(rows, q), res = bbEvaluate_(j.rows, prefs.opts);
+      return { r: res, info: j.info, sub: bbSubFor_(bbBoardBars_(s, d, q), res, prefs) };
     }
     if (!Array.isArray(s.w) || !s.w.length) { return null; }
     var wk = s.w.map(function (c) { return { close: c, high: c, low: c }; }), lw = wk[wk.length - 1];
@@ -3593,7 +3759,50 @@ function bbEvaluate_(bars, opts) {
       ' title="' + esc((prefs.plain ? r.name : r.plain) + '：' + r.action + (hit ? '（今天剛碰到口訣時機）' : '')) + '">' +
       (hit ? '<span class="qb-dot" aria-hidden="true"></span>' : '') +
       '<span class="qb-main">' + esc(prefs.plain ? r.plain : r.name) + '</span>' +
-      (hit ? '<span class="sr-only">，今天剛碰到口訣時機</span>' : '') + '</button>';
+      (hit ? '<span class="sr-only">，今天剛碰到口訣時機</span>' : '') + '</button>' + bollSubHtml_(code, res, id, card);
+  }
+  /* v250：次級形態只標優先序最前的一項，緊接在主形態右邊；點了開同一個說明視窗，捲到「次級形態量化檢核」。 */
+  function bollSubHtml_(code, res, id, card) {
+    var sp = res.sub && res.sub.primary;
+    if (!sp) { return ''; }
+    return '<button type="button" class="qbadge qb-sub ' + sp.bias + (card ? ' qb-card' : '') + '" data-bb="' + esc(id) + '" data-sub="1" data-code="' + esc(code) + '" aria-haspopup="dialog"' +
+      ' title="' + esc(sp.label + '：' + sp.note) + '"><span class="qb-main">' + esc(sp.label) + '</span></button>';
+  }
+  /* 說明視窗：每一項次級形態的觸發依據。 */
+  function bbSubDay_(d) { d = String(d || ''); return d.charAt(0) === '#' ? (d === '#0' ? '今天' : d.slice(1) + ' 個交易日前') : /^\d{4}\//.test(d) ? d.slice(5) : d; }
+  function bbSubEvidence_(m, metrics) {
+    var e = m.evidence || {}, out = [], two = m.id === 'w_bottom' ? ['左腳', '右腳'] : ['左頭', '右頭'], yes = function (b) { return b ? '是' : '否'; };
+    var pc = function (v) { return (v > 0 ? '+' : '') + Number(v).toFixed(2) + '%'; };
+    var add = function (k, v) { out.push('<dt>' + k + '</dt><dd>' + esc(v) + '</dd>'); };
+    if (e.volRatio != null) { add('量比', Number(e.volRatio).toFixed(2) + ' 倍，門檻 ' + metrics.volMult + ' 倍'); }
+    if (e.closePos != null) { add('收盤位階', Number(e.closePos).toFixed(2) + '（0 為當日最低、1 為最高）'); }
+    if (e.pctB != null) { add('通道位置', '%B ' + Number(e.pctB).toFixed(2)); }
+    if (e.lowVsLowerPct != null) { add('最低距下軌', pc(e.lowVsLowerPct)); }
+    if (e.highVsUpperPct != null) { add('最高距上軌', pc(e.highVsUpperPct)); }
+    if (e.minPrev5Close != null) { add('近五日最低收盤', fmtPx(e.minPrev5Close)); }
+    if (e.pctChgPct != null) { add('當日漲幅', pc(e.pctChgPct)); }
+    if (e.leftDate != null) {
+      add(two[0], bbSubDay_(e.leftDate) + '，%B ' + Number(e.leftPctB).toFixed(2));
+      add(two[1], bbSubDay_(e.rightDate) + '，%B ' + Number(e.rightPctB).toFixed(2) + '（距今 ' + e.lagDays + ' 個交易日）');
+      add('頸線', bbSubDay_(e.necklineDate) + ' 收盤 ' + fmtPx(e.necklineClose));
+      add(two[1] + '量縮', yes(e.volShrankAtT2));
+      add('今日放量', yes(e.breakVolOk) + '（1.2 倍均量以上）');
+    }
+    if (e.fakeBreakDate != null) {
+      add('縮口最窄帶寬', Number(e.squeezeMinBwPct).toFixed(1) + '%（門檻 15%）');
+      add(m.id === 'head_fake_bear' ? '假突破日' : '假跌破日', bbSubDay_(e.fakeBreakDate) + (e.fakeVolWeak ? '，量低於均量' : ''));
+      add('今日放量', yes(e.revVolStrong) + '（1.2 倍均量以上）');
+      add('今日通道位置', '%B ' + Number(e.curPctB).toFixed(2));
+    }
+    return out.join('');
+  }
+  function bollSubPopHtml_(sub) {
+    var ms = sub && sub.matches || [];
+    if (!ms.length) { return ''; }
+    return '<div class="bb-sub" id="bbPopSub"><p class="bb-act">次級形態量化檢核</p>' + ms.map(function (m) {
+      return '<div class="bb-sub-item"><p class="bb-sub-h"><b>' + esc(m.label) + '</b><span>' + (m.bias === 'bull' ? '偏多觀察點' : '偏空警戒') + '</span></p>' +
+        '<p>' + esc(m.note) + '</p><dl class="bb-dl">' + bbSubEvidence_(m, sub.metrics) + '</dl></div>';
+    }).join('') + (ms.length > 1 ? '<p class="bb-note">同日多項時，標記只顯示最前面一項。</p>' : '') + '</div>';
   }
   /* v246 說明視窗第一句：形態 × 位置的白話，三秒看懂這檔現在的狀態。 */
   var BB_LINE = { open_up: '整理後波動放大、上下軌張開，偏強啟動', open_down: '波動放大、上下軌張開，偏弱轉空',
@@ -3697,6 +3906,7 @@ function bbEvaluate_(bars, opts) {
         '<div class="bb-meter-labels"><span>下軌</span><span>中軌</span><span>上軌</span></div></div>' +
       '<div class="bb-timing"><p class="bb-act">口訣：' + esc(r.action) + '</p>' +
         (r.timing.length ? r.timing.map(function (t) { return '<p>' + esc(t.text) + '</p>'; }).join('') : '<p class="bb-quiet">今天沒有碰到口訣的時機點。</p>') + '</div>' +
+      bollSubPopHtml_(res.sub) +
       '<details class="bb-calc"><summary>查看計算數字（進階）</summary>' +
         '<dl class="bb-dl"><dt>' + (res.info.prov ? '暫定收盤' : '收盤') + '</dt><dd>' + fmtPx(L.close) + '</dd>' +
         '<dt>上軌</dt><dd>' + fmtPx(L.upper) + '</dd><dt>中軌</dt><dd>' + fmtPx(L.mid) + '</dd><dt>下軌</dt><dd>' + fmtPx(L.lower) + '</dd>' +
@@ -3704,9 +3914,11 @@ function bbEvaluate_(bars, opts) {
         '<dt>帶寬</dt><dd>比 ' + lb + ' 根前 ' + bbPct_(r.bwChg) + '</dd>' +
         '<dt>參數</dt><dd>' + (prefs.week ? '週 K ' : '日 K ') + r.opts.period + ' 根、' + Number(r.opts.mult).toFixed(1) + ' 倍標準差</dd></dl></details>' +
       (res.info.prov ? '<p class="bb-note">盤中以目前價格當作暫定收盤，收盤後才確定。</p>' : '') +
-      '<p class="bb-note">價格與 K 線圖一致：已還原減資與面額變更，未還原除權息。' + esc(r.disclaimer) + '</p>' +
+      '<p class="bb-note">價格與 K 線圖一致：已還原減資與面額變更，未還原除權息。' + esc(res.sub && res.sub.matches.length ? '依影片口訣與技術分析公開定義整理，僅供盤勢觀察，不構成投資建議。' : r.disclaimer) + '</p>' +
       '<button type="button" class="bb-pop-guide" id="bbPopGuide">六種形態的規則說明</button>';
     showBbPop_(pop, anchor);
+    var subBox = $('bbPopSub');
+    if (anchor.dataset.sub && subBox) { pop.scrollTop = Math.max(0, subBox.offsetTop - 12); }
     $('bbPopGuide').addEventListener('click', function () { closeBollPop_(); goBollGuide_(); });
   }
   /* 卡片整列點了會開個股面板；布林標記要先攔下來開自己的說明。 */
@@ -3775,7 +3987,7 @@ function bbEvaluate_(bars, opts) {
         var got = false;
         Object.keys(b.base.codes || {}).forEach(function (c) {
           var x = b.base.codes[c];
-          if (x && Array.isArray(x.c)) { BOLL_SERIES[c] = { c: x.c, w: x.w, wk: x.wk, wh: x.wh, wl: x.wl }; got = true; }
+          if (x && Array.isArray(x.c)) { BOLL_SERIES[c] = { c: x.c, w: x.w, wk: x.wk, wh: x.wh, wl: x.wl, o: x.o, h: x.h, l: x.l, x: x.x }; got = true; }
         });
         if (got) { BOLL_AT = b.base.at || 'gas'; }
       }

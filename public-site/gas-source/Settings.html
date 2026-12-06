@@ -73,8 +73,9 @@
   /* v244 布林形態（管理者 2026/12/06 規格）：預設關閉；日／週 K、三組快捷參數、六種形態各自開關、
      只標時機成立、口訣名或白話名、面板與卡片分開開關、進階門檻。只存在這個瀏覽器。 */
   var BOLL_KEY = 'zzBoll', BOLL_DEF = { show: 'off', tf: 'day', period: '20', mult: '2', lookback: '5', slope: '0.5', expand: '20', shrink: '10',
-    label: 'name', timing: 'off', panel: 'on', card: 'on', s_all_up: 'on', s_all_flat: 'on', s_all_down: 'on', s_open_up: 'on', s_squeeze: 'on', s_open_down: 'on' };
-  var BOLL_NUM = { period: [5, 60, 0], mult: [1, 4, 1], lookback: [2, 20, 0], slope: [0.1, 5, 1], expand: [5, 100, 0], shrink: [5, 60, 0] };
+    label: 'name', timing: 'off', panel: 'on', card: 'on', s_all_up: 'on', s_all_flat: 'on', s_all_down: 'on', s_open_up: 'on', s_squeeze: 'on', s_open_down: 'on',
+    subVolOwn: 'off', subVol: '2' };
+  var BOLL_NUM = { period: [5, 60, 0], mult: [1, 4, 1], lookback: [2, 20, 0], slope: [0.1, 5, 1], expand: [5, 100, 0], shrink: [5, 60, 0], subVol: [1.2, 5, 1] };
   var BOLL_TIP_KEY = 'zzBollTipSeen', bollAdv = false;
   var BOLL_PRESETS = [['20,2', '標準 20 / 2.0'], ['10,1.9', '短線 10 / 1.9'], ['50,2.1', '波段 50 / 2.1']];
 
@@ -194,7 +195,7 @@
     seg('bb-show', '布林形態', [['off', '關閉'], ['on', '開啟']]) +
     /* v246 新手一鍵：開啟就用標準 20 日、2 倍，參數全收進「進階參數」；第一次開啟時給一句看法提示，按「我知道了」後不再出現。 */
     '<div class="bb-quick" id="bollQuick" hidden>' +
-      '<p class="bb-tip" id="bollTip" hidden><span>淺紅偏強、淺綠偏弱、淺灰整理；標記前有小圓點，代表今天剛碰到口訣的關鍵軌道。點標記看白話說明。</span>' +
+      '<p class="bb-tip" id="bollTip" hidden><span>藍框偏強、淺藍偏弱、灰藍整理，強弱寫在文字裡；標記前有小圓點，代表今天剛碰到口訣的關鍵軌道。點標記看白話說明。</span>' +
         '<button type="button" class="act ghost" id="bollTipOk">我知道了</button></p>' +
       '<div class="bb-quick-row"><span class="bb-quick-now" id="bollNow"></span>' +
         '<button type="button" class="act ghost bb-adv-btn" id="bollAdvBtn" aria-expanded="false" aria-controls="bollSettingsColumn">進階參數</button></div>' +
@@ -244,6 +245,12 @@
         return '<label class="bb-num"><span>' + x[1] + '</span><span class="num-field"><input type="number" data-bbnum="' + x[0] + '" inputmode="' + x[3] +
           '" min="' + r[0] + '" max="' + r[1] + '" step="' + x[4] + '"><span>' + x[2] + '</span></span></label>';
       }).join('') + '</div>' +
+    /* v250 次級形態的爆量倍數：預設跟著個股警示，獨立設定時才出現數字欄。只有開放了次級形態才顯示這一段。 */
+    '<div class="bb-subvol" id="bollSubVol" hidden>' +
+      seg('bb-subVolOwn', '次級形態爆量', [['off', '跟隨個股警示'], ['on', '獨立設定']]) +
+      '<div class="txset-row" id="bollSubVolNum" hidden><label class="txset-l" for="bollSubVolIn">爆量倍數</label>' +
+        '<span class="num-field"><span>全日量達 20 日均量的</span><input type="number" id="bollSubVolIn" data-bbnum="subVol" inputmode="decimal" min="1.2" max="5" step="0.1"><span>倍</span></span></div>' +
+    '</div>' +
     '<div class="bb-actions"><button type="button" class="act ghost" id="bollReset">恢復布林預設</button>' +
       '<button type="button" class="act ghost" id="bollGuide">規則說明</button></div>' +
     '<p class="txset-hint">盤中以目前價格當作暫定收盤；開盤前沿用前一交易日。大盤不標。</p>' +
@@ -279,12 +286,15 @@
     if (tip) { tip.hidden = !bollOn || read(BOLL_TIP_KEY) === '1'; }
     if (advBtn) { advBtn.setAttribute('aria-expanded', String(bollCol)); advBtn.textContent = bollCol ? '收起進階參數' : '進階參數'; }
     if (now) {
-      var custom = Object.keys(boll).some(function (key) { return key !== 'show'; });
+      var custom = Object.keys(boll).some(function (key) { return key !== 'show' && key !== 'subVolOwn' && key !== 'subVol'; });
       now.textContent = custom ? '使用自訂參數（' + (bv('tf') === 'week' ? '週 K ' : '日 K ') + bv('period') + ' 日、' + Number(bv('mult')).toFixed(1) + ' 倍）' : '使用標準參數：日 K 20 日、2 倍';
     }
     box.querySelectorAll('input[data-bbnum]').forEach(function (inp) {
       if (document.activeElement !== inp) { inp.value = bv(inp.dataset.bbnum); }
     });
+    var subVol = document.getElementById('bollSubVol'), subNum = document.getElementById('bollSubVolNum');
+    if (subVol) { subVol.hidden = !window.__bbSubOn; }
+    if (subNum) { subNum.hidden = bv('subVolOwn') !== 'on'; }
     var enabled = (badge.show || BADGE_DEF.show) === 'on';
     var opts = document.getElementById('badgeOpts'), col = document.getElementById('badgeSettingsColumn');
     if (opts) { opts.hidden = !enabled; }

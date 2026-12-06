@@ -135,6 +135,15 @@ body[data-tab] #p-overview>.sect{padding:clamp(18px,2vw,30px);margin-bottom:18px
   new MutationObserver(function(){if(latest)draw();}).observe(root,{attributes:true,attributeFilter:['data-theme']});
 })();
 </script>
+<style>
+/* 手機大字：標題一列、分類兩欄，不縮字或把賣出標籤單獨擠下一列。 */
+@media (max-width: 600px) {
+  #ovEmptyNote { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 16px; }
+  #ovEmptyNote .ov-empty-sect { grid-column: 1 / -1; margin: 0; }
+  #ovEmptyNote > span { justify-content: center; min-width: 0; padding: 2px 8px; white-space: nowrap; }
+  #ovEmptyNote[hidden] { display: none; }
+}
+</style>
 <style id="tidePolishV198">
 .ma-custom-pill{display:inline-flex;align-items:center;border:1px solid var(--rule);border-radius:999px;background:var(--panel)}.ma-custom-pill .lg{border:0;border-radius:999px 0 0 999px}.ma-remove{min-width:44px;min-height:44px;padding:6px 12px;border:0;border-left:1px solid var(--rule);border-radius:0 999px 999px 0;background:transparent;color:var(--muted);font-size:calc(22px * var(--rd-fs,1));cursor:pointer}#maError{color:var(--fall);font-size:calc(14px * var(--rd-fs,1));flex-basis:100%}.lg-add{flex-wrap:wrap}.lg-add input{min-width:110px}
 [data-krange][aria-disabled=true]{opacity:.5;cursor:help}.polish-range-hint{border:1px solid var(--rule);border-radius:18px;background:var(--panel-2);padding:14px 20px;color:var(--ink);line-height:1.8}.polish-range-hint[hidden]{display:none}

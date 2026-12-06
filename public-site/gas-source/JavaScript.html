@@ -3239,7 +3239,9 @@ function restatesEarlier_(key, earlier) {
     var pill = function (i) {
       return '<button type="button" class="qbadge ' + i.cls + '" data-badge="' + i.key + '" aria-expanded="' + (open === i.key) + '" aria-controls="dBadgeWhy">' + badgeLabelHtml_(i) + '</button>';
     };
-    box.innerHTML = items.filter(function (i) { return i.key !== 'vol'; }).map(pill).join('') + panelBollHtml_() + items.filter(function (i) { return i.key === 'vol'; }).map(pill).join('');
+    /* v248：爆量和布林一樣，點了跳出說明視窗（數字與判定方式），不在標題下展開。 */
+    box.innerHTML = items.filter(function (i) { return i.key !== 'vol'; }).map(pill).join('') + panelBollHtml_() +
+      items.filter(function (i) { return i.key === 'vol'; }).map(function (i) { return volPillHtml_(i, code, q, false); }).join('');
     var shown = items.filter(function (i) { return i.key === open; })[0];
     why.innerHTML = shown ? (shown.gap ? gapRangeHtml_(shown.gap) : '') + '<span class="qb-explanation">' + esc(shown.why) + '</span>' : '';
     why.hidden = !shown;
@@ -3273,7 +3275,7 @@ function restatesEarlier_(key, earlier) {
     if (prefs.both && !(volHit && gapHit)) { volHit = gapHit = false; }
     if (volHit && prefs.vol) {
       var x = v.vol, times = x.ratio.toFixed(1) + ' 倍';
-      items.push({ key: 'vol', cls: 'qb-vol', text: '爆量', why: (x.final
+      items.push({ key: 'vol', cls: 'qb-vol', text: '爆量', vol: x, why: (x.final
         ? '全日成交 ' + fmtLots(x.vol) + ' 張，是近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張的 ' + times
         : (x.clock ? x.clock + ' ' : '') + '累計 ' + fmtLots(x.vol) + ' 張，依盤中量分布估全日約 ' + fmtLots(x.est) + ' 張，是近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張的 ' + times + '（盤中估算）')
         + '；門檻 ' + prefs.mult + ' 倍' + (x.minLots ? '、累計至少 ' + fmtLots(x.minLots) + ' 張' : '') + '。' });
@@ -3298,8 +3300,9 @@ function restatesEarlier_(key, earlier) {
      改讀 Worker 每 5 分鐘的警示看板：基準是盤後日K（前兩根高低收與近 60 天量），報價是盤中 MIS。
      只在訪客開啟警示時才讀，預設關閉時不多發任何請求，畫面與原本相同。判斷規則與面板相同（quoteBadgeView_）。 */
   var ALERT_BOARD = null, alertBoardAt = 0, alertBoardPending = false, alertBoardTimer = null;
+  /* v248：看板底稿的量（v）是日K快取的股數，報價的成交量是張；先換成張再比，否則卡片的爆量倍數少 1000 倍。 */
   function boardRows_(b) {
-    var v = b && b.v || [], r = b && b.r || [], n = v.length;
+    var v = (b && b.v || []).map(function (x) { return Number(x) / 1000; }), r = b && b.r || [], n = v.length;
     var rows = v.map(function (x) { return { date: '1900/01/01', volume: x }; });
     [[2, r[0]], [1, r[1]]].forEach(function (p) {
       var i = n - p[0], x = p[1];
@@ -3319,15 +3322,17 @@ function restatesEarlier_(key, earlier) {
     if (!cells.length) { return; }
     var prefs = badgePrefs_(), board = prefs.show ? ALERT_BOARD : null;
     Object.keys(BB_POP).forEach(function (k) { if (k.charAt(0) === 'c') { delete BB_POP[k]; } });
+    Object.keys(VOL_POP).forEach(function (k) { if (k.charAt(0) === 'c') { delete VOL_POP[k]; } });
     cells.forEach(function (el) {
-      var code = el.dataset.alert, html = '', items = [];
+      var code = el.dataset.alert, html = '', items = [], q = null;
       var base = board && board.base && board.base.codes ? board.base.codes[code] : null;
       if (base) {
-        var q = newerQuote_(board.quotes && board.quotes[code], displayedQuotes[code]);
+        q = newerQuote_(board.quotes && board.quotes[code], displayedQuotes[code]);
         if (q && !badgeDayStale_(q)) { items = badgeItems_(quoteBadgeView_(q, boardRows_(base), prefs), prefs); }
       }
       var card = function (i) { return '<span class="qbadge qb-card ' + i.cls + '" title="' + esc(i.why) + '">' + badgeLabelHtml_(i) + '</span>'; };
-      html = items.filter(function (i) { return i.key !== 'vol'; }).map(card).join('') + cardBollHtml_(code) + items.filter(function (i) { return i.key === 'vol'; }).map(card).join('');
+      html = items.filter(function (i) { return i.key !== 'vol'; }).map(card).join('') + cardBollHtml_(code) +
+        items.filter(function (i) { return i.key === 'vol'; }).map(function (i) { return volPillHtml_(i, code, q, true); }).join('');
       if (el.innerHTML !== html) { el.innerHTML = html; }
     });
   }
@@ -3348,6 +3353,9 @@ var BB_META = {
 var BB_ORDER = ['all_up', 'all_flat', 'all_down', 'open_up', 'squeeze', 'open_down'];
 var BB_DEF = { period: 20, mult: 2, lookback: 5, slopePct: 0.5, expandPct: 20, shrinkPct: 10 };
 var BB_DISCLAIMER = '依影片口訣整理，僅供觀察，不構成投資建議。';
+/* v2.2 口訣細化（管理者 2026/12/06，只改動作文字、不改形態）：本站 2017–2026 逐日資料三段期間都成立的兩項。
+   三線齊上碰上軌且中軌斜率 > 1.5%、帶寬不縮 → 分批減倉留底倉；開口向下且帶寬 ≥ 30%、%B ≤ 0.05 → 急殺末端超賣提醒。 */
+var BB_REFINE = { rideSlope: 0.015, rideBwRatio: 1.0, crashBw: 0.30, crashPctB: 0.05 };
 
 /** bars：由舊到新 [{close, high, low}]；只有最後一根會用到高低。回傳與 bars 等長，算不出的位置是 null。 */
 function bbSeries_(bars, period, mult) {
@@ -3381,11 +3389,15 @@ function bbPos_(pctB) {
   return { key: 'between', label: '軌道之間' };
 }
 
-/** 形態 × 位置 → 口訣動作。 */
-function bbAction_(key, pctB) {
+/** 形態 × 位置 → 口訣動作。m（可省略）：{ sm 中軌斜率, bwRatio 帶寬比, bw 帶寬 }，給兩項細化用。 */
+function bbAction_(key, pctB, m) {
+  m = m || {};
   if (key === 'all_up') {
     if (pctB >= 0.4 && pctB <= 0.6) { return '中軌建倉：回到中軌附近可分批布局'; }
-    if (pctB >= 0.8) { return '上軌減倉：分批獲利了結'; }
+    if (pctB >= 0.8) {
+      if (m.sm > BB_REFINE.rideSlope && m.bwRatio >= BB_REFINE.rideBwRatio) { return '上軌分批減倉（強勢沿軌，留底倉設移動停利）'; }
+      return '上軌減倉：分批獲利了結';
+    }
     return '持股，等回到中軌或碰到上軌再動作';
   }
   if (key === 'all_flat') {
@@ -3400,7 +3412,10 @@ function bbAction_(key, pctB) {
   }
   if (key === 'open_up') { return '多頭啟動訊號，順勢跟進'; }
   if (key === 'squeeze') { return '方向未明，觀望，等突破方向確定'; }
-  if (key === 'open_down') { return '空頭訊號，離場保本'; }
+  if (key === 'open_down') {
+    if (m.bw >= BB_REFINE.crashBw && pctB <= BB_REFINE.crashPctB) { return '急殺末端超賣，提防反抽（勿追空）'; }
+    return '空頭訊號，離場保本';
+  }
   return '';
 }
 
@@ -3484,7 +3499,7 @@ function bbEvaluate_(bars, opts) {
   var meta = key ? BB_META[key] : null;
   return {
     status: key ? 'matched' : 'none', key: key, name: meta ? meta.name : '', plain: meta ? meta.plain : '', tone: meta ? meta.tone : '',
-    action: key ? bbAction_(key, pctB) : '', pctB: pctB, pos: pos.label, posKey: pos.key, timing: timing, launch: launch,
+    action: key ? bbAction_(key, pctB, { sm: t.sm, bwRatio: 1 + t.bwChg, bw: cur.bw }) : '', pctB: pctB, pos: pos.label, posKey: pos.key, timing: timing, launch: launch,
     squeezeBefore: squeezed, tightBefore: tight,
     slopes: { upper: t.su, mid: t.sm, lower: t.sl }, bw: cur.bw, bwChg: t.bwChg,
     levels: { upper: cur.upper, mid: cur.mid, lower: cur.lower, close: last.close, high: hi, low: lo },
@@ -3598,18 +3613,76 @@ function bbEvaluate_(bars, opts) {
       if (back && document.body.contains(back)) { back.setAttribute('aria-expanded', 'false'); back.focus(); }
     }
   }
-  function openBollPop_(anchor) {
-    var res = BB_POP[anchor.dataset.bb];
-    if (!res) { return; }
-    var r = res.r, prefs = bollPrefs_(), L = r.levels, pop = $('bbPop'), scrim = $('bbScrim');
+  /* 布林與爆量共用的說明視窗（桌機貼在標記下方，手機是底部面板）。 */
+  function bbPopShell_() {
+    var pop = $('bbPop');
     if (!pop) {
       pop = document.createElement('div'); pop.id = 'bbPop'; pop.className = 'bb-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-modal', 'false'); pop.hidden = true;
-      scrim = document.createElement('div'); scrim.id = 'bbScrim'; scrim.className = 'bb-scrim'; scrim.hidden = true;
+      var scrim = document.createElement('div'); scrim.id = 'bbScrim'; scrim.className = 'bb-scrim'; scrim.hidden = true;
       scrim.addEventListener('click', closeBollPop_);
       pop.addEventListener('click', function (e) { e.stopPropagation(); });
       document.body.appendChild(scrim); document.body.appendChild(pop);
     }
-    var code = anchor.dataset.code, row = anchor.closest('tr'), nm = row && row.querySelector('.sk-name') ? row.querySelector('.sk-name').textContent.replace(/[\s›>]+$/, '') : (code === currentCode ? $('dName').textContent : '');
+    return pop;
+  }
+  function popName_(anchor) {
+    var code = anchor.dataset.code, row = anchor.closest('tr');
+    return row && row.querySelector('.sk-name') ? row.querySelector('.sk-name').textContent.replace(/[\s›>]+$/, '') : (code === currentCode ? $('dName').textContent : '');
+  }
+  function showBbPop_(pop, anchor) {
+    var scrim = $('bbScrim');
+    pop.hidden = false; pop._anchor = anchor; anchor.setAttribute('aria-expanded', 'true');
+    var sheet = window.matchMedia('(max-width: 640px)').matches;
+    scrim.hidden = !sheet;
+    if (!sheet) {
+      var a = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+      var left = Math.max(12, Math.min(a.left, window.innerWidth - w - 12)), top = a.bottom + 8;
+      if (top + h > window.innerHeight - 12) { top = Math.max(12, a.top - h - 8); }
+      pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    } else { pop.style.left = pop.style.top = ''; }
+    $('bbPopX').addEventListener('click', closeBollPop_);
+    $('bbPopX').focus();
+  }
+  /* v248 爆量說明（管理者 2026/12/06：像布林一樣跳視窗，看數字與判定方式）。 */
+  var VOL_POP = {};
+  function volPillHtml_(i, code, q, card) {
+    var id = (card ? 'c' : 'p') + code;
+    VOL_POP[id] = { x: i.vol, day: q ? bbDay_(q.date || q.stamp) : '' };
+    return '<button type="button" class="qbadge ' + (card ? 'qb-card ' : '') + i.cls + '" data-volpop="' + esc(id) + '" data-code="' + esc(code) + '" aria-haspopup="dialog" aria-expanded="false" title="' + esc(i.why) + '">' + badgeLabelHtml_(i) + '</button>';
+  }
+  function openVolPop_(anchor) {
+    var v = VOL_POP[anchor.dataset.volpop];
+    if (!v || !v.x) { return; }
+    var x = v.x, prefs = badgePrefs_(), pop = bbPopShell_(), code = anchor.dataset.code, nm = popName_(anchor);
+    var today = x.final ? x.vol : x.est, mult = Number(prefs.mult) || 0, line = x.avg * mult, top = Math.max(today, line, x.avg) * 1.08;
+    var w = function (n) { return Math.max(1, Math.min(100, n / top * 100)).toFixed(1); };
+    var stamp = x.final ? '收盤 ' + v.day : '盤中 ' + (v.day ? v.day.slice(5) + ' ' : '') + x.clock + ' 估算';
+    pop.setAttribute('aria-label', '爆量說明');
+    pop.innerHTML = '<button type="button" class="bb-pop-x" id="bbPopX">關閉</button>' +
+      '<p class="bb-pop-meta">' + esc((nm ? nm + ' ' : '') + code + '　' + stamp) + '</p>' +
+      '<div class="bb-pop-h"><b>爆量</b><span>成交量放大</span></div>' +
+      '<p class="bb-pop-plain">' + esc((x.final ? '今天全日成交量' : '依目前累計量估算，今天全日成交量') + '是近 ' + x.days + ' 日平均的 ' + x.ratio.toFixed(1) + ' 倍。') + '</p>' +
+      '<div class="vp-bars" role="img" aria-label="' + esc('近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張，今天' + (x.final ? '' : '估計') + ' ' + fmtLots(today) + ' 張，門檻 ' + fmtLots(line) + ' 張') + '">' +
+        '<div class="vp-row"><span>近 ' + x.days + ' 日均量</span><span class="vp-bar"><i style="width:' + w(x.avg) + '%"></i></span><b>' + fmtLots(x.avg) + ' 張</b></div>' +
+        '<div class="vp-row today"><span>' + (x.final ? '今天全日' : '今天估計') + '</span><span class="vp-bar"><i style="width:' + w(today) + '%"></i><em style="left:' + w(line) + '%"></em></span><b>' + fmtLots(today) + ' 張</b></div>' +
+        '<p class="vp-key"><em></em>門檻 ' + mult + ' 倍＝' + fmtLots(line) + ' 張</p></div>' +
+      '<dl class="bb-dl vp-dl">' +
+        (x.final ? '<dt>全日成交</dt><dd>' + fmtLots(x.vol) + ' 張</dd>'
+          : '<dt>目前累計</dt><dd>' + fmtLots(x.vol) + ' 張（' + esc(x.clock) + '）</dd><dt>估計全日</dt><dd>' + fmtLots(x.est) + ' 張</dd>') +
+        '<dt>近 ' + x.days + ' 日均量</dt><dd>' + fmtLots(x.avg) + ' 張</dd>' +
+        '<dt>倍數</dt><dd>' + x.ratio.toFixed(2) + ' 倍</dd>' +
+        '<dt>門檻</dt><dd>' + mult + ' 倍' + (x.minLots ? '，累計至少 ' + fmtLots(x.minLots) + ' 張' : '') + '</dd></dl>' +
+      '<div class="bb-timing"><p class="bb-act">判定方式</p>' +
+        '<p>拿今天的成交量和前 ' + x.days + ' 個交易日的平均量比較，達到 ' + mult + ' 倍' + (x.minLots ? '、而且累計至少 ' + fmtLots(x.minLots) + ' 張' : '') + '才標爆量。</p>' +
+        '<p>' + (x.final ? '收盤後用實際全日量比較。' : '盤中依台股平常一天的成交量分布，把目前累計量換算成全日估計；收盤後改用實際全日量。') + '</p></div>' +
+      '<p class="bb-note">倍數與天數可在右上角設定調整。僅供觀察，不構成投資建議。</p>';
+    showBbPop_(pop, anchor);
+  }
+  function openBollPop_(anchor) {
+    var res = BB_POP[anchor.dataset.bb];
+    if (!res) { return; }
+    var r = res.r, prefs = bollPrefs_(), L = r.levels, pop = bbPopShell_();
+    var code = anchor.dataset.code, nm = popName_(anchor);
     var dot = Math.max(-4, Math.min(104, r.pctB * 100));
     pop.setAttribute('aria-label', '布林形態：' + r.name);
     /* v246 白話優先：一句話 → 位置尺 → 口訣重點與今日時機 → 計算數字（收合）→ 價格基準與免責句。 */
@@ -3633,23 +3706,13 @@ function bbEvaluate_(bars, opts) {
       (res.info.prov ? '<p class="bb-note">盤中以目前價格當作暫定收盤，收盤後才確定。</p>' : '') +
       '<p class="bb-note">價格與 K 線圖一致：已還原減資與面額變更，未還原除權息。' + esc(r.disclaimer) + '</p>' +
       '<button type="button" class="bb-pop-guide" id="bbPopGuide">六種形態的規則說明</button>';
-    pop.hidden = false; pop._anchor = anchor; anchor.setAttribute('aria-expanded', 'true');
-    var sheet = window.matchMedia('(max-width: 640px)').matches;
-    scrim.hidden = !sheet;
-    if (!sheet) {
-      var a = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
-      var left = Math.max(12, Math.min(a.left, window.innerWidth - w - 12)), top = a.bottom + 8;
-      if (top + h > window.innerHeight - 12) { top = Math.max(12, a.top - h - 8); }
-      pop.style.left = left + 'px'; pop.style.top = top + 'px';
-    } else { pop.style.left = pop.style.top = ''; }
-    $('bbPopX').addEventListener('click', closeBollPop_);
+    showBbPop_(pop, anchor);
     $('bbPopGuide').addEventListener('click', function () { closeBollPop_(); goBollGuide_(); });
-    $('bbPopX').focus();
   }
   /* 卡片整列點了會開個股面板；布林標記要先攔下來開自己的說明。 */
   document.addEventListener('click', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('[data-bb]') : null;
-    if (t) { e.preventDefault(); e.stopPropagation(); if ($('bbPop') && !$('bbPop').hidden && $('bbPop')._anchor === t) { closeBollPop_(); } else { openBollPop_(t); } return; }
+    var t = e.target && e.target.closest ? e.target.closest('[data-bb],[data-volpop]') : null;
+    if (t) { e.preventDefault(); e.stopPropagation(); if ($('bbPop') && !$('bbPop').hidden && $('bbPop')._anchor === t) { closeBollPop_(); } else if (t.dataset.volpop) { openVolPop_(t); } else { openBollPop_(t); } return; }
     if ($('bbPop') && !$('bbPop').hidden && !(e.target.closest && e.target.closest('#bbPop'))) { closeBollPop_(); }
   }, true);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('bbPop') && !$('bbPop').hidden) { closeBollPop_(); } });

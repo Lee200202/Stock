@@ -5504,6 +5504,11 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .dcode-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .qbadges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .qbadges:empty { display: none; }
+/* v248：個股面板的警示在收盤膠囊右邊，同一列；窄螢幕整列一起換行。 */
+.dquote-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.dquote-row .qbadge { font-size: calc(14.5px * var(--rd-fs)); padding: 5px 14px; }
+.dquote-row .d { white-space: nowrap; }
+@media (max-width: 640px) { .dquote-row .d { padding: 6px 12px; font-size: calc(15px * var(--rd-fs)); } }
 .qbadge { --qb: #8A5A00; --qb-bg: rgba(138, 90, 0, .09); --qb-bd: rgba(138, 90, 0, .28);
   font: inherit; font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-size: calc(13.5px * var(--rd-fs)); font-weight: 600; line-height: 1.4; letter-spacing: 0;
   padding: 3px 12px; border-radius: var(--r-pill); color: var(--qb); background: var(--qb-bg); border: 1px solid var(--qb-bd); cursor: pointer; white-space: nowrap; }
@@ -5593,9 +5598,9 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 [data-theme="dark"] .qbadge.qb-bb { --qb: #F38B92; --qb-bg: rgba(243, 122, 130, .12); --qb-bd: rgba(243, 122, 130, .28); }
 [data-theme="dark"] .qbadge.qb-bb.bear { --qb: #54D6B0; --qb-bg: rgba(63, 209, 167, .12); --qb-bd: rgba(63, 209, 167, .28); }
 [data-theme="dark"] .qbadge.qb-bb.flat { --qb: #B8C2BD; --qb-bg: rgba(241, 244, 242, .08); --qb-bd: rgba(241, 244, 242, .18); }
-.qbadge.qb-bb.qb-card { cursor: pointer; position: relative; min-height: 0; height: auto; margin: 0; padding: 2px 10px; line-height: 1.4; box-shadow: none; }
+.qbadge.qb-bb.qb-card, .qbadge.qb-vol.qb-card { cursor: pointer; position: relative; min-height: 0; height: auto; margin: 0; padding: 2px 10px; line-height: 1.4; box-shadow: none; }
 /* 卡片上的布林標記和其他標記同高；可點範圍用透明延伸，手指仍好點。 */
-.qbadge.qb-bb.qb-card::after { content: ''; position: absolute; inset: -8px -3px; }
+.qbadge.qb-bb.qb-card::after, .qbadge.qb-vol.qb-card::after { content: ''; position: absolute; inset: -8px -3px; }
 .qb-bb .qb-tag { margin-left: 6px; font-size: .86em; font-weight: 500; opacity: .8; }
 .qbadge.qb-bb { display: inline-flex; align-items: center; }
 .qbadge.qb-bb .qb-main { display: inline; }
@@ -5640,9 +5645,26 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .bb-note { margin: 12px 0 0; color: var(--muted); font-size: calc(12.5px * var(--rd-fs)); }
 .bb-pop-guide { margin-top: 12px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--panel-2); color: var(--ink); font: inherit; font-size: calc(13.5px * var(--rd-fs)); cursor: pointer; }
 .bb-pop-guide:hover { border-color: var(--beam); color: var(--beam); }
+/* v248 爆量說明：兩條量的長條（均量、今天），今天那條標出門檻位置。琥珀與爆量標記同色。 */
+.vp-bars { margin: 10px 0 12px; display: grid; gap: 8px; }
+.vp-row { display: grid; grid-template-columns: 6.5em minmax(24px, 1fr) auto; align-items: center; gap: 10px; font-size: calc(13px * var(--rd-fs)); }
+.vp-row > span:first-child { color: var(--muted); }
+.vp-row b { font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-weight: 600; white-space: nowrap; }
+.vp-bar { position: relative; height: 10px; border-radius: 5px; background: var(--panel-2); }
+.vp-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.vp-row.today .vp-bar i { background: #B07800; }
+[data-theme="dark"] .vp-row.today .vp-bar i { background: #E8B959; }
+.vp-bar em, .vp-key em { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); }
+.vp-key { position: relative; margin: 0; padding-left: 12px; color: var(--muted); font-size: calc(12.5px * var(--rd-fs)); }
+.vp-key em { left: 2px; top: 2px; bottom: 2px; }
+.vp-dl { font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-size: calc(12.5px * var(--rd-fs)); }
 .bb-scrim { position: fixed; inset: 0; z-index: 169; background: rgba(0, 0, 0, .28); }
 .bb-scrim[hidden] { display: none; }
 @media (max-width: 640px) {
+  .vp-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+  .vp-row .vp-bar { grid-column: 1 / -1; grid-row: 2; }
+  .bb-pop .bb-dl { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+  .bb-pop .bb-dl dd { overflow-wrap: anywhere; }
   .bb-pop { left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: 100%; max-height: 82dvh;
     border-radius: 18px 18px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); }
 }

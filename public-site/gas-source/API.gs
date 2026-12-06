@@ -306,7 +306,7 @@ function apiGetStockRecord(code) {
 }
 
 /* v243 個股警示的盤後基準（管理者 2026/12/04：首頁個股卡片也要在代號右邊標爆量／跳空）。
-   只給追蹤名單：市場、今天以前最後兩根日K的日期與高低收、最近 60 天的量（張，取整）；v244 加布林形態用的收盤序列。
+   只給追蹤名單：市場、今天以前最後兩根日K的日期與高低收、最近 60 天的量（股，取整；前端換成張）；v244 加布林形態用的收盤序列。
    Worker 每天約數次取一份放進快照，盤中自己向 MIS 抓報價；訪客的門檻在前端套用，所以這裡不判斷。 */
 function apiGetAlertBase() {
   var day = Utilities.formatDate(new Date(), TZ, 'yyyy/MM/dd'), out = { day: day, at: new Date().toISOString(), codes: {} };

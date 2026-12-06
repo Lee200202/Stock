@@ -35,7 +35,8 @@ const thin=[1,2,3].map(i=>({date:`2026/12/0${i}`,open:100,high:102,low:98,close:
 // v243：首頁卡片用 Worker 看板的精簡基準（前兩根高低收＋近 60 天量）重建日K，判斷要和面板用完整日K一致。
 {const s=src.indexOf('  function boardRows_'),e=src.indexOf('  function newerQuote_');eval(src.slice(s,e).replace('function boardRows_','global.boardRows_=function boardRows_'));
  const full=[...Array(8)].map((_,i)=>({date:`2026/11/2${i}`,open:100,high:102+i%3,low:98-i%2,close:100+i%2,volume:900+i*50}));
- const slim={r:full.slice(-2).map(r=>[r.date,r.high,r.low,r.close]),v:full.map(r=>r.volume)};
+ // API 看板 v 為股數；面板日 K 與即時報價為張。
+ const slim={r:full.slice(-2).map(r=>[r.date,r.high,r.low,r.close]),v:full.map(r=>r.volume*1000)};
  const P3={...P,gapPct:2,minLots:500,days:5};
  const cases=[Q({date:'2026/12/01',stamp:'2026/12/01 10:00:00',volume:1500,open:106,high:107,low:105.5}),
    Q({date:'2026/11/27',stamp:'2026/11/27 13:30:00',volume:3000,open:96,high:97,low:95})];

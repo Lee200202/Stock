@@ -76,6 +76,17 @@ assert.equal(ctx.bbPos_(-0.1).label, '下軌之下');
 assert.equal(ctx.bbAction_('all_down', 0.5), '中軌止盈：反彈到中軌附近先出場');
 assert.equal(ctx.bbAction_('all_down', 0.3), '下跌趨勢，不追');
 assert.equal(ctx.bbAction_('all_flat', 0.1), '下軌低吸');
+// v2.2 兩項口訣細化：只改動作文字，形態不變
+assert.equal(ctx.bbAction_('all_up', 0.9), '上軌減倉：分批獲利了結');
+assert.equal(ctx.bbAction_('all_up', 0.93, {sm: 0.0178, bwRatio: 1.15}), '上軌分批減倉（強勢沿軌，留底倉設移動停利）');
+assert.equal(ctx.bbAction_('all_up', 0.93, {sm: 0.015, bwRatio: 1.15}), '上軌減倉：分批獲利了結');
+assert.equal(ctx.bbAction_('all_up', 0.93, {sm: 0.02, bwRatio: 0.98}), '上軌減倉：分批獲利了結');
+assert.equal(ctx.bbAction_('all_up', 0.5, {sm: 0.02, bwRatio: 1.2}), '中軌建倉：回到中軌附近可分批布局');
+assert.equal(ctx.bbAction_('open_down', -0.04, {bw: 0.477}), '急殺末端超賣，提防反抽（勿追空）');
+assert.equal(ctx.bbAction_('open_down', 0.05, {bw: 0.30}), '急殺末端超賣，提防反抽（勿追空）');
+assert.equal(ctx.bbAction_('open_down', 0.06, {bw: 0.40}), '空頭訊號，離場保本');
+assert.equal(ctx.bbAction_('open_down', -0.1, {bw: 0.29}), '空頭訊號，離場保本');
+assert.equal(ctx.bbAction_('open_down', -0.1), '空頭訊號，離場保本');
 
 // 開口啟動日（T3）：收口後收盤突破上軌、帶寬轉寬
 const sq = range(60, i => 100 + (i % 2 ? 1 : -1) * Math.max(0.05, 6 * Math.pow(0.93, i)));

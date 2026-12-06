@@ -543,12 +543,12 @@
     <div class="detail-head">
       <div class="quotehead" style="margin:0;">
         <div>
-          <!-- v242：警示標在代號右邊（管理者 2026/12/04）。按一下展開判斷依據；項目與門檻在版面設定裡由訪客自己調。 -->
-          <div class="dcode-row"><div class="eyebrow" id="dCode">—</div><div class="qbadges" id="dBadges" role="group" aria-label="個股警示"></div></div>
+          <div class="dcode-row"><div class="eyebrow" id="dCode">—</div></div>
           <h2 id="dName">—</h2>
         </div>
         <div class="p" id="dPrice">—</div>
-        <div class="d" id="dChange">—</div>
+        <!-- v248：警示標移到收盤膠囊右邊，一個項目一顆橢圓（管理者 2026/12/06）。按一下展開判斷依據。 -->
+        <div class="dquote-row"><div class="d" id="dChange">—</div><div class="qbadges" id="dBadges" role="group" aria-label="個股警示"></div></div>
         <p class="qbadge-why" id="dBadgeWhy" hidden></p>
       </div>
       <button class="detail-close" id="detailClose" aria-label="關閉"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>

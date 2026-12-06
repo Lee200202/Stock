@@ -22,6 +22,9 @@ var BB_META = {
 var BB_ORDER = ['all_up', 'all_flat', 'all_down', 'open_up', 'squeeze', 'open_down'];
 var BB_DEF = { period: 20, mult: 2, lookback: 5, slopePct: 0.5, expandPct: 20, shrinkPct: 10 };
 var BB_DISCLAIMER = '依影片口訣整理，僅供觀察，不構成投資建議。';
+/* v2.2 口訣細化（管理者 2026/12/06，只改動作文字、不改形態）：本站 2017–2026 逐日資料三段期間都成立的兩項。
+   三線齊上碰上軌且中軌斜率 > 1.5%、帶寬不縮 → 分批減倉留底倉；開口向下且帶寬 ≥ 30%、%B ≤ 0.05 → 急殺末端超賣提醒。 */
+var BB_REFINE = { rideSlope: 0.015, rideBwRatio: 1.0, crashBw: 0.30, crashPctB: 0.05 };
 
 /** bars：由舊到新 [{close, high, low}]；只有最後一根會用到高低。回傳與 bars 等長，算不出的位置是 null。 */
 function bbSeries_(bars, period, mult) {
@@ -55,11 +58,15 @@ function bbPos_(pctB) {
   return { key: 'between', label: '軌道之間' };
 }
 
-/** 形態 × 位置 → 口訣動作。 */
-function bbAction_(key, pctB) {
+/** 形態 × 位置 → 口訣動作。m（可省略）：{ sm 中軌斜率, bwRatio 帶寬比, bw 帶寬 }，給兩項細化用。 */
+function bbAction_(key, pctB, m) {
+  m = m || {};
   if (key === 'all_up') {
     if (pctB >= 0.4 && pctB <= 0.6) { return '中軌建倉：回到中軌附近可分批布局'; }
-    if (pctB >= 0.8) { return '上軌減倉：分批獲利了結'; }
+    if (pctB >= 0.8) {
+      if (m.sm > BB_REFINE.rideSlope && m.bwRatio >= BB_REFINE.rideBwRatio) { return '上軌分批減倉（強勢沿軌，留底倉設移動停利）'; }
+      return '上軌減倉：分批獲利了結';
+    }
     return '持股，等回到中軌或碰到上軌再動作';
   }
   if (key === 'all_flat') {
@@ -74,7 +81,10 @@ function bbAction_(key, pctB) {
   }
   if (key === 'open_up') { return '多頭啟動訊號，順勢跟進'; }
   if (key === 'squeeze') { return '方向未明，觀望，等突破方向確定'; }
-  if (key === 'open_down') { return '空頭訊號，離場保本'; }
+  if (key === 'open_down') {
+    if (m.bw >= BB_REFINE.crashBw && pctB <= BB_REFINE.crashPctB) { return '急殺末端超賣，提防反抽（勿追空）'; }
+    return '空頭訊號，離場保本';
+  }
   return '';
 }
 
@@ -158,7 +168,7 @@ function bbEvaluate_(bars, opts) {
   var meta = key ? BB_META[key] : null;
   return {
     status: key ? 'matched' : 'none', key: key, name: meta ? meta.name : '', plain: meta ? meta.plain : '', tone: meta ? meta.tone : '',
-    action: key ? bbAction_(key, pctB) : '', pctB: pctB, pos: pos.label, posKey: pos.key, timing: timing, launch: launch,
+    action: key ? bbAction_(key, pctB, { sm: t.sm, bwRatio: 1 + t.bwChg, bw: cur.bw }) : '', pctB: pctB, pos: pos.label, posKey: pos.key, timing: timing, launch: launch,
     squeezeBefore: squeezed, tightBefore: tight,
     slopes: { upper: t.su, mid: t.sm, lower: t.sl }, bw: cur.bw, bwChg: t.bwChg,
     levels: { upper: cur.upper, mid: cur.mid, lower: cur.lower, close: last.close, high: hi, low: lo },

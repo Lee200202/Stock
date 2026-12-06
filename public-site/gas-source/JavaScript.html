@@ -505,6 +505,22 @@
     });
   })();
 
+  /* v247：左上角站名回到每日總覽。個股面板開著先關（關閉會 history.back()，等它走完再切），
+     技術說明的章節錨點一併清掉，避免章節路由又把畫面帶回去。 */
+  (function () {
+    var b = $('brandHome');
+    if (!b) { return; }
+    b.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) { return; }
+      e.preventDefault();
+      function home() {
+        if (location.hash) { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (x) {} }
+        activateTab('overview', document.querySelector('button.tab[data-tab="overview"]'));
+      }
+      if ($('detail') && $('detail').classList.contains('open') && typeof closeDetail === 'function') { closeDetail(); setTimeout(home, 350); } else { home(); }
+    });
+  })();
+
   /* 頂列的個股查詢。再按一次回到每日總覽——它是頂列的按鈕不是分頁，
      按下去沒有東西會亮著告訴你怎麼離開，所以自己要能切回去。 */
   (function () {
@@ -3220,9 +3236,10 @@ function restatesEarlier_(key, earlier) {
     var v = prefs.show && $('detail').classList.contains('open') && !badgeDayStale_(q) ? quoteBadgeView_(q, memo && memo.day, prefs) : { vol: null, gap: null };
     var items = badgeItems_(v, prefs);
     var open = box.dataset.open || '';
-    box.innerHTML = items.map(function (i) {
+    var pill = function (i) {
       return '<button type="button" class="qbadge ' + i.cls + '" data-badge="' + i.key + '" aria-expanded="' + (open === i.key) + '" aria-controls="dBadgeWhy">' + badgeLabelHtml_(i) + '</button>';
-    }).join('') + panelBollHtml_();
+    };
+    box.innerHTML = items.filter(function (i) { return i.key !== 'vol'; }).map(pill).join('') + panelBollHtml_() + items.filter(function (i) { return i.key === 'vol'; }).map(pill).join('');
     var shown = items.filter(function (i) { return i.key === open; })[0];
     why.innerHTML = shown ? (shown.gap ? gapRangeHtml_(shown.gap) : '') + '<span class="qb-explanation">' + esc(shown.why) + '</span>' : '';
     why.hidden = !shown;
@@ -3238,7 +3255,7 @@ function restatesEarlier_(key, earlier) {
     return g.fillState === 'filled' ? '已回補' : g.fillState === 'partial' ? '部分回補' : '未回補';
   }
   function badgeLabelHtml_(item) {
-    return '<span class="qb-main">' + esc(item.text) + '</span>' + (item.rangeText ? '<span class="qb-range">' + esc(item.rangeText) + '</span>' : '');
+    return '<span class="qb-main">' + esc(item.text) + '</span>';
   }
   function gapRangeHtml_(g) {
     var amount = Math.max(0, Math.min(100, g.fillPct)), state = gapFillLabel_(g);
@@ -3256,21 +3273,23 @@ function restatesEarlier_(key, earlier) {
     if (prefs.both && !(volHit && gapHit)) { volHit = gapHit = false; }
     if (volHit && prefs.vol) {
       var x = v.vol, times = x.ratio.toFixed(1) + ' 倍';
-      items.push({ key: 'vol', cls: 'qb-vol', text: '爆量 ' + times, why: (x.final
+      items.push({ key: 'vol', cls: 'qb-vol', text: '爆量', why: (x.final
         ? '全日成交 ' + fmtLots(x.vol) + ' 張，是近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張的 ' + times
         : (x.clock ? x.clock + ' ' : '') + '累計 ' + fmtLots(x.vol) + ' 張，依盤中量分布估全日約 ' + fmtLots(x.est) + ' 張，是近 ' + x.days + ' 日均量 ' + fmtLots(x.avg) + ' 張的 ' + times + '（盤中估算）')
         + '；門檻 ' + prefs.mult + ' 倍' + (x.minLots ? '、累計至少 ' + fmtLots(x.minLots) + ' 張' : '') + '。' });
     }
     if (gapHit && prefs.gap) {
       var g = v.gap, up = g.dir === 'up', gp = (g.pct > 0 ? '+' : '') + g.pct.toFixed(1) + '%';
-      items.push({ key: 'gap', cls: 'qb-gap ' + (g.open ? (up ? 'up' : 'down') : 'qb-filled'),
-        text: (g.open ? (up ? '向上跳空 ' : '向下跳空 ') : '跳空已回補 ') + gp,
-        gap: g, rangeText: '缺口 ' + fmtPx(g.lower) + '–' + fmtPx(g.upper) + ' · ' + gapFillLabel_(g),
-        why: (g.open
+      /* v247（管理者 2026/12/06）：標記只寫四個字、不寫數字；跳空與缺口拆成兩顆，數字留在點開後的說明。
+         由左到右：跳空、缺口、布林，爆量排最後。顏色：跳空藍、缺口紫、布林紅綠灰、爆量琥珀，不和漲跌紅綠混用。 */
+      var gapWhy = (g.open
           ? (up ? '今日最低 ' + fmtPx(g.l) + ' 高於昨日最高 ' + fmtPx(g.yh) : '今日最高 ' + fmtPx(g.h) + ' 低於昨日最低 ' + fmtPx(g.yl)) + (g.fillState === 'partial' ? '，缺口已部分回補，尚未全補。' : '，缺口尚未回補。')
           : (up ? '開盤 ' + fmtPx(g.o) + ' 高於昨日最高 ' + fmtPx(g.yh) + '，盤中最低 ' + fmtPx(g.l) : '開盤 ' + fmtPx(g.o) + ' 低於昨日最低 ' + fmtPx(g.yl) + '，盤中最高 ' + fmtPx(g.h)) + ' 已回到昨日區間。')
           + '開盤 ' + fmtPx(g.o) + ' 距昨收 ' + fmtPx(g.ref) + ' ' + gp + '，門檻 ' + prefs.gapPct + '%。'
-          + (g.adjusted ? '昨日高低點已依除權息參考價調整。' : '') });
+          + (g.adjusted ? '昨日高低點已依除權息參考價調整。' : '');
+      items.unshift({ key: 'fill', cls: 'qb-fill' + (g.fillState === 'filled' ? ' done' : ''), text: g.fillState === 'filled' ? '缺口已補' : '缺口未補', gap: g,
+        why: '開盤缺口 ' + fmtPx(g.lower) + '–' + fmtPx(g.upper) + '，' + gapFillLabel_(g) + (g.fillState === 'filled' ? '。' : '，未補區間 ' + fmtPx(g.remainingLower) + '–' + fmtPx(g.remainingUpper) + '。') });
+      items.unshift({ key: 'gap', cls: 'qb-gap ' + (up ? 'up' : 'down'), text: up ? '向上跳空' : '向下跳空', gap: g, why: gapWhy });
     }
     return items;
   }
@@ -3301,17 +3320,14 @@ function restatesEarlier_(key, earlier) {
     var prefs = badgePrefs_(), board = prefs.show ? ALERT_BOARD : null;
     Object.keys(BB_POP).forEach(function (k) { if (k.charAt(0) === 'c') { delete BB_POP[k]; } });
     cells.forEach(function (el) {
-      var code = el.dataset.alert, html = '';
+      var code = el.dataset.alert, html = '', items = [];
       var base = board && board.base && board.base.codes ? board.base.codes[code] : null;
       if (base) {
         var q = newerQuote_(board.quotes && board.quotes[code], displayedQuotes[code]);
-        if (q && !badgeDayStale_(q)) {
-          html = badgeItems_(quoteBadgeView_(q, boardRows_(base), prefs), prefs).map(function (i) {
-            return '<span class="qbadge qb-card ' + i.cls + '" title="' + esc(i.why) + '">' + badgeLabelHtml_(i) + '</span>';
-          }).join('');
-        }
+        if (q && !badgeDayStale_(q)) { items = badgeItems_(quoteBadgeView_(q, boardRows_(base), prefs), prefs); }
       }
-      html += cardBollHtml_(code);
+      var card = function (i) { return '<span class="qbadge qb-card ' + i.cls + '" title="' + esc(i.why) + '">' + badgeLabelHtml_(i) + '</span>'; };
+      html = items.filter(function (i) { return i.key !== 'vol'; }).map(card).join('') + cardBollHtml_(code) + items.filter(function (i) { return i.key === 'vol'; }).map(card).join('');
       if (el.innerHTML !== html) { el.innerHTML = html; }
     });
   }

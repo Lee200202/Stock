@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-05T18:03:50.733258+00:00",
+  "at": "2026-12-06T08:55:06.248766+00:00",
   "main": {
-    "allocatedCells": 6730268,
+    "allocatedCells": 6731756,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 3269732,
-    "publishedCellUtilization": 0.336513,
+    "remainingCellsToProjectThreshold": 3268244,
+    "publishedCellUtilization": 0.336588,
     "tabs": [
       {
         "name": "小時K",
@@ -27,15 +27,15 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 21875,
+        "rows": 21931,
         "columns": 26,
-        "cells": 568750
+        "cells": 570206
       },
       {
         "name": "股票對照表",
-        "rows": 1998,
+        "rows": 1999,
         "columns": 26,
-        "cells": 51948
+        "cells": 51974
       },
       {
         "name": "逐字稿判讀稽核",
@@ -213,9 +213,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4307,
+        "rows": 4308,
         "columns": 6,
-        "cells": 25842
+        "cells": 25848
       },
       {
         "name": "影片清單",
@@ -284,7 +284,7 @@
         "cells": 5990
       }
     ],
-    "dateColumnReadSeconds": 0.852,
+    "dateColumnReadSeconds": 0.993,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -317,13 +317,13 @@
       {
         "name": "使用紀錄",
         "rowsByDate": {
-          "2026-11-26": 134,
           "2026-11-27": 16,
           "2026-11-30": 16,
           "2026-12-01": 21,
           "2026-12-02": 16,
           "2026-12-03": 62,
-          "2026-12-04": 576
+          "2026-12-04": 576,
+          "2026-12-06": 56
         }
       }
     ],
@@ -344,15 +344,15 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.0002,
-      "netGrowthCells": 6,
-      "cellsPerDay": 6.0,
-      "daysToProjectRotationThreshold": 545039.32,
-      "daysToPublishedCellLimit": 2211962.85,
+      "sampleDays": 1.6191,
+      "netGrowthCells": 1494,
+      "cellsPerDay": 922.74,
+      "daysToProjectRotationThreshold": 3541.87,
+      "daysToPublishedCellLimit": 14379.11,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.0002,
+      "sampleDays": 1.6191,
       "netGrowthCells": 0,
       "cellsPerDay": 0.0,
       "daysToProjectRotationThreshold": null,

@@ -55,7 +55,7 @@ function bbPos_(pctB) {
   return { key: 'between', label: '軌道之間' };
 }
 
-/** 形態 × 位置 → 口訣動作（Q9）。 */
+/** 形態 × 位置 → 口訣動作。 */
 function bbAction_(key, pctB) {
   if (key === 'all_up') {
     if (pctB >= 0.4 && pctB <= 0.6) { return '中軌建倉：回到中軌附近可分批布局'; }
@@ -117,7 +117,7 @@ function bbNearest_(t) {
 }
 
 /**
- * 最後一根的布林形態與口訣（規格第 0 節：Q4 斜率、Q5 寬度優先、R1 放寬、Q7 位置、Q9 動作、T1–T3 時機）。
+ * 最後一根的布林形態與口訣：斜率、寬度優先、齊上齊跌看中軌、位置、口訣動作、觸及時機。
  * bars 由舊到新；opts 見 BB_DEF。回傳 status：matched／none／insufficient。
  */
 function bbEvaluate_(bars, opts) {
@@ -142,7 +142,7 @@ function bbEvaluate_(bars, opts) {
     timing.push({ kind: key === 'all_flat' ? 'low_buy' : 'low_bet', text: key === 'all_flat' ? '今日最低觸及下軌，符合下軌低吸時機' : '今日最低觸及下軌，符合下軌博弈時機' });
   }
   if (key === 'all_down' && hi >= cur.mid * 0.995) { timing.push({ kind: 'mid_exit', text: '今日最高觸及中軌，符合中軌止盈時機' }); }
-  /* T3 開口啟動日：收口剛結束（近 5 日出現過持續收口，或昨天帶寬在近 120 日最窄的 20%）＋收盤出軌＋帶寬比昨天寬。 */
+  /* 開口啟動日：收口剛結束（近 5 日出現過持續收口，或昨天帶寬在近 120 日最窄的 20%）＋收盤出軌＋帶寬比昨天寬。 */
   var y = s[i - 1], launch = '', squeezed = false, tight = false, k;
   for (k = i - 5; k <= i - 1; k++) { var a = k >= 0 ? bbShapeAt_(s, k, o) : null; if (a && a.key === 'squeeze') { squeezed = true; } }
   if (y && i - 120 >= 0 && s[i - 120]) {

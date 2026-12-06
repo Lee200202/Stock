@@ -75,6 +75,7 @@
   var BOLL_KEY = 'zzBoll', BOLL_DEF = { show: 'off', tf: 'day', period: '20', mult: '2', lookback: '5', slope: '0.5', expand: '20', shrink: '10',
     label: 'name', timing: 'off', panel: 'on', card: 'on', s_all_up: 'on', s_all_flat: 'on', s_all_down: 'on', s_open_up: 'on', s_squeeze: 'on', s_open_down: 'on' };
   var BOLL_NUM = { period: [5, 60, 0], mult: [1, 4, 1], lookback: [2, 20, 0], slope: [0.1, 5, 1], expand: [5, 100, 0], shrink: [5, 60, 0] };
+  var BOLL_TIP_KEY = 'zzBollTipSeen', bollAdv = false;
   var BOLL_PRESETS = [['20,2', '標準 20 / 2.0'], ['10,1.9', '短線 10 / 1.9'], ['50,2.1', '波段 50 / 2.1']];
 
   function read(k) {
@@ -191,6 +192,13 @@
     '<div class="setmenu-h setmenu-sub" id="badgeSettingsTitle">個股警示</div>' +
     seg('b-show', '爆量／跳空警示', [['off', '關閉'], ['on', '開啟']]) +
     seg('bb-show', '布林形態', [['off', '關閉'], ['on', '開啟']]) +
+    /* v246 新手一鍵：開啟就用標準 20 日、2 倍，參數全收進「進階參數」；第一次開啟時給一句看法提示，按「我知道了」後不再出現。 */
+    '<div class="bb-quick" id="bollQuick" hidden>' +
+      '<p class="bb-tip" id="bollTip" hidden><span>淺紅偏強、淺綠偏弱、淺灰整理；標記前有小圓點，代表今天剛碰到口訣的關鍵軌道。點標記看白話說明。</span>' +
+        '<button type="button" class="act ghost" id="bollTipOk">我知道了</button></p>' +
+      '<div class="bb-quick-row"><span class="bb-quick-now" id="bollNow"></span>' +
+        '<button type="button" class="act ghost bb-adv-btn" id="bollAdvBtn" aria-expanded="false" aria-controls="bollSettingsColumn">進階參數</button></div>' +
+    '</div>' +
     '<p class="txset-hint">設定會記在此瀏覽器。字距與行距只調整長文。</p>' +
     '</div><div class="set-col set-col-alerts" id="badgeSettingsColumn" hidden>' +
     /* v240：個股面板的爆量／跳空警示（管理者 2026/12/04：訪客各自調整，預設關閉）。
@@ -214,9 +222,9 @@
       seg('b-filled', '跳空回補後', [['show', '仍標示'], ['hide', '不標示']]) +
       '<p class="txset-hint">盤中依目前累計量估算全日量；報價約每 5 分鐘更新。新的交易日開盤後先清空，等當天報價再重算。</p>' +
     '</div></div>' +
-    /* v244 第三欄：布林形態。開啟後設定視窗再往右伸展一欄（最多三欄），窄螢幕改成往下接。 */
+    /* v244 第三欄：布林形態。v246 起只在按了「進階參數」後才展開（最多三欄），窄螢幕改成往下接。 */
     '<div class="set-col set-col-alerts set-col-boll" id="bollSettingsColumn" hidden>' +
-    '<div class="setmenu-h setmenu-sub">布林形態</div>' +
+    '<div class="setmenu-h setmenu-sub">布林進階參數</div>' +
     seg('bb-tf', 'K 線週期', [['day', '日 K'], ['week', '週 K']]) +
     seg('bb-preset', '快捷參數', BOLL_PRESETS) +
     '<div class="txset-row"><span class="txset-l">標示形態</span><span class="oval-toggles bb-shapes">' +
@@ -229,13 +237,13 @@
       '<button type="button" class="oval-toggle" data-btg="panel" aria-pressed="false">個股面板</button>' +
       '<button type="button" class="oval-toggle" data-btg="card" aria-pressed="false">首頁與紀錄卡片</button>' +
     '</span></div>' +
-    '<details class="bb-adv"><summary>進階門檻</summary><div class="bb-adv-grid">' +
+    '<div class="txset-row bb-adv-h"><span class="txset-l">細部門檻</span></div><div class="bb-adv-grid">' +
       [['period', '均線週期', '根', 'numeric', 1], ['mult', '標準差倍數', '倍', 'decimal', 0.1], ['lookback', '斜率回看', '根', 'numeric', 1],
        ['slope', '方向門檻', '%', 'decimal', 0.1], ['expand', '開口擴大', '%', 'numeric', 1], ['shrink', '收口縮小', '%', 'numeric', 1]].map(function (x) {
         var r = BOLL_NUM[x[0]];
         return '<label class="bb-num"><span>' + x[1] + '</span><span class="num-field"><input type="number" data-bbnum="' + x[0] + '" inputmode="' + x[3] +
           '" min="' + r[0] + '" max="' + r[1] + '" step="' + x[4] + '"><span>' + x[2] + '</span></span></label>';
-      }).join('') + '</div></details>' +
+      }).join('') + '</div>' +
     '<div class="bb-actions"><button type="button" class="act ghost" id="bollReset">恢復布林預設</button>' +
       '<button type="button" class="act ghost" id="bollGuide">規則說明</button></div>' +
     '<p class="txset-hint">盤中以目前價格當作暫定收盤；開盤前沿用前一交易日。大盤不標。</p>' +
@@ -262,10 +270,18 @@
     });
     box.querySelectorAll('.oval-toggle[data-btg]').forEach(function (b) { b.setAttribute('aria-pressed', String(bv(b.dataset.btg) === 'on')); });
     var bollOn = bv('show') === 'on', bcol = document.getElementById('bollSettingsColumn');
-    if (bcol) { bcol.hidden = !bollOn; }
-    menu.classList.toggle('has-boll-settings', bollOn);
-    var bollButton = box.querySelector('[data-k="bb-show"][data-v="on"]');
-    if (bollButton) { bollButton.setAttribute('aria-controls', 'bollSettingsColumn'); bollButton.setAttribute('aria-expanded', String(bollOn)); }
+    var bollCol = bollOn && bollAdv;
+    if (!bollOn) { bollAdv = false; bollCol = false; }
+    if (bcol) { bcol.hidden = !bollCol; }
+    menu.classList.toggle('has-boll-settings', bollCol);
+    var quick = document.getElementById('bollQuick'), tip = document.getElementById('bollTip'), advBtn = document.getElementById('bollAdvBtn'), now = document.getElementById('bollNow');
+    if (quick) { quick.hidden = !bollOn; }
+    if (tip) { tip.hidden = !bollOn || read(BOLL_TIP_KEY) === '1'; }
+    if (advBtn) { advBtn.setAttribute('aria-expanded', String(bollCol)); advBtn.textContent = bollCol ? '收起進階參數' : '進階參數'; }
+    if (now) {
+      var custom = Object.keys(boll).some(function (key) { return key !== 'show'; });
+      now.textContent = custom ? '使用自訂參數（' + (bv('tf') === 'week' ? '週 K ' : '日 K ') + bv('period') + ' 日、' + Number(bv('mult')).toFixed(1) + ' 倍）' : '使用標準參數：日 K 20 日、2 倍';
+    }
     box.querySelectorAll('input[data-bbnum]').forEach(function (inp) {
       if (document.activeElement !== inp) { inp.value = bv(inp.dataset.bbnum); }
     });
@@ -274,7 +290,7 @@
     if (opts) { opts.hidden = !enabled; }
     if (col) { col.hidden = !enabled; }
     menu.classList.toggle('has-alert-settings', enabled);
-    menu.setAttribute('data-cols', String(1 + (enabled ? 1 : 0) + (bv('show') === 'on' ? 1 : 0)));
+    menu.setAttribute('data-cols', String(1 + (enabled ? 1 : 0) + (bollCol ? 1 : 0)));
     var showButton = box.querySelector('[data-k="b-show"][data-v="on"]');
     if (showButton) { showButton.setAttribute('aria-controls', 'badgeSettingsColumn'); showButton.setAttribute('aria-expanded', String(enabled)); }
     box.querySelectorAll('input[data-num]').forEach(function (inp) {
@@ -361,6 +377,14 @@
       }
       saveBoll(); paint(); notify('boll');
     });
+  });
+  document.getElementById('bollAdvBtn').addEventListener('click', function () {
+    bollAdv = !bollAdv; paint();
+    if (bollAdv && window.matchMedia('(min-width: 1100px)').matches) { menu.scrollTop = 0; }
+  });
+  document.getElementById('bollTipOk').addEventListener('click', function () {
+    write(BOLL_TIP_KEY, '1'); paint();
+    var b = document.getElementById('bollAdvBtn'); if (b) { b.focus(); }
   });
   document.getElementById('bollReset').addEventListener('click', function () {
     var on = boll.show;

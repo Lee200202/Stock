@@ -5563,9 +5563,16 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
    設定第三欄、代號右側霧面膠囊、詳情浮層（桌機）／底部抽屜（手機）、K 線圖例旁的形態名稱。
    多頭淺紅、空頭淺綠、中性淺灰，比爆量／跳空的框線略淡。900px 以下不用背景模糊（v107 捲動卡頓）。 */
 .bb-shapes .oval-toggle { flex: 1 1 calc(33.333% - 8px); padding-inline: 10px; }
-.bb-adv { margin: 4px 0 12px; border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 0 12px; }
-.bb-adv > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: calc(15.5px * var(--rd-fs)); font-weight: 600; color: var(--ink); }
-.bb-adv[open] > summary { border-bottom: 1px solid var(--rule); margin-bottom: 10px; }
+/* v246 新手一鍵：開關下方一行目前參數＋「進階參數」膠囊；第一次開啟的看法提示可關閉。 */
+.bb-quick { margin: 2px 0 10px; }
+.bb-quick-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.bb-quick-now { color: var(--muted); font-size: calc(14px * var(--rd-fs)); }
+.bb-adv-btn { min-height: 40px; border-radius: var(--r-pill); }
+.bb-tip { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 4px 0 10px; padding: 10px 12px;
+  border-left: 3px solid var(--beam); border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--panel-2); font-size: calc(14px * var(--rd-fs)); line-height: 1.7; }
+.bb-tip[hidden] { display: none; }
+.bb-tip .act { min-height: 40px; }
+.bb-adv-h { margin-top: 6px; }
 .bb-adv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(150px * var(--rd-fs)), 1fr)); gap: 10px 14px; padding-bottom: 12px; }
 .bb-num { display: flex; flex-direction: column; gap: 4px; font-size: calc(14.5px * var(--rd-fs)); color: var(--muted); font-weight: 600; }
 .bb-num .num-field input { width: 5.5em; }
@@ -5580,6 +5587,10 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 [data-theme="dark"] .qbadge.qb-bb.flat { --qb: #B8C2BD; --qb-bg: rgba(241, 244, 242, .08); --qb-bd: rgba(241, 244, 242, .18); }
 .qbadge.qb-bb.qb-card { cursor: pointer; }
 .qb-bb .qb-tag { margin-left: 6px; font-size: .86em; font-weight: 500; opacity: .8; }
+.qbadge.qb-bb { display: inline-flex; align-items: center; }
+.qbadge.qb-bb .qb-main { display: inline; }
+.qb-bb .qb-dot { display: inline-block; width: 5px; height: 5px; margin-right: 6px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.qb-bb .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .bb-pop { position: fixed; z-index: 170; width: min(calc(380px * var(--rd-fs)), calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box;
   padding: 18px 20px; border-radius: 16px; background: var(--panel); color: var(--ink); border: 1px solid var(--rule);
@@ -5589,12 +5600,20 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 }
 [data-theme="dark"] .bb-pop { box-shadow: 0 18px 42px rgba(0, 0, 0, .45); }
 .bb-pop[hidden] { display: none; }
-.bb-pop-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 56px 4px 0; }
+.bb-pop-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 2px; }
 .bb-pop-h b { font-size: calc(18px * var(--rd-fs)); }
 .bb-pop-h span { color: var(--muted); }
 .bb-pop-x { position: absolute; top: 8px; right: 8px; min-width: 44px; height: 40px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font: inherit; font-size: calc(14px * var(--rd-fs)); cursor: pointer; }
 .bb-pop-x:hover { background: var(--panel-2); color: var(--ink); }
-.bb-pop-meta { color: var(--muted); font-size: calc(13px * var(--rd-fs)); margin: 0 0 6px; }
+.bb-pop-meta { color: var(--muted); font-size: calc(13px * var(--rd-fs)); margin: 0 56px 4px 0; }
+.bb-pop-plain { margin: 6px 0 4px; font-size: calc(16px * var(--rd-fs)); font-weight: 600; line-height: 1.6; }
+.bb-meter-h { margin: 0; font-size: calc(13.5px * var(--rd-fs)); color: var(--muted); }
+.bb-meter-h b { color: var(--ink); font-weight: 600; }
+.bb-act { font-weight: 600; }
+.bb-quiet { color: var(--muted); }
+.bb-calc { margin: 12px 0 0; font-size: calc(13.5px * var(--rd-fs)); }
+.bb-calc > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; font-weight: 600; color: var(--ink); }
+.bb-calc .bb-dl { padding: 4px 0 2px; font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-size: calc(12.5px * var(--rd-fs)); }
 .bb-meter { margin: 12px 0 14px; }
 .bb-meter-track { position: relative; height: 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--rule); margin: 10px 8px 8px; }
 .bb-meter-mid { position: absolute; left: 50%; top: -5px; width: 2px; height: 16px; margin-left: -1px; background: var(--muted); }
@@ -5620,7 +5639,22 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .lg-bbshape { font-family: "Noto Sans TC", sans-serif; font-size: calc(12.5px * var(--rd-fs)); color: var(--muted); white-space: nowrap; }
 .lg-bbshape b { color: var(--ink); font-weight: 600; }
 /* 技術說明第 26 章（v245）：六種形態的模擬走勢與買賣標準表。K 棒漲紅跌綠；買點實心圓在 K 棒下方、賣點空心圓在上方，各附文字。 */
-.bb-sim-tools { margin-top: 0; }
+.bb-shape-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 18px; }
+#tech-bollinger .bb-shape-grid button { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; min-height: 64px; margin: 0;
+  padding: 10px 16px; text-align: left; border: 1px solid var(--rule); border-radius: 14px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer;
+  box-shadow: none; transition: border-color .15s, background-color .15s; }
+#tech-bollinger .bb-shape-grid button:hover { border-color: var(--beam); }
+#tech-bollinger .bb-shape-grid button[aria-pressed="true"] { border-color: var(--beam); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--beam); }
+#tech-bollinger .bb-shape-grid .bb-mini { flex: 0 0 auto; width: 84px; height: 40px; color: var(--muted); }
+#tech-bollinger .bb-shape-grid button[aria-pressed="true"] .bb-mini { color: var(--beam); }
+#tech-bollinger .bb-shape-grid span { display: flex; flex-direction: column; line-height: 1.4; }
+#tech-bollinger .bb-shape-grid b { font-size: calc(15px * var(--rd-fs)); }
+#tech-bollinger .bb-shape-grid small { color: var(--muted); font-size: calc(13px * var(--rd-fs)); }
+.bb-sim-result p { margin: 0; }
+.bb-sim-result p + p { margin-top: 6px; }
+.bb-sim-result b { margin-right: 10px; }
+@media (max-width: 900px) { .bb-shape-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .bb-shape-grid { gap: 8px; } #tech-bollinger .bb-shape-grid button { flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; } #tech-bollinger .bb-shape-grid .bb-mini { width: 72px; height: 34px; } }
 .bb-sim-fig { margin: 0 0 14px; }
 .bb-sim-svg { display: block; width: 100%; height: auto; max-height: 420px; overflow: visible; }
 .bb-sim-panel.is-off { display: none; }

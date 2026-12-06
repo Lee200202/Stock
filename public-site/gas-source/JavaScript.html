@@ -3319,7 +3319,7 @@ function restatesEarlier_(key, earlier) {
   /* v244 布林通道形態（管理者 2026/12/06 規格，docs/布林通道形態/規格.md）。
      預設關閉；開了才標，大盤不標。個股面板用已載入的日K（與圖上同一套價格），首頁與紀錄卡片用 Worker 警示看板附帶的收盤序列。
      盤中把目前報價當作暫定收盤（標「盤中暫定」）；開盤前沿用前一交易日的形態，不清空。
-     BB-CORE 段落與 Bollinger.gs 一字不差（scripts/check_bollinger_core.cjs 比對）。 */
+     BB-CORE 段落與 Bollinger.gs 一字不差（scripts/check_bollinger_core.mjs 比對）。 */
 /* BB-CORE-BEGIN */
 var BB_META = {
   open_up: { name: '開口向上', plain: '擴張轉多', tone: 'bull' },
@@ -3365,7 +3365,7 @@ function bbPos_(pctB) {
   return { key: 'between', label: '軌道之間' };
 }
 
-/** 形態 × 位置 → 口訣動作（Q9）。 */
+/** 形態 × 位置 → 口訣動作。 */
 function bbAction_(key, pctB) {
   if (key === 'all_up') {
     if (pctB >= 0.4 && pctB <= 0.6) { return '中軌建倉：回到中軌附近可分批布局'; }
@@ -3427,7 +3427,7 @@ function bbNearest_(t) {
 }
 
 /**
- * 最後一根的布林形態與口訣（規格第 0 節：Q4 斜率、Q5 寬度優先、R1 放寬、Q7 位置、Q9 動作、T1–T3 時機）。
+ * 最後一根的布林形態與口訣：斜率、寬度優先、齊上齊跌看中軌、位置、口訣動作、觸及時機。
  * bars 由舊到新；opts 見 BB_DEF。回傳 status：matched／none／insufficient。
  */
 function bbEvaluate_(bars, opts) {
@@ -3452,7 +3452,7 @@ function bbEvaluate_(bars, opts) {
     timing.push({ kind: key === 'all_flat' ? 'low_buy' : 'low_bet', text: key === 'all_flat' ? '今日最低觸及下軌，符合下軌低吸時機' : '今日最低觸及下軌，符合下軌博弈時機' });
   }
   if (key === 'all_down' && hi >= cur.mid * 0.995) { timing.push({ kind: 'mid_exit', text: '今日最高觸及中軌，符合中軌止盈時機' }); }
-  /* T3 開口啟動日：收口剛結束（近 5 日出現過持續收口，或昨天帶寬在近 120 日最窄的 20%）＋收盤出軌＋帶寬比昨天寬。 */
+  /* 開口啟動日：收口剛結束（近 5 日出現過持續收口，或昨天帶寬在近 120 日最窄的 20%）＋收盤出軌＋帶寬比昨天寬。 */
   var y = s[i - 1], launch = '', squeezed = false, tight = false, k;
   for (k = i - 5; k <= i - 1; k++) { var a = k >= 0 ? bbShapeAt_(s, k, o) : null; if (a && a.key === 'squeeze') { squeezed = true; } }
   if (y && i - 120 >= 0 && s[i - 120]) {
@@ -3556,11 +3556,24 @@ function bbEvaluate_(bars, opts) {
   function bollBadgeHtml_(code, res, prefs, card) {
     var r = res.r, id = (card ? 'c' : 'p') + code;
     BB_POP[id] = res;
-    return '<button type="button" class="qbadge qb-bb ' + r.tone + (card ? ' qb-card' : '') + '" data-bb="' + esc(id) + '" data-code="' + esc(code) + '" aria-haspopup="dialog"' +
-      ' title="' + esc((prefs.plain ? r.name : r.plain) + '：' + r.action) + '">' +
-      '<span class="qb-main">' + esc(prefs.plain ? r.plain : r.name) + '</span></button>';
+    /* v246：今天剛碰到口訣時機時，文字左邊加一顆 5px 圓點（標記不變寬太多，一眼看出今天有變化）。 */
+    var hit = r.timing && r.timing.length > 0;
+    return '<button type="button" class="qbadge qb-bb ' + r.tone + (card ? ' qb-card' : '') + (hit ? ' has-timing' : '') + '" data-bb="' + esc(id) + '" data-code="' + esc(code) + '" aria-haspopup="dialog"' +
+      ' title="' + esc((prefs.plain ? r.name : r.plain) + '：' + r.action + (hit ? '（今天剛碰到口訣時機）' : '')) + '">' +
+      (hit ? '<span class="qb-dot" aria-hidden="true"></span>' : '') +
+      '<span class="qb-main">' + esc(prefs.plain ? r.plain : r.name) + '</span>' +
+      (hit ? '<span class="sr-only">，今天剛碰到口訣時機</span>' : '') + '</button>';
   }
-  function bollParamText_(o, week) { return (week ? '週K ' : '日K ') + o.period + ' / ' + Number(o.mult).toFixed(1); }
+  /* v246 說明視窗第一句：形態 × 位置的白話，三秒看懂這檔現在的狀態。 */
+  var BB_LINE = { open_up: '整理後波動放大、上下軌張開，偏強啟動', open_down: '波動放大、上下軌張開，偏弱轉空',
+    squeeze: '波動連續收斂、上下軌靠攏，方向還沒表態', all_up: '三條線一起往上，屬上升通道',
+    all_down: '三條線一起往下，屬下降通道', all_flat: '三條線走平，在區間裡來回' };
+  var BB_POS_LINE = { above: '收盤站上上軌', nearUp: '目前靠近上軌', nearMid: '目前在中軌附近', between: '目前在軌道之間', nearLow: '目前靠近下軌', below: '收盤跌破下軌' };
+  function bollPlainLine_(r, prov) {
+    var pos = BB_POS_LINE[r.posKey] || '';
+    if (prov) { pos = pos.replace('收盤', '目前價格'); }
+    return (BB_LINE[r.key] || r.plain) + (pos ? '，' + pos : '') + '。';
+  }
   function closeBollPop_() {
     var pop = $('bbPop'), scrim = $('bbScrim');
     if (pop && !pop.hidden) {
@@ -3583,18 +3596,26 @@ function bbEvaluate_(bars, opts) {
     var code = anchor.dataset.code, row = anchor.closest('tr'), nm = row && row.querySelector('.sk-name') ? row.querySelector('.sk-name').textContent.replace(/[\s›>]+$/, '') : (code === currentCode ? $('dName').textContent : '');
     var dot = Math.max(-4, Math.min(104, r.pctB * 100));
     pop.setAttribute('aria-label', '布林形態：' + r.name);
+    /* v246 白話優先：一句話 → 位置尺 → 口訣重點與今日時機 → 計算數字（收合）→ 價格基準與免責句。 */
+    var lb = r.opts && r.opts.lookback ? r.opts.lookback : 5;
     pop.innerHTML = '<button type="button" class="bb-pop-x" id="bbPopX">關閉</button>' +
+      '<p class="bb-pop-meta">' + esc((nm ? nm + ' ' : '') + code + '　' + res.info.stamp) + '</p>' +
       '<div class="bb-pop-h"><b>' + esc(r.name) + '</b><span>' + esc(r.plain) + '</span></div>' +
-      '<p class="bb-pop-meta">' + esc((nm ? nm + ' ' : '') + code + '　' + bollParamText_(r.opts, prefs.week) + '　' + res.info.stamp) + '</p>' +
-      '<div class="bb-meter" role="img" aria-label="' + esc('收盤 ' + fmtPx(L.close) + '，位於' + r.pos) + '">' +
+      '<p class="bb-pop-plain">' + esc(bollPlainLine_(r, res.info.prov)) + '</p>' +
+      '<div class="bb-meter" role="img" aria-label="' + esc((res.info.prov ? '目前價格 ' : '收盤 ') + fmtPx(L.close) + '，位於' + r.pos) + '">' +
+        '<p class="bb-meter-h">目前價格位置：<b>' + esc(r.pos) + '</b></p>' +
         '<div class="bb-meter-track"><span class="bb-meter-mid"></span><span class="bb-meter-dot" style="left:' + dot.toFixed(1) + '%"></span></div>' +
-        '<div class="bb-meter-labels"><span>下軌 ' + fmtPx(L.lower) + '</span><span>中軌 ' + fmtPx(L.mid) + '</span><span>上軌 ' + fmtPx(L.upper) + '</span></div></div>' +
-      '<dl class="bb-dl"><dt>' + (res.info.prov ? '暫定收盤' : '收盤') + '</dt><dd>' + fmtPx(L.close) + '</dd>' +
-        '<dt>位置</dt><dd>' + esc(r.pos) + '</dd>' +
-        '<dt>口訣動作</dt><dd>' + esc(r.action) + '</dd></dl>' +
-      '<div class="bb-timing">' + (r.timing.length ? r.timing.map(function (t) { return '<p>' + esc(t.text) + '</p>'; }).join('') : '<p>今日沒有觸及口訣的時機點。</p>') + '</div>' +
+        '<div class="bb-meter-labels"><span>下軌</span><span>中軌</span><span>上軌</span></div></div>' +
+      '<div class="bb-timing"><p class="bb-act">口訣：' + esc(r.action) + '</p>' +
+        (r.timing.length ? r.timing.map(function (t) { return '<p>' + esc(t.text) + '</p>'; }).join('') : '<p class="bb-quiet">今天沒有碰到口訣的時機點。</p>') + '</div>' +
+      '<details class="bb-calc"><summary>查看計算數字（進階）</summary>' +
+        '<dl class="bb-dl"><dt>' + (res.info.prov ? '暫定收盤' : '收盤') + '</dt><dd>' + fmtPx(L.close) + '</dd>' +
+        '<dt>上軌</dt><dd>' + fmtPx(L.upper) + '</dd><dt>中軌</dt><dd>' + fmtPx(L.mid) + '</dd><dt>下軌</dt><dd>' + fmtPx(L.lower) + '</dd>' +
+        '<dt>' + lb + ' 根斜率</dt><dd>上軌 ' + bbPct_(r.slopes.upper) + '｜中軌 ' + bbPct_(r.slopes.mid) + '｜下軌 ' + bbPct_(r.slopes.lower) + '</dd>' +
+        '<dt>帶寬</dt><dd>比 ' + lb + ' 根前 ' + bbPct_(r.bwChg) + '</dd>' +
+        '<dt>參數</dt><dd>' + (prefs.week ? '週 K ' : '日 K ') + r.opts.period + ' 根、' + Number(r.opts.mult).toFixed(1) + ' 倍標準差</dd></dl></details>' +
       (res.info.prov ? '<p class="bb-note">盤中以目前價格當作暫定收盤，收盤後才確定。</p>' : '') +
-      '<p class="bb-note">' + esc(r.disclaimer) + '</p>' +
+      '<p class="bb-note">價格與 K 線圖一致：已還原減資與面額變更，未還原除權息。' + esc(r.disclaimer) + '</p>' +
       '<button type="button" class="bb-pop-guide" id="bbPopGuide">六種形態的規則說明</button>';
     pop.hidden = false; pop._anchor = anchor; anchor.setAttribute('aria-expanded', 'true');
     var sheet = window.matchMedia('(max-width: 640px)').matches;

@@ -13,6 +13,7 @@ on:
       - scripts/audit_tech_fullwidth.py
       - scripts/check_custom_ma.cjs
       - scripts/check_bollinger_core.mjs
+      - scripts/audit_no_prompt_leak.py
       - scripts/check_market_history.cjs
       - scripts/check_market_session.cjs
       - scripts/check_gate_audit_tolerance.js
@@ -134,6 +135,10 @@ jobs:
         env:
           SITE_API_URL: ${{ vars.SITE_API_URL }}
         run: python scripts/build_original_site.py --output _site
+      - name: 公開頁面沒有內部指令、裁決編號與表情符號
+        run: |
+          python -B scripts/audit_no_prompt_leak.py --self-test
+          python -B scripts/audit_no_prompt_leak.py _site
       - name: 附上完整歷史日K歷史（market-history 分支；沒有就照舊只用試算表一年）
         run: |
           if git fetch -q --depth=1 origin market-history 2>/dev/null; then

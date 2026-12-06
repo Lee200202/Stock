@@ -5507,16 +5507,21 @@ html[data-view="mobile"] body[data-tab] .tsum-i { background: var(--panel); }
 .qbadge { --qb: #8A5A00; --qb-bg: rgba(138, 90, 0, .09); --qb-bd: rgba(138, 90, 0, .28);
   font: inherit; font-family: "IBM Plex Mono", "Noto Sans TC", monospace; font-size: calc(13.5px * var(--rd-fs)); font-weight: 600; line-height: 1.4; letter-spacing: 0;
   padding: 3px 12px; border-radius: var(--r-pill); color: var(--qb); background: var(--qb-bg); border: 1px solid var(--qb-bd); cursor: pointer; white-space: nowrap; }
-/* v247 色系（管理者 2026/12/06：跳空、缺口不和布林的紅綠混用）：參考 Okabe–Ito 色盲友善配色與 IBM Carbon 標籤做法
-   （文字用 70 階、底色淡、框線中間階）。跳空藍、缺口紫、爆量琥珀、布林紅綠灰；方向與狀態寫在文字裡，不只靠顏色。 */
-.qbadge.qb-gap { --qb: #0043CE; --qb-bg: rgba(15, 98, 254, .08); --qb-bd: rgba(15, 98, 254, .28); }
-.qbadge.qb-fill { --qb: #6929C4; --qb-bg: rgba(138, 63, 252, .08); --qb-bd: rgba(138, 63, 252, .28); }
-.qbadge.qb-fill.done { --qb-bg: transparent; border-style: dashed; }
+/* v247 色系（管理者 2026/12/06：跳空、缺口不和布林的紅綠混用）：參考 Okabe–Ito 色盲友善配色與 IBM Carbon 標籤做法。
+   跳空藍、缺口紫、爆量琥珀、布林紅綠灰。v247r1：同一類依狀態分深淺（管理者：不要同一個顏色）——
+   向上跳空實心深藍、向下跳空淺藍框；缺口未補實心紫、缺口已補淺紫虛線。方向與狀態仍寫在文字裡，不只靠顏色。 */
+.qbadge.qb-gap.up { --qb: #FFFFFF; --qb-bg: #0F62FE; --qb-bd: #0F62FE; }
+.qbadge.qb-gap.down { --qb: #0043CE; --qb-bg: rgba(15, 98, 254, .08); --qb-bd: rgba(15, 98, 254, .40); }
+.qbadge.qb-fill { --qb: #FFFFFF; --qb-bg: #8A3FFC; --qb-bd: #8A3FFC; }
+.qbadge.qb-fill.done { --qb: #6929C4; --qb-bg: transparent; --qb-bd: rgba(138, 63, 252, .50); border-style: dashed; }
 [data-theme="dark"] .qbadge { --qb: #E8B959; --qb-bg: rgba(232, 185, 89, .14); --qb-bd: rgba(232, 185, 89, .36); }
-[data-theme="dark"] .qbadge.qb-gap { --qb: #A6C8FF; --qb-bg: rgba(69, 137, 255, .15); --qb-bd: rgba(120, 169, 255, .40); }
-[data-theme="dark"] .qbadge.qb-fill { --qb: #D4BBFF; --qb-bg: rgba(165, 110, 255, .15); --qb-bd: rgba(190, 149, 255, .40); }
-[data-theme="dark"] .qbadge.qb-fill.done { --qb-bg: transparent; }
+[data-theme="dark"] .qbadge.qb-gap.up { --qb: #001141; --qb-bg: #78A9FF; --qb-bd: #78A9FF; }
+[data-theme="dark"] .qbadge.qb-gap.down { --qb: #A6C8FF; --qb-bg: rgba(69, 137, 255, .14); --qb-bd: rgba(120, 169, 255, .45); }
+[data-theme="dark"] .qbadge.qb-fill { --qb: #1C0F30; --qb-bg: #BE95FF; --qb-bd: #BE95FF; }
+[data-theme="dark"] .qbadge.qb-fill.done { --qb: #D4BBFF; --qb-bg: transparent; --qb-bd: rgba(190, 149, 255, .50); }
 .qbadge[aria-expanded="true"] { background: color-mix(in srgb, var(--qb) 18%, transparent); border-width: 1.5px; border-color: var(--qb); border-style: solid; }
+/* 實心的兩顆（向上跳空、缺口未補）展開時保留實心，外加一圈框線。 */
+.qbadge.qb-gap.up[aria-expanded="true"], .qbadge.qb-fill:not(.done)[aria-expanded="true"] { background: var(--qb-bg); border-color: var(--qb-bg); outline: 2px solid var(--qb-bg); outline-offset: 2px; }
 .qbadge:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* v243：個股卡片代號右邊的警示，只標示不展開（整張卡片點了開面板，面板裡可看依據）。 */
 .sk-alerts { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }

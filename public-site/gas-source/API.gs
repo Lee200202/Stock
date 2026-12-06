@@ -306,19 +306,22 @@ function apiGetStockRecord(code) {
 }
 
 /* v243 個股警示的盤後基準（管理者 2026/12/04：首頁個股卡片也要在代號右邊標爆量／跳空）。
-   只給追蹤名單：市場、今天以前最後兩根日K的日期與高低收、最近 60 天的量（張，取整）。
+   只給追蹤名單：市場、今天以前最後兩根日K的日期與高低收、最近 60 天的量（張，取整）；v244 加布林形態用的收盤序列。
    Worker 每天約數次取一份放進快照，盤中自己向 MIS 抓報價；訪客的門檻在前端套用，所以這裡不判斷。 */
 function apiGetAlertBase() {
   var day = Utilities.formatDate(new Date(), TZ, 'yyyy/MM/dd'), out = { day: day, at: new Date().toISOString(), codes: {} };
   var idx = loadAllDailyK_(), map = {};
   try { map = loadCodeMap_().byCode || {}; } catch (e) { map = {}; }
   trackedCodes_().forEach(function (c) {
-    var rows = (idx[c] || []).filter(function (r) { return r.date < day && r.volume > 0 && r.high > 0 && r.low > 0; }).slice(-61);
+    var all = (idx[c] || []).filter(function (r) { return r.date < day && r.volume > 0 && r.high > 0 && r.low > 0; }), rows = all.slice(-61);
     if (rows.length < 2) { return; }
     var mk = String((map[c] || {}).market || '');
     out.codes[c] = { m: mk === '上櫃' ? 'otc' : mk === '上市' ? 'tse' : '',
       r: rows.slice(-2).map(function (r) { return [r.date, r.high, r.low, r.close]; }),
       v: rows.map(function (r) { return Math.round(r.volume); }) };
+    /* v244 布林形態：最近 180 根日、週收盤與最後一週的高低（Bollinger.gs）。Worker 只在訪客開了布林形態時才轉給前端。 */
+    var bb = bbBaseFields_(all);
+    if (bb) { out.codes[c].c = bb.c; out.codes[c].w = bb.w; out.codes[c].wk = bb.wk; out.codes[c].wh = bb.wh; out.codes[c].wl = bb.wl; }
   });
   return out;
 }

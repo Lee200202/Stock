@@ -131,6 +131,20 @@ export async function readAlertBoard(env) {
   return {base: a.base, quotes: a.quotes || {}, quotesAt: a.quotesAt || null};
 }
 
+/** v244：布林形態序列（c、w、wk、wh、wl）佔看板大半；不需要時拿掉，爆量／跳空用到的欄位原樣保留。 */
+const BOLL_FIELDS = ['c', 'w', 'wk', 'wh', 'wl'];
+export function slimAlertBoard(board, withBoll) {
+  if (!board?.base?.codes) return board;
+  const codes = {};
+  for (const [code, b] of Object.entries(board.base.codes)) {
+    if (withBoll) { codes[code] = b; continue; }
+    const o = {};
+    for (const [k, v] of Object.entries(b)) if (!BOLL_FIELDS.includes(k)) o[k] = v;
+    codes[code] = o;
+  }
+  return {...board, base: {...board.base, codes, boll: withBoll && Object.values(board.base.codes).some(b => Array.isArray(b.c))}};
+}
+
 export async function buildSnapshotBundle(env, callBackend) {
   if (!env.SNAP) return {skipped: 'no-kv'};
   const old = await loadBundle(env.SNAP, true);

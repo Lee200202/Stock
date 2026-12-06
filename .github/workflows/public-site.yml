@@ -12,6 +12,7 @@ on:
       - scripts/audit_tech_layout.py
       - scripts/audit_tech_fullwidth.py
       - scripts/check_custom_ma.cjs
+      - scripts/check_bollinger_core.mjs
       - scripts/check_market_history.cjs
       - scripts/check_market_session.cjs
       - scripts/check_gate_audit_tolerance.js
@@ -87,6 +88,8 @@ jobs:
           python -B scripts/check_tech_chapters.py
           python -B scripts/audit_tech_layout.py
           python -B scripts/audit_tech_fullwidth.py
+      - name: 布林通道形態（前後端同一段計算、判定案例、看板只在開啟時附序列）
+        run: node scripts/check_bollinger_core.mjs
       - name: 自訂均線記憶與輸入邊界
         run: node scripts/check_custom_ma.cjs
       - name: 完整歷史日K合併、週月K與後端一致、指標核對

@@ -70,6 +70,12 @@
   var BADGE_KEY = 'zzBadge', BADGE_DEF = { show: 'off', mult: '2', days: '5', filled: 'show', vol: 'on', gap: 'on', both: 'off', gapPct: '2', minLots: '500' };
   /* 自訂數字的範圍：倍數 1～20（小數一位）、均量天數 2～60（整數）。超出就夾回範圍，空白回到預設。 */
   var BADGE_NUM = { mult: [1, 20, 1], days: [2, 60, 0], gapPct: [0, 10, 1], minLots: [0, 100000, 0] };
+  /* v244 布林形態（管理者 2026/12/06 規格）：預設關閉；日／週 K、三組快捷參數、六種形態各自開關、
+     只標時機成立、口訣名或白話名、面板與卡片分開開關、進階門檻。只存在這個瀏覽器。 */
+  var BOLL_KEY = 'zzBoll', BOLL_DEF = { show: 'off', tf: 'day', period: '20', mult: '2', lookback: '5', slope: '0.5', expand: '20', shrink: '10',
+    label: 'name', timing: 'off', panel: 'on', card: 'on', s_all_up: 'on', s_all_flat: 'on', s_all_down: 'on', s_open_up: 'on', s_squeeze: 'on', s_open_down: 'on' };
+  var BOLL_NUM = { period: [5, 60, 0], mult: [1, 4, 1], lookback: [2, 20, 0], slope: [0.1, 5, 1], expand: [5, 100, 0], shrink: [5, 60, 0] };
+  var BOLL_PRESETS = [['20,2', '標準 20 / 2.0'], ['10,1.9', '短線 10 / 1.9'], ['50,2.1', '波段 50 / 2.1']];
 
   function read(k) {
     try { return localStorage.getItem(k) || ''; } catch (e) { return ''; }
@@ -105,6 +111,15 @@
     return o;
   })();
   window.__badgePrefs = badge;
+  var boll = (function () {
+    var o = {};
+    try { var p = JSON.parse(localStorage.getItem(BOLL_KEY) || '{}'); Object.keys(BOLL_DEF).forEach(function (k) { if (p[k]) { o[k] = String(p[k]); } }); } catch (e) {}
+    return o;
+  })();
+  window.__bollPrefs = boll;
+  function bv(k) { return boll[k] || BOLL_DEF[k]; }
+  function saveBoll() { write(BOLL_KEY, Object.keys(boll).length ? JSON.stringify(boll) : ''); }
+  function setBoll(k, v) { if (v === BOLL_DEF[k]) { delete boll[k]; } else { boll[k] = v; } }
 
   var root = document.documentElement;
 
@@ -175,6 +190,7 @@
     seg('lh', '行距', [['t', '緊湊'], ['m', '標準'], ['l', '寬鬆']]) +
     '<div class="setmenu-h setmenu-sub" id="badgeSettingsTitle">個股警示</div>' +
     seg('b-show', '爆量／跳空警示', [['off', '關閉'], ['on', '開啟']]) +
+    seg('bb-show', '布林形態', [['off', '關閉'], ['on', '開啟']]) +
     '<p class="txset-hint">設定會記在此瀏覽器。字距與行距只調整長文。</p>' +
     '</div><div class="set-col set-col-alerts" id="badgeSettingsColumn" hidden>' +
     /* v240：個股面板的爆量／跳空警示（管理者 2026/12/04：訪客各自調整，預設關閉）。
@@ -197,7 +213,33 @@
         '<span class="num-field"><span>開盤距昨收至少</span><input type="number" id="badgeGapPct" data-num="gapPct" inputmode="decimal" min="0" max="10" step="0.1"><span>%</span></span></div>' +
       seg('b-filled', '跳空回補後', [['show', '仍標示'], ['hide', '不標示']]) +
       '<p class="txset-hint">盤中依目前累計量估算全日量；報價約每 5 分鐘更新。新的交易日開盤後先清空，等當天報價再重算。</p>' +
-    '</div></div>';
+    '</div></div>' +
+    /* v244 第三欄：布林形態。開啟後設定視窗再往右伸展一欄（最多三欄），窄螢幕改成往下接。 */
+    '<div class="set-col set-col-alerts set-col-boll" id="bollSettingsColumn" hidden>' +
+    '<div class="setmenu-h setmenu-sub">布林形態</div>' +
+    seg('bb-tf', 'K 線週期', [['day', '日 K'], ['week', '週 K']]) +
+    seg('bb-preset', '快捷參數', BOLL_PRESETS) +
+    '<div class="txset-row"><span class="txset-l">標示形態</span><span class="oval-toggles bb-shapes">' +
+      [['s_all_up', '三線齊上'], ['s_all_flat', '三線走平'], ['s_all_down', '三線齊跌'], ['s_open_up', '開口向上'], ['s_squeeze', '持續收口'], ['s_open_down', '開口向下']].map(function (x) {
+        return '<button type="button" class="oval-toggle" data-btg="' + x[0] + '" aria-pressed="false">' + x[1] + '</button>';
+      }).join('') + '</span></div>' +
+    seg('bb-timing', '標示範圍', [['off', '形態成立就標'], ['on', '只標時機成立']]) +
+    seg('bb-label', '標記文字', [['name', '口訣名'], ['plain', '白話名']]) +
+    '<div class="txset-row"><span class="txset-l">顯示位置</span><span class="oval-toggles">' +
+      '<button type="button" class="oval-toggle" data-btg="panel" aria-pressed="false">個股面板</button>' +
+      '<button type="button" class="oval-toggle" data-btg="card" aria-pressed="false">首頁與紀錄卡片</button>' +
+    '</span></div>' +
+    '<details class="bb-adv"><summary>進階門檻</summary><div class="bb-adv-grid">' +
+      [['period', '均線週期', '根', 'numeric', 1], ['mult', '標準差倍數', '倍', 'decimal', 0.1], ['lookback', '斜率回看', '根', 'numeric', 1],
+       ['slope', '方向門檻', '%', 'decimal', 0.1], ['expand', '開口擴大', '%', 'numeric', 1], ['shrink', '收口縮小', '%', 'numeric', 1]].map(function (x) {
+        var r = BOLL_NUM[x[0]];
+        return '<label class="bb-num"><span>' + x[1] + '</span><span class="num-field"><input type="number" data-bbnum="' + x[0] + '" inputmode="' + x[3] +
+          '" min="' + r[0] + '" max="' + r[1] + '" step="' + x[4] + '"><span>' + x[2] + '</span></span></label>';
+      }).join('') + '</div></details>' +
+    '<div class="bb-actions"><button type="button" class="act ghost" id="bollReset">恢復布林預設</button>' +
+      '<button type="button" class="act ghost" id="bollGuide">規則說明</button></div>' +
+    '<p class="txset-hint">盤中以目前價格當作暫定收盤；開盤前沿用前一交易日。大盤不標。</p>' +
+    '</div>';
 
   /* 面板上的按下狀態。
 
@@ -208,19 +250,31 @@
       var k = b.dataset.k, v = b.dataset.v, on;
       if (k === 'theme') { on = (theme || '') === v; }
       else if (k === 'view') { on = view === v; }
+      else if (k === 'bb-preset') { on = v === bv('period') + ',' + bv('mult'); }
+      else if (k.indexOf('bb-') === 0) { on = bv(k.slice(3)) === v; }
       else if (k.indexOf('b-') === 0) { on = (badge[k.slice(2)] || BADGE_DEF[k.slice(2)]) === v; }
       else { on = state[k] === v && v !== ''; }
       b.setAttribute('aria-pressed', String(on));
     });
     syncViewLock();
-    box.querySelectorAll('.oval-toggle').forEach(function (b) {
+    box.querySelectorAll('.oval-toggle[data-tg]').forEach(function (b) {
       b.setAttribute('aria-pressed', String((badge[b.dataset.tg] || BADGE_DEF[b.dataset.tg]) === 'on'));
+    });
+    box.querySelectorAll('.oval-toggle[data-btg]').forEach(function (b) { b.setAttribute('aria-pressed', String(bv(b.dataset.btg) === 'on')); });
+    var bollOn = bv('show') === 'on', bcol = document.getElementById('bollSettingsColumn');
+    if (bcol) { bcol.hidden = !bollOn; }
+    menu.classList.toggle('has-boll-settings', bollOn);
+    var bollButton = box.querySelector('[data-k="bb-show"][data-v="on"]');
+    if (bollButton) { bollButton.setAttribute('aria-controls', 'bollSettingsColumn'); bollButton.setAttribute('aria-expanded', String(bollOn)); }
+    box.querySelectorAll('input[data-bbnum]').forEach(function (inp) {
+      if (document.activeElement !== inp) { inp.value = bv(inp.dataset.bbnum); }
     });
     var enabled = (badge.show || BADGE_DEF.show) === 'on';
     var opts = document.getElementById('badgeOpts'), col = document.getElementById('badgeSettingsColumn');
     if (opts) { opts.hidden = !enabled; }
     if (col) { col.hidden = !enabled; }
     menu.classList.toggle('has-alert-settings', enabled);
+    menu.setAttribute('data-cols', String(1 + (enabled ? 1 : 0) + (bv('show') === 'on' ? 1 : 0)));
     var showButton = box.querySelector('[data-k="b-show"][data-v="on"]');
     if (showButton) { showButton.setAttribute('aria-controls', 'badgeSettingsColumn'); showButton.setAttribute('aria-expanded', String(enabled)); }
     box.querySelectorAll('input[data-num]').forEach(function (inp) {
@@ -262,6 +316,15 @@
         return;
       }
 
+      if (k.indexOf('bb-') === 0) {
+        if (k === 'bb-preset') { var pv = v.split(','); setBoll('period', pv[0]); setBoll('mult', pv[1]); }
+        else { setBoll(k.slice(3), v); }
+        saveBoll();
+        paint();
+        if (k === 'bb-show' && v === 'on' && window.matchMedia('(min-width: 1100px)').matches) { menu.scrollTop = 0; }
+        notify('boll');
+        return;
+      }
       if (k.indexOf('b-') === 0) {
         var f = k.slice(2);
         if (v === BADGE_DEF[f]) { delete badge[f]; } else { badge[f] = v; }
@@ -281,7 +344,36 @@
     });
   });
 
-  box.querySelectorAll('.oval-toggle').forEach(function (b) {
+  box.querySelectorAll('.oval-toggle[data-btg]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      setBoll(b.dataset.btg, bv(b.dataset.btg) === 'on' ? 'off' : 'on');
+      saveBoll(); paint(); notify('boll');
+    });
+  });
+  box.querySelectorAll('input[data-bbnum]').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var f = inp.dataset.bbnum, r = BOLL_NUM[f], n = Number.parseFloat(inp.value);
+      if (!isFinite(n)) { delete boll[f]; }
+      else {
+        n = Math.min(r[1], Math.max(r[0], n));
+        n = r[2] ? Math.round(n * 10) / 10 : Math.round(n);
+        setBoll(f, String(n));
+      }
+      saveBoll(); paint(); notify('boll');
+    });
+  });
+  document.getElementById('bollReset').addEventListener('click', function () {
+    var on = boll.show;
+    Object.keys(boll).forEach(function (key) { delete boll[key]; });
+    if (on) { boll.show = on; }
+    saveBoll(); paint(); notify('boll');
+  });
+  document.getElementById('bollGuide').addEventListener('click', function () {
+    menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    notify('boll-guide');
+  });
+
+  box.querySelectorAll('.oval-toggle[data-tg]').forEach(function (b) {
     b.addEventListener('click', function () {
       var f = b.dataset.tg, v = (badge[f] || BADGE_DEF[f]) === 'on' ? 'off' : 'on';
       if (v === BADGE_DEF[f]) { delete badge[f]; } else { badge[f] = v; }
@@ -312,12 +404,13 @@
     theme = view = '';
     AXES.forEach(function (key) { state[key] = ''; });
     Object.keys(badge).forEach(function (key) { delete badge[key]; });
-    [THEME_KEY, VIEW_KEY, KEY, BADGE_KEY].forEach(function (key) { write(key, ''); });
+    Object.keys(boll).forEach(function (key) { delete boll[key]; });
+    [THEME_KEY, VIEW_KEY, KEY, BADGE_KEY, BOLL_KEY].forEach(function (key) { write(key, ''); });
     applyTheme();
     applyView();
     applyAxes();
     paint();
-    ['theme','view','fs','badge'].forEach(notify);
+    ['theme','view','fs','badge','boll'].forEach(notify);
   });
 
   function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }

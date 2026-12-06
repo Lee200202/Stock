@@ -1,6 +1,6 @@
 import {adminRoute} from './admin-router.mjs';
 export {AdminSecurity} from './admin-security.mjs';
-import {SnapshotCoordinator, buildSnapshotBundle, readSnapshot, readAlertBoard} from './snapshots.mjs';
+import {SnapshotCoordinator, buildSnapshotBundle, readSnapshot, readAlertBoard, slimAlertBoard} from './snapshots.mjs';
 // Cloudflare Worker，將公開Pages前台連接至既有Apps Script後端。
 // 橋接權杖留在伺服器端，管理方法仍須既有管理密鑰。
 const ALLOWED = 'https://lee200202.github.io';
@@ -235,7 +235,10 @@ export default {
     // v243：個股警示看板只從快照讀，不轉給 Apps Script；看板還沒建好時回空結果，前端就不標。
     if (body.method === 'apiGetAlertBoard') {
       const board = await readAlertBoard(env).catch(() => null);
-      return reply({ok: true, result: board}, 200, origin, {'X-Cache': board ? 'snapshot' : 'empty'});
+      // v244：布林形態的收盤序列只給開了布林形態、且手上還沒有這一份底稿的訪客（args：['boll', 已有底稿的 at]）。
+      const args = Array.isArray(body.args) ? body.args : [];
+      return reply({ok: true, result: board && slimAlertBoard(board, args[0] === 'boll' && args[1] !== board.base.at)},
+        200, origin, {'X-Cache': board ? 'snapshot' : 'empty'});
     }
     if (!METHODS.has(body.method) || !Array.isArray(body.args) || body.args.length > MAX_ARGS) {
       return reply({ok: false, error: 'method-not-allowed'}, 400, origin);

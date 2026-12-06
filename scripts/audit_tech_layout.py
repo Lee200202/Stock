@@ -15,7 +15,8 @@ def check():
   file=ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1];assert file.exists() and im.get('alt') and im.get('loading')=='lazy',file
  assert len(root.select('.apple-proof-grid img'))==3
  legacy=BeautifulSoup((ROOT/'public-site/gas-source/Tech.html').read_text(encoding='utf-8'),'html.parser')
- assert len(legacy.select('[data-chapter] [data-tech-flow]'))==25
+ chapter_count=len(legacy.select('[data-chapter]'))  # v245：章數由章節書決定（第 26 章布林通道形態）
+ assert len(legacy.select('[data-chapter] [data-tech-flow]'))==chapter_count
  assert len(root.select('.apple-visual [data-tech-flow]'))==6
  for flow in list(root.select('[data-tech-flow]'))+list(legacy.select('[data-tech-flow]')):
   items=json.loads(flow['data-flow-steps']);assert 3<=len(items)<=8
@@ -25,7 +26,7 @@ def check():
   assert flow.select_one('[data-flow-play]') and flow.select_one('[data-flow-replay]')
   assert not flow.select('[data-flow-prev],[data-flow-next]')
  reader=BeautifulSoup((ROOT/'public-site/gas-source/TechReader.html').read_text(encoding='utf-8'),'html.parser')
- assert len(legacy.select('[data-reader-exercise]'))==25
+ assert len(legacy.select('[data-reader-exercise]'))==chapter_count
  assert {e['data-reader-exercise'] for e in legacy.select('[data-reader-exercise]')}=={'table','compare','rules','timeline','namecase','votecase'}
  for script in reader.select('script'):
   r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
@@ -42,13 +43,13 @@ def check():
  for script in s.select('script'):
   r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
  diagrams=legacy.select('[data-flow-layout]')
- assert len(diagrams)==25 and len({d['data-flow-layout'] for d in diagrams})==6
+ assert len(diagrams)==chapter_count and len({d['data-flow-layout'] for d in diagrams})==6
  images=legacy.select('[data-chapter] .reader-figure img')
  assert len(images)==25 and len({i['src'] for i in images})==25
  for im in images:
   assert (ROOT/'public-site/assets/tech-book'/im['src'].split('/')[-1]).exists()
   assert int(im.get('width',0))>0 and int(im.get('height',0))>0,'主圖須在下載前預留尺寸'
- assert len(legacy.select('.chapter-proof[data-evidence-kind]'))>=25
+ assert len(legacy.select('.chapter-proof[data-evidence-kind]'))>=chapter_count
  home_images=root.select('.apple-visual .reader-stage-picture img')
  assert len(home_images)==6 and len({i['src'] for i in home_images})==6
  assert not ({i['src'] for i in home_images}&{i['src'] for i in images}), '首頁照片不得重複章節主圖'
@@ -57,7 +58,7 @@ def check():
   result=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert result.returncode==0,result.stderr
  # v239: every chapter is reachable from the home page; each layout carries the data its renderer needs.
  home=[int(a['data-home-chapter']) for a in root.select('.apple-stage-chapters a[data-home-chapter]')]
- assert sorted(home)==list(range(1,26)),home
+ assert sorted(home)==list(range(1,chapter_count+1)),home
  for a in root.select('.apple-stage-chapters a'):assert re.fullmatch(r'#tech-ch-\d\d',a['href'])
  for d in diagrams:
   kind=d['data-flow-layout'];n=len(d.select('[data-flow-index]'))
@@ -71,6 +72,6 @@ def check():
  assert not re.search('[\U0001F300-\U0001FAFF☀-➿]',semantic+source+legacy.decode())
  for script in BeautifulSoup(semantic,'html.parser').select('script'):
   r=subprocess.run(['node'],input='new Function('+json.dumps(script.text)+')',text=True,capture_output=True);assert r.returncode==0,r.stderr
- print('Tech: 25 chapters / 6 semantic layouts / 3–8 steps / 25 unique primary visuals / traceable source evidence PASS')
+ print(f'Tech: {chapter_count} chapters / 6 semantic layouts / 3–8 steps / 25 unique primary visuals / traceable source evidence PASS')
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--javascript',action='store_true');a=p.parse_args();print(AUDIT_JS) if a.javascript else check()

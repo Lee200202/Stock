@@ -163,21 +163,22 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #p-tech .reader-main .book-chapter :is(p,li,td,th,label),
 #p-tech .reader-main .reader-exercise :is(p,td,th),
 #p-tech .reader-main .reader-lab-result,
-#p-tech .reader-main .chapter-proof p { font-size: var(--tech-copy); line-height: 1.75; }
+#p-tech .reader-main .chapter-proof p { font-size: var(--tech-copy) !important; line-height: 1.75; }
 #p-tech .reader-main .book-chapter :is(p,h2,h3,h4) { max-width: none; text-wrap: wrap !important; word-break: normal; }
 html body[data-tab] #p-tech .reader-main .tech-book .book-heading h2 { font-size: calc(clamp(26px, 2.4vw, 36px) * var(--rd-fs, 1)) !important; line-height: 1.4; }
 #p-tech .reader-main .reader-summary > section { grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 12px 24px; padding: 12px 0; }
 #p-tech .reader-main .reader-summary h3 { white-space: nowrap; font-size: var(--tech-copy) !important; margin: 0; line-height: 1.75; }
 #p-tech .reader-main .reader-summary p { width: 100%; min-width: 0; margin: 0; }
 #p-tech .reader-main .chapter-proof h3,
-#p-tech .reader-main .reader-exercise h3 { font-size: calc(21px * var(--rd-fs, 1)); }
+#p-tech .reader-main .reader-exercise h3 { font-size: calc(21px * var(--rd-fs, 1)) !important; }
 #p-tech .reader-main .chapter-proof :is(.proof-caption,pre),
 #p-tech .reader-main .book-chapter :is(figcaption,summary,.reader-demo-label,.book-eyebrow),
 #p-tech .reader-main .flow-toolbar button,
 #p-tech .reader-main .flow-current-title,
 #p-tech .reader-main .flow-node strong,
 #p-tech .reader-main .flow-operation,
-#p-tech .reader-main .flow-done { font-size: var(--tech-detail); line-height: 1.65; }
+#p-tech .reader-main .flow-done,
+#p-tech .reader-main :is(.flow-position,.semantic-lane h4,.lane-row h4,.loop-center span,.layer-note,.branch-edge) { font-size: var(--tech-detail) !important; line-height: 1.65; }
 #p-tech .reader-main .book-chapter .reader-figure { width: 100%; max-width: none; margin: 32px 0; }
 #p-tech .reader-main .book-chapter .reader-figure img,
 #p-tech .reader-stage-picture img { display: block; width: 100%; height: auto; max-height: none; object-fit: contain; }

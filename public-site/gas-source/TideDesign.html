@@ -139,7 +139,7 @@ body[data-tab] #p-overview>.sect{padding:clamp(18px,2vw,30px);margin-bottom:18px
 /* 手機大字：標題一列、分類兩欄，不縮字或把賣出標籤單獨擠下一列。 */
 @media (max-width: 600px) {
   #ovEmptyNote { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 16px; }
-  #ovEmptyNote .ov-empty-sect { grid-column: 1 / -1; margin: 0; }
+  #ovEmptyNote .ov-empty-sect { display: block !important; grid-column: 1 / -1; margin: 0; }
   #ovEmptyNote > span { justify-content: center; min-width: 0; padding: 2px 8px; white-space: nowrap; }
   #ovEmptyNote[hidden] { display: none; }
 }

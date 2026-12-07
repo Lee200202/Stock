@@ -10,6 +10,7 @@
   只產生候選，身分與分類仍交問卷；二、問卷與擷取的依據題寫明「示範形態時說了本股該怎麼做＝speaker_judgment」；
   三、「不要亂接」算本股當下指令，v47「只示範不列」不吃掉它。裁決版號 v50。
 
+同義示範說法（追查）：「拿／用／以／舉 XXXX 來看／來講／為例／當例子」也收；網站公開原稿 44 個交易日（10/01–12/07）新增 0 檔。
 反例：價位與金額（「我用2000塊買」「用2280買的」「我用3615，一定破」）、只說「我用2280」而後面沒有「這一支股票」都不算。
 近 25 個交易日（11/02–12/04）保存原稿新舊盤點結果相同（本機唯讀比對，2026/12/07）。
 """
@@ -72,6 +73,18 @@ class A_BareCodeAskedOrUsed(unittest.TestCase):
         for text, code in (('我用2000塊買。', '2000'), ('你用哪一支股票？用2280買的。', '2280'),
                            ('我用2280，對不對？', '2280'), ('我用3615，一定破。', '3615'),
                            ('哪一支股票？1820、2025都買過。', '1820')):
+            self.assertNotIn(code, p._bare_code_mentions(flat(FILLER_A + text + FILLER_B)), text)
+
+    def test_example_frame_synonyms(self):
+        """同義的示範說法（2026/12/07 追查）：拿／用／以／舉 代號 來看／來講／為例／當例子，念一次也收。"""
+        for text in ('我們拿1234來看，這個是不是頭肩底？', '以1234為例，它前面沒有大量。',
+                     '舉1234當例子，你看它的季線。', '我用1234這一支股票來講。', '我們就用1234來示範一下。'):
+            self.assertIn('1234', p._bare_code_mentions(flat(FILLER_A + text + FILLER_B)), text)
+
+    def test_example_frame_prices_are_not(self):
+        for text, code in (('以2000點為例，你賺多少？', '2000'), ('拿1000張來看，成本多少？', '1000'),
+                           ('用1500塊來算。', '1500'), ('拿1500來算，賺一成。', '1500'),
+                           ('來到1234來看看有沒有站上。', '1234'), ('它在1234為例外。', '1234')):
             self.assertNotIn(code, p._bare_code_mentions(flat(FILLER_A + text + FILLER_B)), text)
 
     def test_1204_rules_unchanged(self):

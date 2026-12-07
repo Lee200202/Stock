@@ -8500,13 +8500,18 @@ _CODE_INTRO_ONCE = re.compile(r'(?:股票|代號|代碼|這一?[支檔隻](?:股
 _CODE_INTRO_ASKED = re.compile(r'(?:哪一?[支檔隻](?:股票)?|什麼股票)[？?，,、]*(?:我們?)?(?:就)?(?:用|拿|看)?[，,、]?$')
 _CODE_INTRO_USE = re.compile(r'(?:我們?)(?:就)?(?:用|拿)[，,、]?$')
 _CODE_USE_FOLLOW = re.compile(r'這一?[支檔隻](?:股票)?')
+# 2026/12/07 追查（同一種說法的同義寫法）：「拿／用／以／舉」代號「來看／來講／為例／當例子」也是把這一檔拿來示範，念一次也收。
+# 代號後面要緊接這些示範字樣；接單位、買賣、低點缺口的照舊排除（「以2000點為例」「拿1000張來看」）。
+_CODE_FRAME_BEFORE = re.compile(r'(?:拿|用|以|舉)$')
+_CODE_FRAME_AFTER = re.compile(r'(?:這一?[支檔隻](?:股票)?)?(?:來看|來講|來說|來跟你們?講|來跟大家講|來示範|為例|當例子|做例子|當範例|舉例)')
 
 
 def _bare_code_mentions(flat):
     """原文單獨念出、至少三次的四位數代號。前後緊貼數字、價位單位或買賣動詞的是價位與金額（「1580買的」「7200億」「2490的缺口」），不算。
 
     只念一次也算的情況：前面是「股票／代號／這一支」、後面緊接句讀（_CODE_INTRO_ONCE，2026/12/04 週檢討）；
-    或自問「哪一隻股票？（我用）」後念出、「我用」代號後兩句內又說「這一支股票」（2026/12/07 管理者：台達電 2308）。"""
+    或自問「哪一隻股票？（我用）」後念出、「我用」代號後兩句內又說「這一支股票」（2026/12/07 管理者：台達電 2308）；
+    或「拿／用／以／舉」代號「來看／來講／為例／當例子」（同義的示範說法，2026/12/07 追查）。"""
     counts, introduced = {}, set()
     for m in re.finditer(r'(?<![\d.,])([1-9]\d{3})(?![\d.,])', str(flat or '')):
         before, after = flat[max(0, m.start() - 2):m.start()], flat[m.end():m.end() + 2]
@@ -8522,6 +8527,8 @@ def _bare_code_mentions(flat):
                  or (_CODE_INTRO_USE.search(before_clause) and _CODE_USE_FOLLOW.search(flat[m.end():m.end() + 20])))
         if intro and re.match(r'(?:[。，,！？!?；;]|$)', after) \
                 and not re.match(r'[，,、]\d', after):
+            introduced.add(m.group(1))
+        elif _CODE_FRAME_BEFORE.search(before_clause) and _CODE_FRAME_AFTER.match(flat, m.end()):
             introduced.add(m.group(1))
     return [code for code, n in counts.items() if n >= 3 or code in introduced]
 

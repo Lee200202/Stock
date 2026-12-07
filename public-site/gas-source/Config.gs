@@ -13,7 +13,7 @@ var SITE_NAME = '盤勢有據';
 var SITE_SLOGAN = '投資，是為了讓家人過更好的生活';
 var SITE_TAGLINE = '為家人投資，逐日有據';
 var SOURCE_PROGRAM = '張震 股市盤中家教班';
-var APP_TITLE = '盤勢有據　為家人投資，逐日有據';
+var APP_TITLE = '盤勢有據｜為家人投資';
 
 var DISCLAIMER = '本站為第三方整理，依據 YouTube 節目「張震 股市盤中家教班」的公開影片，與節目及製作單位沒有隸屬或合作關係。內容不構成任何投資建議；投資決策與盈虧請自行負責。';
 
@@ -32,7 +32,7 @@ var FINMIND_API_TOKEN_DEFAULT = '';
 
 // 版本標記。每次改動 doGet 的對外行為就要跟著更新，
 // 呼叫端用它確認部署的是不是預期的版本。
-var GAS_BUILD = '2026-12-06-mobile-empty-row-v250r1';
+var GAS_BUILD = '2026-12-07-site-title-v251';
 
 // 簡訊就緒查詢開關；日K與逐字稿刷新已解耦，簡訊優先由來源列保護及同步重建維持。
 var SMS_PRIORITY_GUARD = true;

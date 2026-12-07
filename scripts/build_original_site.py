@@ -85,7 +85,9 @@ def build(output: Path, api_url: str) -> None:
     page = render(SOURCE / "Index.html", values)
     # GAS在Index.html之外，以HtmlService.setTitle(APP_TITLE)設定標題。
     # 同一來源由Pages提供時，瀏覽器分頁標題也須一致。
-    if "<title>" not in page:
+    # 圖表程式的 SVG <title> 字串位於 body，不能把它當成 head 已有分頁標題。
+    page_head = page.split("</head>", 1)[0]
+    if not re.search(r"<title(?:\s[^>]*)?>", page_head, re.IGNORECASE):
         page = page.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n  <title>' + html.escape(app_title) + '</title>', 1)
     if "<?" in page:
         raise ValueError("Unexpanded Apps Script template tag")

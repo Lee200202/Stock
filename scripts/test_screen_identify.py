@@ -6,6 +6,7 @@
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -438,6 +439,32 @@ class ReviewTools(unittest.TestCase):
             self.assertNotIn('請寫成右邊', text)
         finally:
             tx._LEARNED[:], tx._MISHEARD[:] = [], []
+
+
+class WindowReread(unittest.TestCase):
+    """2026/12/07：指定片段重讀（--window）只供唯讀，格式與長度要擋。"""
+
+    def test_parse(self):
+        self.assertEqual(s.parse_window('0:55:50-0:58:50'), (3350, 3530))
+        self.assertEqual(s.parse_window('55:50 ～ 58:50'), (3350, 3530))
+
+    def test_bad_windows(self):
+        for bad in ('', '0:55:50', '0:58:50-0:55:50', '0:10:00-0:40:00', 'a-b', '0:55:50-0:55:50'):
+            with self.assertRaises(ValueError, msg=bad):
+                s.parse_window(bad)
+
+    def test_note_has_no_stock_names_and_asks_every_chart(self):
+        note = s.window_note(3350, 3530)
+        self.assertIn('每換一張', note)
+        self.assertIn('0:55:50', note)
+        self.assertFalse(re.search(r'\d{4}', note.replace('0:55:50', '').replace('0:58:50', '')))
+
+    def test_window_requires_dry_run(self):
+        import subprocess
+        out = subprocess.run([sys.executable, str(HERE / 'screen_identify.py'), '--date', '2026/12/07', '--window', '0:55:50-0:58:50'],
+                             capture_output=True, text=True, encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn('--dry-run', out.stderr + out.stdout)
 
 
 if __name__ == '__main__':

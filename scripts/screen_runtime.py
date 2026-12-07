@@ -138,7 +138,9 @@ class Reader:
             f.write(json.dumps(data, ensure_ascii=False) + '\n')
 
     def read(self, url, start, end, learned=()):
-        return self.request(url, start, end, SYSTEM, prompt(start, end, learned), schema(start, end))
+        # extra_note：指定片段重讀（--window）時多加的一句；一般整段讀取是空字串。
+        return self.request(url, start, end, SYSTEM, prompt(start, end, learned) + getattr(self, 'extra_note', ''),
+                            schema(start, end))
 
     def read_cue(self, url, start, end, learned=()):
         """前後約 10 秒的重讀（2026/12/01）：短片段用每秒一張畫面，看清左上角的代號。"""

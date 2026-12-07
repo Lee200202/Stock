@@ -35,6 +35,10 @@ on:
         description: '只印結果，不寫複核紀錄（驗收用）'
         required: false
         default: 'false'
+      window:
+        description: '只讀指定片段 h:mm:ss-h:mm:ss（須 dry_run=true；最長 15 分鐘）'
+        required: false
+        default: ''
       schema:
         description: 'on＝用結構化輸出 response_schema；off＝自由 JSON（程式逐筆檢查）'
         required: false
@@ -112,12 +116,14 @@ jobs:
           FORCE: ${{ inputs.force }}
           DRY_RUN: ${{ inputs.dry_run }}
           CHECK_ONLY: ${{ inputs.check_only }}
+          WINDOW: ${{ inputs.window }}
         run: |
           ARGS=()
           if [ -n "$TARGET_DATE" ]; then ARGS+=(--date "$TARGET_DATE"); fi
           if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
           if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
           if [ "$CHECK_ONLY" = "true" ]; then ARGS+=(--check-only); fi
+          if [ -n "$WINDOW" ]; then ARGS+=(--window "$WINDOW"); fi
           python scripts/screen_identify.py "${ARGS[@]}"
 
       - name: 核對完成證據

@@ -6,6 +6,7 @@
 把公開的 YouTube 網址與起訖秒數交給 Gemini（不下載影片）——請它找出這類時刻並讀出畫面上的股名與代號。
 
     python scripts/screen_identify.py [--date YYYY/MM/DD] [--force] [--dry-run]
+    python scripts/screen_identify.py --date YYYY/MM/DD --dry-run --window 0:55:50-0:58:50   只重讀指定片段（2026/12/07）
 
 結果寫進複核紀錄「畫面辨識」分頁（每一個時刻一列；沒找到也寫一列「無」，失敗寫一列「失敗」，
 讓 11:40 的雲端複核知道已經跑過）。只讀影片與寫複核紀錄，不改網站、不寄信。
@@ -87,7 +88,14 @@ def main():
     ap.add_argument('--force', action='store_true', help='已經跑過也重跑（會再寫一批列）')
     ap.add_argument('--dry-run', action='store_true', help='只印結果，不寫複核紀錄')
     ap.add_argument('--check-only', action='store_true', help='只核對完成狀態，不呼叫模型、不寫試算表')
+    ap.add_argument('--window', default='', help='只讀第一支影片的指定片段 h:mm:ss-h:mm:ss（必須搭配 --dry-run；最長 15 分鐘）')
     a = ap.parse_args()
+    window = None
+    if a.window.strip():
+        from screen_contracts import parse_window
+        window = parse_window(a.window)
+        if not a.dry_run:
+            raise SystemExit('--window 只供唯讀重讀，必須搭配 --dry-run（不寫複核紀錄）')
     expected_source = os.environ.get('SCREEN_SOURCE', '').strip()
     import transcript as tx
     from common import LOG_TABS, norm_day, now, open_log, rows_of
@@ -127,6 +135,13 @@ def main():
     print(f'提示裡的聽錯詞 {len(learned_pairs)} 個（只給聽到的詞，不給股名）')
     code_names = load_code_names()
     reader = Reader()
+    if window:
+        from screen_contracts import window_note
+        if window[1] > videos[0].duration_sec:
+            raise SystemExit('指定片段超過第一支影片長度')
+        reader.extra_note = window_note(*window)
+        videos = videos[:1]
+        print(f'{day} 指定片段重讀 {hms(window[0])}–{hms(window[1])}（第一支影片；只印不寫表）')
     items, errors, foreign = [], [], []
     if len(videos) > 1:
         print(f'{day} 同一天有 {len(videos)} 支影片，依開播先後逐支辨識，全部讀完才寫入')
@@ -136,7 +151,7 @@ def main():
     for n, v in enumerate(videos, 1):
         tag = f'第 {n} 支' if len(videos) > 1 else ''
         share = cue_left if n == len(videos) else -(-cue_left * v.duration_sec // max(dur_left, 1))
-        got, bad = read_video(reader, v, tx.plan_segments(v.duration_sec, SEGMENT_SECONDS),
+        got, bad = read_video(reader, v, [window] if window else tx.plan_segments(v.duration_sec, SEGMENT_SECONDS),
                               learned_pairs, code_names, foreign, day, tag, cue_limit=share)
         cue_left -= share
         dur_left -= v.duration_sec

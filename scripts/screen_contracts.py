@@ -415,6 +415,30 @@ def cue_note(start, end):
             '畫面左上角的代號與名稱照畫面抄，看不清楚就填模糊。')
 
 
+# 2026/12/07 管理者：「同段另外兩張沒唸股名的圖」要重讀。整支重讀要 10–34 個請求，
+# 所以可只讀指定片段（--window，只印不寫表），提示裡多一句：每換一張個股圖就回一筆。
+WINDOW_MAX = 15 * 60
+
+
+def parse_window(text):
+    """「h:mm:ss-h:mm:ss」→ (起, 訖) 秒；格式不對、訖不大於起或超過 15 分鐘就丟 ValueError。"""
+    parts = re.split(r'\s*[-–~～]\s*', str(text or '').strip())
+    if len(parts) != 2:
+        raise ValueError('片段要寫成 h:mm:ss-h:mm:ss')
+    start, end = to_sec(parts[0]), to_sec(parts[1])
+    if start is None or end is None or end <= start:
+        raise ValueError('片段起訖時間不合法')
+    if end - start > WINDOW_MAX:
+        raise ValueError('指定片段最長 15 分鐘')
+    return start, end
+
+
+def window_note(start, end):
+    return (f'\n這是指定片段重讀（{hms(start)} 到 {hms(end)}）：主持人說「再給你看這個」「這個沒有」「來看這個」'
+            '而沒說股名時，每換一張個股的 K 線圖或報價就回一筆（B、G 類），不要只回第一張；'
+            '畫面左上角的代號與名稱照畫面抄，看不清楚就填模糊。')
+
+
 CONTEST_WINDOW = 45
 
 

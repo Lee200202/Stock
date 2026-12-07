@@ -2043,24 +2043,31 @@ document.querySelectorAll('.ss-rise').forEach(el =&gt; io.observe(el));
 <h3>5a. 時間軸模式（選項 A，2026/12/07 起，只供乾跑驗收）</h3>
 <p>外部 AI 建議的選項 A 加上管理者 12/07 的裁示：</p>
 <ul>
-<li>流程（<code>--timeline</code>／<code>SCREEN_MODE=timeline</code>／workflow <code>shown=timeline[:fps[:秒[:解析度]]]</code>，必須 <code>dry_run=true</code>）有四步：<ol>
+<li><p>流程（<code>--timeline</code>／<code>SCREEN_MODE=timeline</code>／workflow <code>shown=timeline[:fps[:秒[:解析度]]]</code>，必須 <code>dry_run=true</code>）有四步：</p>
+<ol>
 <li>每 7.5 分鐘一段讀標題列清單，同時要求 <code>raw_title</code>、<code>screen_price</code>、<code>anchor</code>。</li>
 <li>可疑處（單碼差、名稱代號不一致、太短）用每秒一張、高解析度覆核（<code>shown_verify_prompt</code>）。</li>
 <li>股價用網站自己的行情核對（Worker <code>apiGetBattleData</code>：前一日收盤＋當日 K 棒或盤中報價），<strong>不另花模型請求</strong>。</li>
 <li><code>resolve_shown</code> 判定。</li>
 </ol>
 </li>
-<li><strong>清楚是 fail-closed</strong>：畫面股價要落在當日高低區間內，或與前收／高低／最新價相差 ±12% 內，才算清楚。<ul>
+<li><p><strong>清楚是 fail-closed</strong>：畫面股價要落在當日高低區間內，或與前收／高低／最新價相差 ±12% 內，才算清楚。</p>
+<ul>
 <li>沒讀到畫面股價、行情查不到、股價超差、高解析度覆核失敗（逾時／503／非 JSON），都<strong>維持模糊並寫原因</strong>。</li>
 <li>只有代號＋股價相符、名稱對不上的清楚列，<code>identity_verified=False</code>。</li>
 <li>自動學詞只吃「名稱代號雙一致＋股價相符」的列。</li>
 </ul>
 </li>
-<li>11:30 跑時的行情是前一日收盤＋盤中即時報價（最多約 10 分鐘舊）；收盤後才有當日 K 棒。除權息缺口的列一律留模糊。</li>
-<li>模型：清單與覆核用 <code>screen_runtime.shown_model()</code>。管理者 12/07 改裁示預設 <code>gemini-3.5-flash-lite</code>，<code>SCREEN_SHOWN_MODEL</code> 可改；503 時照常換 3.1 備援，實際回答的模型看 metrics 的 <code>model</code> 欄。</li>
-<li>實驗上限（workflow）：時間軸一次最多 12 個請求、覆核窗格最多 8 個。</li>
-<li>離線回歸：<code>scripts/test_screen_identify_v2.py</code>（已加進離線契約）。run 47796192456 的 5 個假清楚列（台積電 ×2、世芯-KY、智原、緯創）在三種情境都必須擋成模糊、不學詞：沒行情、行情超差、覆核失敗。</li>
-<li><strong>12/07 0:44–0:59 試跑</strong>：詳表在 <code>docs/畫面辨識交接/標準答案-20261207.md</code> 第 5 節，共用 18 個請求，比原先估的 12–15 個多 3 個，因為多了一次前半段重試和兩次 503。<ul>
+<li><p>11:30 跑時的行情是前一日收盤＋盤中即時報價（最多約 10 分鐘舊）；收盤後才有當日 K 棒。除權息缺口的列一律留模糊。</p>
+</li>
+<li><p>模型：清單與覆核用 <code>screen_runtime.shown_model()</code>。管理者 12/07 改裁示預設 <code>gemini-3.5-flash-lite</code>，<code>SCREEN_SHOWN_MODEL</code> 可改；503 時照常換 3.1 備援，實際回答的模型看 metrics 的 <code>model</code> 欄。</p>
+</li>
+<li><p>實驗上限（workflow）：時間軸一次最多 12 個請求、覆核窗格最多 8 個。</p>
+</li>
+<li><p>離線回歸：<code>scripts/test_screen_identify_v2.py</code>（已加進離線契約）。run 47796192456 的 5 個假清楚列（台積電 ×2、世芯-KY、智原、緯創）在三種情境都必須擋成模糊、不學詞：沒行情、行情超差、覆核失敗。</p>
+</li>
+<li><p><strong>12/07 0:44–0:59 試跑</strong>：詳表在 <code>docs/畫面辨識交接/標準答案-20261207.md</code> 第 5 節，共用 18 個請求，比原先估的 12–15 個多 3 個，因為多了一次前半段重試和兩次 503。</p>
+<ul>
 <li>所有「清楚」列都正確（Exp-3 12/12、前半段重跑 2/2）。舊的假清楚全部被擋下。</li>
 <li>3.5 讀<strong>代號</strong>比 3.1 好：前半段 10/13，3.1 是 7/13；後半段 9/9。</li>
 <li>但前半段 3.5 讀<strong>股價</strong>常抓錯數字，例如 42236、15063、8877，像是成交量或指數，所以多數列被擋成模糊，只剩 2 列清楚。</li>
@@ -2068,9 +2075,44 @@ document.querySelectorAll('.ss-rise').forEach(el =&gt; io.observe(el));
 <li>medium＋每 2 秒一張（Exp-2）比 default＋每秒一張差：後半段錯 2 個代號，token 也沒有照預期加倍（2.66 萬）。</li>
 </ul>
 </li>
-<li>已知限制：<ul>
-<li>±12% 分不出價位相近的股票。例如京元 185 被讀成華通 200–222 也會過；縮到「當日區間 ±3%」才擋得住，<strong>待管理者裁示</strong>。</li>
-<li>股價超差的列目前只擋成模糊，不會送去高解析度覆核改判。</li>
+<li><p><strong>管理者 2026/12/07 晚的裁示（main fd808fddc）</strong>：</p>
+<ul>
+<li><strong>股價對不上就送覆核改判</strong>：初掃有讀到畫面股價、行情也查得到，但兩者對不上（<code>price_mismatches</code>），這列一定送高解析度覆核，而且優先順序最高。<ul>
+<li>覆核若讀到別的代號，而且那筆的股價對得上那一檔的行情，就改判成那個代號，改判後一樣要再過一次股價閘。12/07 的例子：2330 @1080 改成 2308、2376 @531 改成 3105、2330 @210 改成 2313。</li>
+<li>覆核前先查行情；覆核才讀到的新代號，覆核完再補查。</li>
+</ul>
+</li>
+<li><strong>股價閘的區間</strong>：<ul>
+<li>有當日高低時，相符的範圍是 <code>[最低×0.97, 最高×1.03]</code>（<code>PRICE_BAND_MARGIN</code>）。</li>
+<li>只有前一日收盤時，退回前收 ±12%。</li>
+<li>判定原因會寫出用的是哪一種規則。</li>
+<li>代價：12/07 Exp-3 原本有兩列對的清楚會變模糊，因為畫面價離當日區間超過 3%：網頁上的 2449 @203.06、昇達科 @1651。</li>
+</ul>
+</li>
+<li><strong>提示詞固定讀價的位置</strong>：K 線圖只抄標題列「收」字後面的數字；報價視窗只抄「名稱(代號)」右邊的成交價。不抄成交量、張數、漲跌、漲跌幅或加權指數。</li>
+<li><strong><code>parse_price</code> 上限 <code>PRICE_MAX</code>＝30000</strong>：管理者原本舉例 10000，但 12/07 信驊(5274) 收盤 10955、當日最高 11815，用 10000 會擋掉真股價，所以取約 2.5 倍。最高價的股票再漲一半以上時要重看這個上限。</li>
+</ul>
+</li>
+<li><p>已知限制：只有前一日收盤（沒有當日高低）時，仍分不出價位相近的股票。</p>
+</li>
+<li><p><strong>Exp-4（2026/12/07 晚，兩個沒調過規則的交易日，各 15 分鐘，乾跑）</strong>：</p>
+<ul>
+<li>標準答案在 <code>docs/畫面辨識交接/標準答案-20261204.md</code>、<code>標準答案-20261202.md</code>。</li>
+<li>合計 23 個請求，核准 25 個；其中 10 個 503。</li>
+</ul>
+<p>| 日期 | 段數 | 代號對 | 清楚列 | 錯的清楚 | 清楚又正確的段 | 股價讀錯 | 請求（503） | 實際回答的模型 |
+|---|---|---|---|---|---|---|---|---|
+| 12/04 | 15 | 13 | 8 | <strong>0</strong> | 9（60%） | 0 | 11（2） | 全部 3.5 |
+| 12/02 | 21 | 17 | 9 | <strong>0</strong> | 11（52%） | 1（世芯 3633，被擋） | 12（8，撞上限） | 清單後半 3.1，其餘 3.5 |
+| 12/07 Exp-3（對照） | 22 | 16 | 12 | 0 | 14（64%） | 前半 3.1 正常 | 7（2） | 前半 3.1、後半 3.5 |</p>
+<ul>
+<li>假清楚仍是 0；新提示詞之後沒再出現把成交量或指數當股價的情形。</li>
+<li><strong>清楚比例沒有明顯提高</strong>，主要有兩個原因：<ol>
+<li>503 讓覆核失敗或撞到上限，被涵蓋的列一律留模糊（12/02 有 6 段）。</li>
+<li>K 線圖常讀不到「收」後面的數字，模型照規則留空（12/04 有 4 列）。</li>
+</ol>
+</li>
+<li><strong>新發現的時間邊界問題</strong>：一列的時間範圍可能包進下一檔，例如群聯 0:47:24–0:51:30 包到 0:50:44 起的聯發科、華南金包到台新新光金、台達電包到盛群。代號是對的，但如果之後拿時間去對「這檔」，那段時間會對錯檔。覆核目前只看每列前 12 秒，看不到列尾換股。</li>
 </ul>
 </li>
 </ul>

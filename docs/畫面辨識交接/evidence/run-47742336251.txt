@@ -1,0 +1,134 @@
+2026/12/07 影片 jA1OG6irysk，1:11:46，分 5 段看畫面（fps=0.5）
+  0:00:00–0:15:00 第 1 次：3 個時刻
+    #1 0:10:04 模糊  加權指數｜你的股票｜chart/uncertain/teaching
+    #1 0:11:12 模糊  加權指數｜你｜quote/uncertain/deictic
+    #1 0:13:06 模糊  加權指數｜股票｜chart/uncertain/teaching
+  0:00:00–0:15:00 第 2 次：6 個時刻
+    #2 0:04:30 沒有顯示  沒有顯示｜一間｜chat/uncertain/deictic
+    #2 0:06:12 清楚 2454 聯發科｜你想買股票｜quote/same/deictic
+    #2 0:07:26 清楚 3529 力旺｜這一支｜quote/same/deictic
+    #2 0:12:12 模糊  加權指數｜它｜chart/different/teaching
+    #2 0:13:22 模糊  加權指數｜很多股票｜chart/different/deictic
+  0:00:00–0:15:00 兩次一致 0 處、只有一次 8 處
+  0:15:00–0:30:00 第 1 次：4 個時刻
+    #1 0:15:19 清楚 2383 台光電｜台光電｜chart/same/explicit
+    #1 0:15:39 清楚 6213 聯茂｜聯茂｜chart/same/explicit
+    #1 0:19:04 模糊  加權指數(TSE)｜這個｜chart/same/teaching
+    #1 0:22:15 清楚 2330 台積電｜台積電｜chart/same/explicit
+  0:15:00–0:30:00 第 2 次：6 個時刻
+    #2 0:15:19 清楚 2383 台光電｜這支｜chart/same/teaching
+    #2 0:15:39 清楚 6213 聯茂｜這支｜chart/same/teaching
+    #2 0:19:04 模糊  加權(TSE)｜這個｜chart/same/teaching
+    #2 0:22:16 清楚 2330 台積電｜台積電｜quote/same/teaching
+    #2 0:27:34 模糊  比特幣/美元｜比特幣｜quote/same/teaching
+    #2 0:28:18 模糊  黃金現貨｜黃金｜quote/same/teaching
+  0:15:00–0:30:00 兩次一致 4 處、只有一次 2 處
+  0:30:00–0:45:00 第 1 次：8 個時刻
+    #1 0:30:39 清楚 3529 力旺｜這支股票｜quote/same/deictic
+    #1 0:31:39 沒有顯示  ｜盲牛｜presenter/uncertain/other
+    #1 0:32:55 沒有顯示  ｜信化｜presenter/uncertain/misheard
+    #1 0:35:55 清楚 3529 力旺｜這一支股票｜chart/same/deictic
+    #1 0:42:05 模糊 2330 台積電｜台積電｜presenter/same/explicit
+    #1 0:44:46 模糊 2308 台達電｜台達電｜presenter/same/explicit
+    #1 0:44:52 清楚 2308 台達電｜台達電｜quote/same/explicit
+  0:30:00–0:45:00 第 2 次：11 個時刻
+    #2 0:30:39 清楚 3529 力旺｜這 一 支｜quote/same/deictic
+    #2 0:32:55 沒有顯示  ｜信 化｜presenter/uncertain/misheard
+    #2 0:35:56 清楚 3529 力旺｜這 一 支｜chart/same/deictic
+    #2 0:36:33 沒有顯示  ｜ABF載板｜presenter/uncertain/other
+    #2 0:36:38 沒有顯示  ｜矽金員｜presenter/uncertain/misheard
+    #2 0:36:41 沒有顯示  ｜同博基版｜presenter/uncertain/misheard
+    #2 0:36:44 沒有顯示  ｜光通訊｜presenter/uncertain/other
+    #2 0:37:48 沒有顯示  ｜meta臉書｜presenter/uncertain/other
+    #2 0:42:07 模糊 2330 台積電｜台積電｜presenter/same/explicit
+    #2 0:44:47 清楚 2308 台達電｜台達電｜quote/same/explicit
+  0:30:00–0:45:00 兩次一致 5 處、只有一次 7 處
+  0:45:00–1:00:00 第 1 次：8 個時刻
+    #1 0:45:10 模糊 2308 台達電｜這一檔｜chart/uncertain/teaching
+    #1 0:47:44 清楚 2313 華通｜低軌衛星｜chart/same/teaching
+    #1 0:48:15 清楚 2454 聯發科｜熱門股｜chart/same/teaching
+    #1 0:49:10 模糊 2471 志安｜志安｜chart/same/explicit
+    #1 0:51:19 模糊 3105 桂盟｜它｜chart/same/deictic
+    #1 0:54:19 模糊 2449 京元電子｜金源電｜chart/uncertain/misheard
+    #1 0:55:54 模糊 8046 南電｜這一種股票｜chart/uncertain/teaching
+    #1 0:58:39 模糊 2454 聯發科｜台銀｜chart/uncertain/misheard
+  0:45:00–1:00:00 第 2 次：4 個時刻
+    #2 0:46:11 清楚 2454 聯發科｜這檔｜chart/same/deictic
+    #2 0:48:15 清楚 3661 世芯-KY｜這支股票｜chart/same/deictic
+    #2 0:51:19 清楚 6515 穎崴｜它｜chart/same/deictic
+    #2 0:56:03 清楚 8046 南電｜它｜chart/same/teaching
+  0:45:00–1:00:00 兩次一致 1 處、只有一次 10 處
+  1:00:00–1:11:46 第 1 次：1 個時刻
+    #1 1:01:41 清楚 2412 中華電｜中華電信｜quote/same/explicit
+  1:00:00–1:11:46 第 2 次：1 個時刻
+    #2 1:01:42 清楚 2412 中華電｜中華電信｜quote/same/misheard
+  1:00:00–1:11:46 兩次一致 1 處、只有一次 0 處
+前後 10 秒重讀：17 段（涵蓋 20 處）
+    重讀 0:04:30 沒有顯示  ｜這個｜chat/uncertain/deictic
+    重讀 0:06:06 模糊  加權指數｜聯發科｜quote/different/misheard
+    重讀 0:06:13 清楚 2454 聯發科｜聯發科｜chart/same/explicit
+    重讀 0:07:27 清楚 3529 力旺｜這一檔｜chart/same/deictic
+    重讀 0:11:13 模糊  加權指數｜這樣子｜chart/different/deictic
+    重讀 0:12:08 模糊  台指期｜37837｜chart/same/teaching
+    重讀 0:13:00 模糊  加權指數｜37837｜chart/same/teaching
+    重讀 0:28:10 模糊  黃金現貨｜它｜quote/same/deictic
+    重讀 0:45:11 清楚 2308 台達電｜這一檔｜chart/same/teaching
+    重讀 0:46:01 清楚 2454 聯發科｜科｜chart/same/deictic
+    重讀 0:46:08 清楚 2454 聯發科｜聯發科｜chart/same/explicit
+    重讀 0:47:44 清楚 2313 華通｜低軌衛星｜chart/same/deictic
+    重讀 0:48:05 模糊 3491 寶林｜兩支｜chart/same/teaching
+    重讀 0:49:09 模糊 2471 安安｜安安｜chart/same/deictic
+    重讀 0:51:10 清楚 4958 臻鼎-KY｜這個｜chart/same/teaching
+    重讀 0:54:09 模糊 2449 金源電｜金源電｜chart/same/misheard
+    重讀 0:58:29 模糊 3105 穩懋｜台銀｜chart/different/misheard
+    重讀 0:58:39 模糊 3105 穩懋｜台銀｜chart/different/misheard
+    重讀 0:58:46 清楚 2454 聯發科｜聯發科｜chart/same/explicit
+重讀後一致 23 處、只讀到一次 21 處
+不是台股個股、不列 4 處：0:05:22 沒有顯示、0:27:32 比特幣、0:37:47 meta、0:38:26 NVIDIA
+  0:04:30 沒有顯示  沒有顯示｜一間｜我一直尊從老師的「不加碼、有賣才能買」原則，明天有一間錢約 2 千萬｜chat/uncertain/deictic Line截圖畫面
+  0:06:06 模糊  加權指數｜聯發科｜你都沒有賣股票，你看聯發科現在變多少？｜quote/different/misheard 身分或話題待核對；畫面是加權指數，主持人說聯發科但畫面不同
+  0:06:13 清楚 2454 聯發科｜聯發科｜如果你現在看聯發科現在變多少？早上到3580了｜chart/same/explicit 左上角 K 線圖標題（有說出名稱，不列）
+  0:07:26 清楚 3529 力旺｜這一支｜今天漲停不關我的事，該該賣的你們去賣一賣，不關我的事｜quote/same/deictic 報價視窗左上角
+  0:10:04 模糊  加權指數｜你的股票｜你如果手中已經很多股票的耐心好好的抱著後面上去如果手中現金很多的可利用拉回買你的股票很少現金很多那我來教你們怎麼買｜chart/uncertain/teaching 身分或話題待核對；K線圖左上角加權指數
+  0:11:12 模糊  加權指數｜你｜你現在看到這樣子你在跟我講你想賣股票那我過去一個禮拜跟你分析的都白分析了嘛｜quote/uncertain/deictic 身分或話題待核對；報價視窗左上角加權指數
+  0:12:12 模糊  加權指數｜它｜這一個震盪不要管它漲跟跌，震盪就只是過程，那你不要在過程，把過程當作結果｜chart/different/teaching 身分或話題待核對；K線圖講理論
+  0:13:06 模糊  加權指數｜股票｜如果手中已經很多股票的耐心好好的抱著後面上去如果手中現金很多的可利用拉回買你的股票很少現金很多那我來教你們怎麼買｜chart/uncertain/teaching 身分或話題待核對；K線圖左上角加權指數
+  0:13:22 模糊  加權指數｜很多股票｜如果你手中已經，聽清楚喔，如果你手中已經很多股票的，耐心牢牢的抱著，後面會上去｜chart/different/deictic 身分或話題待核對；K線圖講理論
+  0:15:19 清楚 2383 台光電｜台光電｜台光電來｜chart/same/explicit K線圖左上角（有說出名稱，不列）
+  0:15:39 清楚 6213 聯茂｜聯茂｜聯茂｜chart/same/explicit K線圖左上角（有說出名稱，不列）
+  0:19:04 模糊  加權指數(TSE)｜這個｜我用這個來講｜chart/same/teaching 身分或話題待核對；K線圖左上角
+  0:22:15 清楚 2330 台積電｜台積電｜台積電｜chart/same/explicit K線圖左上角（有說出名稱，不列）
+  0:27:34 模糊  比特幣/美元｜比特幣｜比特幣｜quote/same/teaching 身分或話題待核對；報價視窗左上角
+  0:28:18 模糊  黃金現貨｜黃金｜黃金｜quote/same/teaching 身分或話題待核對；報價視窗左上角
+  0:30:39 清楚 3529 力旺｜這支股票｜張董我今天要買這一支股票哦｜quote/same/deictic 左上角報價視窗
+  0:31:39 沒有顯示  ｜盲牛｜我看到一個超級超級有趣的廣告，盲牛｜presenter/uncertain/other 只有講者
+  0:32:55 沒有顯示  ｜信化｜買信化，買一股按成一張信化｜presenter/uncertain/misheard 只有講者
+  0:35:55 清楚 3529 力旺｜這一支股票｜剛才跟你講這一支股票，張董說 2000 塊以下買｜chart/same/deictic 左上角K線圖
+  0:36:33 沒有顯示  ｜ABF載板｜ABF載板今天跌停｜presenter/uncertain/other 畫面只有講者
+  0:36:38 沒有顯示  ｜矽金員｜矽金員也有跌停｜presenter/uncertain/misheard 畫面只有講者
+  0:36:41 沒有顯示  ｜同博基版｜同博基版也有跌停｜presenter/uncertain/misheard 畫面只有講者
+  0:36:44 沒有顯示  ｜光通訊｜光通訊也有跌停｜presenter/uncertain/other 畫面只有講者
+  0:37:48 沒有顯示  ｜meta臉書｜上一次meta臉書一模一樣｜presenter/uncertain/other 畫面只有講者
+  0:42:05 模糊 2330 台積電｜台積電｜你可以利用今天台積電來當作示盤｜presenter/same/explicit 身分或話題待核對；講者畫面
+  0:44:47 清楚 2308 台達電｜台達電｜張總今天台達電跌停耶｜quote/same/explicit 報價視窗左上角（有說出名稱，不列）
+  0:44:52 清楚 2308 台達電｜台達電｜台達電跌停欸｜quote/same/explicit 左上角報價視窗（有說出名稱，不列）
+  0:45:11 清楚 2308 台達電｜這一檔｜好，好畫給你們看喔，畫給你們看喔，啊，這樣，這知不知道，這樣知道什麼意思嗎？｜chart/same/teaching K 線圖左上角
+  0:46:01 模糊 2454 聯發科｜科｜科先不用買，聯發科還沒有那麼快｜chart/same/deictic 兩次讀取只有一次讀到這一檔；左上角 K 線圖標題
+  0:46:08 清楚 2454 聯發科｜聯發科｜4300賣掉聯發科的人｜chart/same/explicit 左上角 K 線圖標題（有說出名稱，不列）
+  0:47:44 模糊 2313 華通｜低軌衛星｜你們最低軌衛星，你明明知道來到季線要賣，你又去買｜chart/same/teaching 整段與重讀讀到不同股：2313／2454／3661，不採多數；左上角K線圖
+  0:48:05 模糊 3491 寶林｜兩支｜兩支跌停了，對不對？不要去追熱門｜chart/same/teaching 代號表 3491＝昇達科；身分或話題待核對；K線圖左上角
+  0:48:15 模糊 2454 聯發科｜熱門股｜這一番行情，熱門股拉高就是為了解套｜chart/same/teaching 兩次讀到不同股：2454／3661；左上角K線圖
+  0:48:15 模糊 3661 世芯-KY｜這支股票｜這一種行情，熱門股拉高就是為了解套｜chart/same/deictic 兩次讀到不同股：2454／3661；K線圖左上角
+  0:49:10 模糊 2471 志安｜志安｜你今天買志安明天全掛啦｜chart/same/explicit 代號表 2471＝資通；身分或話題待核對；左上角K線圖
+  0:51:10 模糊 4958 臻鼎-KY｜這個｜這個機期偷太高，都一定會跌｜chart/same/teaching 兩次讀取只有一次讀到這一檔；K線圖左上角
+  0:51:19 模糊 3105 桂盟｜它｜不要跟我講，它是強勢股｜chart/same/deictic 代號表 3105＝穩懋；身分或話題待核對；左上角K線圖
+  0:51:19 模糊 6515 穎崴｜它｜不要跟我講，它是強勢股｜chart/same/deictic 兩次讀到不同股：3105／6515；K線圖左上角
+  0:54:19 模糊 2449 京元電子｜金源電｜0050替除，另外一邊要買金源電｜chart/uncertain/misheard 身分或話題待核對；左上角K線圖
+  0:56:03 清楚 8046 南電｜它｜它前面沒有大量｜chart/same/teaching K線圖左上角講量價
+  0:58:29 模糊 3105 穩懋｜台銀｜台銀買100億的聯發科在這邊｜chart/different/misheard 身分或話題待核對；左上角 K 線圖為 3105 穩懋
+  0:58:39 模糊 3105 穩懋｜台銀｜你如果可以買的比台銀便宜，那你優勢就有了｜chart/different/misheard 身分或話題待核對；左上角 K 線圖為 3105 穩懋
+  0:58:46 清楚 2454 聯發科｜聯發科｜今天聯發科最低點有沒有跌破｜chart/same/explicit 左上角 K 線圖為 2454 聯發科（有說出名稱，不列）
+  1:01:41 清楚 2412 中華電｜中華電信｜今天買中華電信啊｜quote/same/explicit 報價視窗左上角（有說出名稱，不列）
+  學到新股名：聯茂 → 聯茂 6213（1 次，0:15:39）
+有說出名稱的 9 處不列；要看畫面的 35 處
+模型：gemini-3.5-flash-lite、gemini-3.1-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.1-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite、gemini-3.5-flash-lite；寫入 35 列

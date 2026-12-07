@@ -569,6 +569,52 @@ def neighbor_check(items, window=NEIGHBOR_WINDOW):
     return contested(items, items, window=window, label=f'前後 {window} 秒內讀到別檔')
 
 
+AGREE_WINDOW = 45
+_DOWN_NOTES = ('身分或話題待核對；', '兩次讀取只有一次讀到這一檔；', '兩次讀取都不清楚；')
+
+
+def code_agreed(items, observations, code_names, window=AGREE_WINDOW):
+    """模糊放寬（2026/12/07 管理者同意）：實看 12/07 影片，對的模糊多半是「代號讀對、名稱亂寫」（資通寫成志安、
+    京元電子寫成金源電），錯的多半是只讀到一次、同時間讀到別的代號，或模型自己標了話題不同。所以模糊列在下列條件都成立時改成清楚，
+    名稱改用代號表的正式名稱（畫面讀到的名稱寫進說明）：
+    - 代號在代號表、這一列是 K 線圖或報價視窗、不是有說出名稱的列；
+    - 前後 window 秒內，至少兩次不同的讀取（整段第一次、第二次、前後 10 秒重讀各算一次）讀到同一個代號，
+      而且都是 K 線圖或報價視窗、沒有一次標「話題不同」、至少一次標「同一檔」；
+    - 前後 window 秒內，任何一次讀取都沒讀到別的代號；
+    - 不是「主持人說的是另一檔真股名」的聽錯列（那種交給複核）。
+    identity_verified 維持原值（名稱沒對上），所以不會因此自動學詞，也不會被當成「有說出名稱」而不寫列。
+    observations 是全部經過 check_codes 的讀取結果，每筆有 read（哪一次讀取）。"""
+    listed = {norm(n) for n in code_names.values()}
+    out = []
+    for i, it in enumerate(items):
+        code = it.get('code') or ''
+        official = code_names.get(code)
+        if (it.get('confidence') != '模糊' or not official or explicit(it)
+                or it.get('scene') not in ('chart', 'quote') or it.get('target_match') == 'different'):
+            out.append(it)
+            continue
+        near = [o for o in observations if o.get('code') and abs(o['sec'] - it['sec']) <= window]
+        same = [o for o in near if o['code'] == code]
+        support = [o for o in same if o.get('scene') in ('chart', 'quote') and o.get('target_match') in ('same', 'uncertain')]
+        reads = {o.get('read', ('obs', k)) for k, o in enumerate(support)}
+        heard = str(it.get('heard', ''))
+        other_name = (it.get('speech_kind') == 'misheard' and norm(heard) in listed
+                      and not name_variant(heard, official))
+        if (len(reads) < 2 or not any(o.get('target_match') == 'same' for o in support)
+                or any(o.get('target_match') == 'different' for o in same)
+                or any(o['code'] != code for o in near) or other_name):
+            out.append(it)
+            continue
+        note = it.get('note', '')
+        for prefix in _DOWN_NOTES:
+            note = note.replace(prefix, '')
+        screen = it.get('name', '')
+        why = f'代號 {code} 讀到 {len(reads)} 次、前後 {window} 秒沒有別檔，名稱依代號表' + (f'（畫面讀成{screen}）' if screen and norm(screen) != norm(official) else '')
+        out.append(dict(it, confidence='清楚', name=official, agreed=True, code_agreed=True,
+                        note=(why + '；' + note)[:100]))
+    return out
+
+
 def merge_cue(items, wins, results, pad=10):
     """純函式：整段讀取的 items 與每個重讀片段的結果合併成最終列表。
     results[k] 是第 k 個片段經過 check_codes 的觀測；None＝那次重讀失敗。

@@ -40,10 +40,12 @@ CUE_MAX = int(os.environ.get('SCREEN_CUE_MAX', '24'))
 # 2026/12/07 管理者：影片裡有呈現的股票都要抓出來。每段多讀一次「畫面股票清單」（只看標題列、每 4 秒一張），
 # 預設關：實測準確度與請求數經管理者同意後再開（SCREEN_SHOWN=on 或 --shown）。只印出與附在結果檔，不寫複核紀錄。
 SHOWN = os.environ.get('SCREEN_SHOWN', 'off').strip().lower() == 'on'
+# 2026/12/07 管理者同意放寬模糊：同一代號兩次不同讀取一致、前後 45 秒沒有別檔 → 清楚（SCREEN_CODE_AGREED=off 關掉）。
+CODE_AGREED = os.environ.get('SCREEN_CODE_AGREED', 'on').strip().lower() != 'off'
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。
 from screen_contracts import (hms, parse_report, check_codes, consensus, explicit, dedupe, not_listed, neighbor_check,
-                              cue_windows, merge_cue, needs_cue)
+                              cue_windows, merge_cue, needs_cue, code_agreed)
 from screen_runtime import Reader
 import importlib.util
 _completion_spec = importlib.util.spec_from_file_location('screen_completion', ROOT / 'pipeline/work_completion.py')
@@ -226,7 +228,7 @@ def read_video(reader, video, plan, learned_pairs, code_names, foreign, day, tag
     回 (items, errors)；items 的時間都是這一支影片從頭算（多支影片不能混在一起比時間）。"""
     url = f'https://www.youtube.com/watch?v={video.id}'
     print(f'{day} {tag}影片 {video.id}，{hms(video.duration_sec)}，分 {len(plan)} 段看畫面（fps={FPS}）')
-    items, errors = [], []
+    items, errors, observations = [], [], []
     for start, end in plan:
         reads = []
         for n in range(PASSES):
@@ -242,6 +244,7 @@ def read_video(reader, video, plan, learned_pairs, code_names, foreign, day, tag
             print(f'  {hms(start)}–{hms(end)} 第 {n + 1} 次：{len(got)} 個時刻' + (f'（丟掉：{why}）' if why else ''))
             foreign += [it for it in got if not_listed(it, code_names)]
             reads.append(check_codes([it for it in got if not not_listed(it, code_names)], code_names, learned_pairs))
+            observations += [dict(it, read=f'{start}#{n + 1}') for it in reads[-1]]
             for it in reads[-1]:   # 每次讀取的原始列（公開逐字稿本來就公開；之後調整合併規則不必再花請求）
                 print(f"    #{n + 1} {it['time']} {it['confidence']} {it['code']} {it['name']}｜{it.get('heard', '')}｜"
                       f"{it.get('scene')}/{it.get('target_match')}/{it.get('speech_kind')}")
@@ -256,14 +259,20 @@ def read_video(reader, video, plan, learned_pairs, code_names, foreign, day, tag
                   + ('（第二次失敗，清楚全部降成模糊）' if len(reads) < 2 else ''))
         items.extend(merged)
     if CUE and items:
-        items = cue_pass(reader, url, items, learned_pairs, code_names, foreign, video.duration_sec, cue_limit)
+        items = cue_pass(reader, url, items, learned_pairs, code_names, foreign, video.duration_sec, cue_limit, observations)
     if PASSES > 1:
         items = neighbor_check(items)
+    if CODE_AGREED and PASSES > 1 and code_names:
+        before = {id(it) for it in items}
+        items = code_agreed(items, observations, code_names)
+        for it in items:
+            if id(it) not in before:
+                print(f"  放寬：{it['time']} {it['code']} {it['name']} 模糊→清楚（{it['note'][:40]}）")
     items = dedupe(items)
     return items, errors
 
 
-def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration, limit=CUE_MAX):
+def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration, limit=CUE_MAX, observations=None):
     """前後 10 秒重讀（2026/12/01 管理者）：兩次整段讀取沒配成一對的時刻，再讀一次附近片段確認。
     重讀失敗或超過上限都不算整段失敗（那一段已經讀到），只是那幾處維持「只讀到一次」。"""
     wins = cue_windows(items, pad=CUE_PAD, limit=max(0, limit), ceil=duration)
@@ -284,6 +293,8 @@ def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration, l
         foreign += [it for it in got if not_listed(it, code_names)]
         checked = check_codes([it for it in got if not not_listed(it, code_names)], code_names, learned_pairs)
         results.append(checked)
+        if observations is not None:
+            observations += [dict(it, read=f"cue{w['start']}") for it in checked]
         for it in checked:
             print(f"    重讀 {it['time']} {it['confidence']} {it['code']} {it['name']}｜{it.get('heard', '')}｜"
                   f"{it.get('scene')}/{it.get('target_match')}/{it.get('speech_kind')}")

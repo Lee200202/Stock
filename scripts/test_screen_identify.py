@@ -484,6 +484,91 @@ class ShownList(unittest.TestCase):
         self.assertFalse(re.search(r'\d{4}', text.replace('0:55:00', '').replace('1:00:00', '')))
 
 
+class CodeAgreed(unittest.TestCase):
+    """2026/12/07 管理者同意放寬：同一代號兩次不同讀取一致、前後 45 秒沒有別檔 → 清楚，名稱用代號表。
+    案例取自 12/07 實跑紀錄（資通寫成志安、京元電子寫成金源電；聯發科／世芯-KY 同時間互相衝突；穩懋那兩列模型標了話題不同）。"""
+    names = {'2471': '資通', '2454': '聯發科', '3661': '世芯-KY', '3105': '穩懋', '2449': '京元電子'}
+
+    def row(self, sec, code, name, read='0#1', **extra):
+        base = dict(sec=sec, time=s.hms(sec), code=code, name=name, heard='它', said='它今天跌停', confidence='模糊',
+                    scene='chart', target_match='same', speech_kind='deictic', note='身分或話題待核對；左上角K線圖',
+                    identity_verified=False, read=read)
+        base.update(extra)
+        return base
+
+    def test_two_reads_same_code_upgrades_with_official_name(self):
+        final = self.row(2950, '2471', '志安')
+        obs = [self.row(2950, '2471', '志安', read='2700#1'), self.row(2949, '2471', '安安', read='cue2939')]
+        out = s.code_agreed([final], obs, self.names)[0]
+        self.assertEqual((out['confidence'], out['name'], out['code_agreed']), ('清楚', '資通', True))
+        self.assertIn('畫面讀成志安', out['note'])
+        self.assertNotIn('身分或話題待核對', out['note'])
+        self.assertFalse(out['identity_verified'])      # 名稱沒對上：不自動學詞
+        self.assertFalse(s.explicit(out))               # 照樣寫列給複核
+
+    def test_uncertain_topic_counts_when_one_read_says_same(self):
+        final = self.row(3259, '2449', '京元電子', target_match='uncertain', speech_kind='misheard', heard='金源電')
+        obs = [self.row(3259, '2449', '京元電子', read='2700#1', target_match='uncertain'),
+               self.row(3249, '2449', '金源電', read='cue3239')]
+        self.assertEqual(s.code_agreed([final], obs, self.names)[0]['confidence'], '清楚')
+        obs[1]['target_match'] = 'uncertain'
+        self.assertEqual(s.code_agreed([final], obs, self.names)[0]['confidence'], '模糊')
+
+    def test_single_read_or_same_read_twice_stays(self):
+        final = self.row(3070, '3105', '桂盟')
+        self.assertIs(s.code_agreed([final], [self.row(3070, '3105', '桂盟', read='2700#1')], self.names)[0], final)
+        twice = [self.row(3070, '3105', '桂盟', read='2700#1'), self.row(3080, '3105', '穩懋', read='2700#1')]
+        self.assertEqual(s.code_agreed([final], twice, self.names)[0]['confidence'], '模糊')
+
+    def test_other_code_nearby_stays(self):
+        final = self.row(2895, '2454', '聯發科')
+        obs = [self.row(2895, '2454', '聯發科', read='2700#1'), self.row(2890, '2454', '聯發科', read='cue2880'),
+               self.row(2895, '3661', '世芯-KY', read='2700#2')]
+        self.assertEqual(s.code_agreed([final], obs, self.names)[0]['confidence'], '模糊')
+        far = [o for o in obs if o['code'] == '2454'] + [self.row(2895 + 46, '3661', '世芯-KY', read='2700#2')]
+        self.assertEqual(s.code_agreed([final], far, self.names)[0]['confidence'], '清楚')
+
+    def test_different_topic_or_other_real_name_stays(self):
+        final = self.row(3509, '3105', '穩懋', target_match='different')
+        obs = [self.row(3509, '3105', '穩懋', read='cue3499', target_match='different'),
+               self.row(3519, '3105', '穩懋', read='cue3509', target_match='different')]
+        self.assertEqual(s.code_agreed([final], obs, self.names)[0]['confidence'], '模糊')
+        final = self.row(3509, '3105', '穩懋', speech_kind='misheard', heard='聯發科')
+        obs = [self.row(3509, '3105', '穩懋', read='2700#1'), self.row(3519, '3105', '穩懋', read='cue3509')]
+        self.assertEqual(s.code_agreed([final], obs, self.names)[0]['confidence'], '模糊')
+
+    def test_presenter_scene_unknown_code_and_clear_rows_untouched(self):
+        presenter = self.row(2525, '2471', '資通', scene='presenter')
+        unknown = self.row(2525, '9999', '某某')
+        clear = self.row(2525, '2471', '資通', confidence='清楚')
+        obs = [self.row(2525, c, n, read=r) for c, n in (('2471', '資通'), ('9999', '某某')) for r in ('a', 'b')]
+        for it in (presenter, unknown, clear):
+            self.assertIs(s.code_agreed([it], [o for o in obs if o['code'] == it['code']], self.names)[0], it)
+
+
+    def test_read_video_applies_it_after_cue(self):
+        import screen_identify as si
+
+        def report(row, start, end):
+            return json.dumps(dict(time_origin='video', coverage='complete', items=[row] if row else []), ensure_ascii=False)
+
+        class Fake:
+            calls = 0
+
+            def read(self, url, start, end, learned=()):
+                Fake.calls += 1
+                row = observation(second=130, visual_second=130, screen_code='2471', screen_name='志安', confidence='模糊')
+                return report(row if Fake.calls == 1 else None, start, end)
+
+            def read_cue(self, url, start, end, learned=()):
+                return report(observation(second=131, visual_second=131, screen_code='2471', screen_name='安安',
+                                          confidence='模糊'), start, end)
+
+        video = SimpleNamespace(id='x', duration_sec=600)
+        items, errors = si.read_video(Fake(), video, [(0, 600)], [], self.names, [], '2026/12/07')
+        self.assertEqual(errors, [])
+        self.assertEqual([(i['code'], i['name'], i['confidence']) for i in items], [('2471', '資通', '清楚')])
+
 class WindowReread(unittest.TestCase):
     """2026/12/07：指定片段重讀（--window）只供唯讀，格式與長度要擋。"""
 

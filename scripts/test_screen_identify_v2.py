@@ -1,0 +1,410 @@
+"""選項 A（清單時間軸＋針對性高解析度覆核＋股價誤差驗證）離線測試與 12/07 實跑紀錄重播。
+
+完全離線執行，不呼叫 Gemini、不連試算表、不依賴外部未安裝套件。
+"""
+import hashlib
+import json
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path[:0] = [str(ROOT), str(HERE), str(HERE / 'daily_review')]
+os.environ.setdefault('GEMINI_API_KEY', 'offline')
+
+import screen_contracts as s  # noqa: E402
+
+
+CODES_1207 = {
+    '2330': '台積電', '2308': '台達電', '2454': '聯發科', '3711': '日月光投控',
+    '2313': '華通', '6285': '啟碁', '6245': '立端', '3491': '昇達科',
+    '2471': '資通', '3532': '台勝科', '3105': '穩懋', '1802': '台玻',
+    '1815': '富喬', '2449': '京元電子', '8046': '南電', '5269': '祥碩',
+    '1325': '恆大', '2368': '金像電', '3661': '世芯-KY', '3017': '奇鋐',
+}
+
+# 示意用市場參考價（用於離線測試股價誤差比對邏輯）
+PRICES_1207 = {
+    '2330': 1050.0, '2308': 1080.0, '2454': 1420.0, '3711': 168.0,
+    '2313': 78.5, '6285': 145.0, '6245': 88.0, '3491': 320.0,
+    '2471': 62.0, '3532': 115.0, '3105': 132.0, '1802': 18.5,
+    '1815': 26.8, '2449': 124.0, '8046': 165.0, '5269': 1850.0,
+    '1325': 34.0, '2368': 245.0, '3661': 2950.0, '3017': 680.0,
+}
+
+
+class PromptAndLayout(unittest.TestCase):
+    def test_layout_fixed_to_name_then_code_in_parens(self):
+        self.assertIn('名稱(代號)', s.LAYOUT)
+        self.assertNotIn('固定是「代號 名稱」', s.LAYOUT)
+
+    def test_shown_prompts_have_no_four_digit_codes(self):
+        for text in (s.SHOWN_SYSTEM, s.shown_prompt(2640, 3090), s.shown_verify_prompt(2870, 2885, [{}])):
+            cleaned = re.sub(r'\d:\d{2}:\d{2}', '', text)
+            self.assertFalse(re.search(r'\d{4}', cleaned), f'發現四位數可能誘導抄答案：{cleaned}')
+        self.assertIn('screen_price', s.shown_prompt(2640, 3090))
+        self.assertIn('anchor', s.shown_prompt(2640, 3090))
+        self.assertIn('raw_title', s.shown_prompt(2640, 3090))
+
+
+class PriceAndDistance(unittest.TestCase):
+    def test_parse_price(self):
+        self.assertEqual(s.parse_price('1,080'), 1080.0)
+        self.assertEqual(s.parse_price('收 1080.5'), 1080.5)
+        self.assertEqual(s.parse_price(78.5), 78.5)
+        self.assertIsNone(s.parse_price(''))
+        self.assertIsNone(s.parse_price('2026/12/07'))
+        self.assertIsNone(s.parse_price('-10'))
+        self.assertIsNone(s.parse_price('-10%'))
+        self.assertIsNone(s.parse_price('9.8%'))
+        self.assertIsNone(s.parse_price(True))
+
+    def test_price_matches_catches_digit_confusion_and_popular_hallucination(self):
+        # 台達電 2308 畫面 1080 vs 市場 1080 → 相符
+        ok, diff = s.price_matches(1080, PRICES_1207['2308'])
+        self.assertTrue(ok)
+        self.assertEqual(diff, 0.0)
+        # 若把 2308 誤讀成 2368（金像電 245），股價 1080 vs 245 → 立刻擋掉
+        ok2, diff2 = s.price_matches(1080, PRICES_1207['2368'])
+        self.assertFalse(ok2)
+        self.assertGreater(diff2, 3.0)
+        # 若把 6285（啟碁 145）誤讀成 6245（立端 88）→ 立刻擋掉
+        ok3, _ = s.price_matches(145, PRICES_1207['6245'])
+        self.assertFalse(ok3)
+        # 容許 ±12%（例如盤中漲跌停 ±10%）
+        ok4, _ = s.price_matches(1080 * 0.90, 1080, tolerance=0.12)
+        self.assertTrue(ok4)
+
+    def test_code_distance(self):
+        self.assertEqual(s.code_distance('6285', '6245'), 1)
+        self.assertEqual(s.code_distance('2308', '2368'), 1)
+        self.assertEqual(s.code_distance('1802', '1892'), 1)
+        self.assertEqual(s.code_distance('2330', '2330'), 0)
+        self.assertIsNone(s.code_distance('2330', '0050A'))
+
+
+class ParseAndVerifyWindows(unittest.TestCase):
+    def test_parse_shown_keeps_price_anchor_and_raw_title(self):
+        payload = json.dumps([{
+            'from': '0:44:52', 'to': '0:46:01',
+            'raw_title': '台達電(2308) 日線圖 2026/12/07 收 1080',
+            'screen_name': '台積電', 'screen_code': '2308',
+            'screen_price': '1,080', 'anchor': '台達電今天跌停買點來了',
+            'scene': 'chart', 'confidence': '清楚', 'note': '左上角',
+        }], ensure_ascii=False)
+        got, drops = s.parse_shown(payload, 2640, 3090)
+        self.assertEqual(drops, {})
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0]['screen_price'], 1080.0)
+        self.assertEqual(got[0]['anchor'], '台達電今天跌停買點來了')
+        self.assertIn('台達電(2308)', got[0]['raw_title'])
+
+    def test_chunk_boundary_and_short_duration_trigger_verify(self):
+        # 0:51:30 = 3090s 是切段邊界，即使模型標 verified + 清楚（如 1325 恆大）也必須送高解析度覆核
+        items = s.check_shown([
+            dict(start=2640, end=2653, code='2330', name='台積電', scene='chart', confidence='清楚'),
+            dict(start=2762, end=2782, code='2454', name='聯發科', scene='chart', confidence='清楚'),
+            dict(start=3090, end=3094, code='1325', name='恆大', scene='chart', confidence='清楚'),
+            dict(start=3096, end=3106, code='1802', name='台玻', scene='chart', confidence='清楚'),
+        ], CODES_1207)
+        # 2640 與 3090 是切段起點，都在邊界內；2762 與 3096 不需要覆核
+        wins = s.shown_verify_windows(items, chunk_bounds=(2640, 3090), pad=3, max_span=25, limit=16, ceil=3540)
+        covered_idx = {i for w in wins for i in w['idx']}
+        self.assertIn(0, covered_idx)
+        self.assertIn(2, covered_idx)
+        self.assertNotIn(1, covered_idx)
+        self.assertNotIn(3, covered_idx)
+
+
+class ResolveShownRules(unittest.TestCase):
+    def test_code_only_needs_high_res_and_price_to_become_clear(self):
+        # 2449 畫面被聲音干擾寫成「金源電」
+        stage_a = s.check_shown([
+            dict(start=3231, end=3249, code='2449', name='金源電', screen_price=124.0, scene='chart', confidence='清楚'),
+        ], CODES_1207)
+        stage_b = [
+            dict(start=3231, end=3249, code='2449', name='金源電', screen_price=124.0, scene='chart', confidence='清楚'),
+        ]
+        # 有市場價且相符 → 升為清楚（採代號表「京元電子」，且 identity_verified=False 不自動學詞）
+        res_ok = s.resolve_shown(stage_a, stage_b, CODES_1207, market_prices=PRICES_1207)[0]
+        self.assertEqual((res_ok['confidence'], res_ok['name'], res_ok['identity_verified']), ('清楚', '京元電子', False))
+        self.assertFalse(res_ok['needs_price_check'])
+        self.assertIn('股價相符', res_ok['verify_reason'])
+
+        # 若尚未查價（market_prices={}）→ 維持模糊並標記 needs_price_check=True
+        res_no_price = s.resolve_shown(stage_a, stage_b, CODES_1207, market_prices={})[0]
+        self.assertEqual(res_no_price['confidence'], '模糊')
+        self.assertTrue(res_no_price['needs_price_check'])
+
+    def test_verified_hallucination_blocked_by_price_mismatch(self):
+        # E2：低解析度把台達電(1080)看成 3661 世芯-KY(2950) 且名稱代號都吻合
+        stage_a = s.check_shown([
+            dict(start=2884, end=2903, code='3661', name='世芯-KY', screen_price=320.0, scene='chart', confidence='清楚'),
+        ], CODES_1207)
+        res = s.resolve_shown(stage_a, [], CODES_1207, market_prices=PRICES_1207)[0]
+        self.assertEqual(res['confidence'], '模糊')
+        self.assertTrue(res['needs_price_check'])
+        self.assertIn('股價誤差', res['verify_reason'])
+
+    def test_high_res_corrects_single_digit_error_6245_to_6285(self):
+        stage_a = s.check_shown([
+            dict(start=2877, end=2881, code='6245', name='', screen_price=145.0, scene='chart', confidence='模糊'),
+        ], CODES_1207)
+        stage_b = [
+            dict(start=2877, end=2881, code='6285', name='啟碁', screen_price=145.0, scene='chart', confidence='清楚'),
+        ]
+        res = s.resolve_shown(stage_a, stage_b, CODES_1207, market_prices=PRICES_1207)[0]
+        self.assertEqual((res['code'], res['name'], res['confidence'], res['identity_verified']), ('6285', '啟碁', '清楚', True))
+        self.assertIn('單碼修正 6245→6285', res['verify_reason'])
+
+    def test_boundary_hallucination_caught_when_high_res_returns_empty(self):
+        stage_a = s.check_shown([
+            dict(start=3090, end=3094, code='1325', name='恆大', scene='chart', confidence='清楚'),
+        ], CODES_1207)
+        res = s.resolve_shown(stage_a, [], CODES_1207, market_prices=PRICES_1207,
+                              verified_windows=[{'start': 3087, 'end': 3098}])[0]
+        self.assertEqual(res['confidence'], '模糊')
+        self.assertTrue(res['dropped_by_verify'])
+        self.assertIn('未見個股', res['verify_reason'])
+
+    def test_fast_stock_switch_not_falsely_downgraded(self):
+        # 0:51:31 台玻 → 0:51:36 富喬（只差 5 秒），新架構不該像舊版 neighbor_check/code_agreed 互相誤殺
+        stage_a = s.check_shown([
+            dict(start=3091, end=3095, code='1802', name='台玻', screen_price=18.5, scene='chart', confidence='清楚'),
+            dict(start=3096, end=3114, code='1815', name='富喬', screen_price=26.8, scene='chart', confidence='清楚'),
+        ], CODES_1207)
+        stage_b = [
+            dict(start=3091, end=3095, code='1802', name='台玻', screen_price=18.5, scene='chart', confidence='清楚'),
+        ]
+        res = s.resolve_shown(stage_a, stage_b, CODES_1207, market_prices=PRICES_1207,
+                              verified_windows=[{'start': 3088, 'end': 3099}])
+        self.assertEqual([r['confidence'] for r in res], ['清楚', '清楚'])
+
+
+class TranscriptAnchorAlignment(unittest.TestCase):
+    def test_align_shown_transcript_option_a(self):
+        # 模擬約 62% 位置對應 0:44:52 / 1:11:46 的逐字稿比例
+        raw = (
+            '前面都在講加權指數與大盤看法。' * 12
+            + '好來看一下，今天台達電跌停欸，畫給你們看月線買點來了。'
+            + '接下來看聯發科，聯發科我仔細跟你講，還沒那麼快。'
+            + '後面繼續講其他族群與結語提醒。' * 6
+        )
+        shown = [
+            dict(start=2692, end=2761, code='2308', name='台達電', anchor='台達電跌停欸畫給你們看月線'),
+            dict(start=2762, end=2783, code='2454', name='聯發科', anchor='聯發科我仔細跟你講還沒那麼快'),
+        ]
+        aligned = s.align_shown_transcript(shown, raw, duration=4306)
+        self.assertIn('台達電跌停', aligned[0]['transcript_quote'])
+        self.assertGreaterEqual(aligned[0]['transcript_score'], 0.5)
+        self.assertIn('聯發科我仔細跟你講', aligned[1]['transcript_quote'])
+
+
+class RealEvidenceReplay1207(unittest.TestCase):
+    """讀交接包的 evidence/run-47789494162.txt 驗證覆核選段與合併的「流程串接」。
+    注意：第二階段結果是模擬（照標準答案寫）、股價是示意值，所以這裡不證明準確度，只證明程式串得起來。"""
+
+    def _parse_run_log(self, path):
+        rows = []
+        pat = re.compile(r'^\s+(\d+:\d{2}:\d{2})–(\d+:\d{2}:\d{2})\s+(chart|quote)\s+(\d{4,6})\s*(.*?)\s+(清楚|模糊)')
+        for line in Path(path).read_text(encoding='utf-8').splitlines():
+            m = pat.match(line)
+            if m:
+                a, b, scene, code, name, conf = m.groups()
+                rows.append(dict(start=s.to_sec(a), end=s.to_sec(b), scene=scene, code=code,
+                                 name=name.strip(), confidence=conf))
+        return rows
+
+    def test_replay_run_47789494162_verify_budget_and_resolution(self):
+        log_path = ROOT / 'docs' / '畫面辨識交接' / 'evidence' / 'run-47789494162.txt'
+        self.assertTrue(log_path.exists())
+        raw_rows = self._parse_run_log(log_path)
+        self.assertEqual(len(raw_rows), 22)
+
+        checked = s.check_shown(raw_rows, CODES_1207)
+        chunk_bounds = (3090,)  # 內部切段邊界（0:51:30）
+        wins = s.shown_verify_windows(checked, chunk_bounds=chunk_bounds, pad=3, max_span=30, limit=16, ceil=3540)
+        # 22 段裡有 14 段需要高解析度覆核（code_only、模糊、短於6秒、或切段邊界），合併後壓在 10 次以內
+        covered = {i for w in wins for i in w['idx']}
+        self.assertLessEqual(len(wins), 12)
+        self.assertGreaterEqual(len(covered), 13)
+        # 確認 0:51:30 的 1325 恆大（切段邊界幻覺）與 0:47:53 的 6245（誤讀 6285）都在覆核清單內
+        covered_codes = {checked[i]['code'] for i in covered}
+        self.assertIn('1325', covered_codes)
+        self.assertIn('6245', covered_codes)
+
+        # 模擬第二階段高解析度覆核回傳真實畫面結果（不含 1325 恆大，並把 6245 修正為 6285 啟碁）
+        sim_verified = [
+            dict(start=2640, end=2653, code='2330', name='台積電', screen_price=1050.0, scene='chart', confidence='清楚'),
+            dict(start=2692, end=2762, code='2308', name='台達電', screen_price=1080.0, scene='quote', confidence='清楚'),
+            dict(start=2782, end=2861, code='3711', name='日月光投控', screen_price=168.0, scene='chart', confidence='清楚'),
+            dict(start=2861, end=2882, code='2313', name='華通', screen_price=78.5, scene='quote', confidence='清楚'),
+            dict(start=2877, end=2881, code='6285', name='啟碁', screen_price=145.0, scene='chart', confidence='清楚'),
+            dict(start=2882, end=2903, code='3491', name='昇達科', screen_price=320.0, scene='quote', confidence='清楚'),
+            dict(start=2936, end=2954, code='2471', name='資通', screen_price=62.0, scene='quote', confidence='清楚'),
+            dict(start=3026, end=3028, code='2471', name='資通', screen_price=62.0, scene='quote', confidence='清楚'),
+            dict(start=3058, end=3066, code='2471', name='資通', screen_price=62.0, scene='quote', confidence='清楚'),
+            dict(start=3067, end=3090, code='3105', name='穩懋', screen_price=132.0, scene='quote', confidence='清楚'),
+            dict(start=3096, end=3106, code='1802', name='台玻', screen_price=18.5, scene='chart', confidence='清楚'),
+            dict(start=3107, end=3112, code='1815', name='富喬', screen_price=26.8, scene='chart', confidence='清楚'),
+            dict(start=3159, end=3163, code='2449', name='金源電', screen_price=124.0, scene='chart', confidence='清楚'),
+            dict(start=3231, end=3249, code='2449', name='金源電', screen_price=124.0, scene='chart', confidence='清楚'),
+            dict(start=3417, end=3427, code='2449', name='金源電', screen_price=124.0, scene='chart', confidence='清楚'),
+        ]
+        resolved = s.resolve_shown(checked, sim_verified, CODES_1207, market_prices=PRICES_1207,
+                                   chunk_bounds=chunk_bounds, verified_windows=wins)
+        clear_rows = [r for r in resolved if r['confidence'] == '清楚']
+        dropped = [r for r in resolved if r['dropped_by_verify']]
+        # 嚴格把關（2026/12/07）：這份舊紀錄的初掃沒有股價欄，模擬覆核也沒涵蓋的 6 段讀不到畫面股價 → 維持模糊；
+        # 有股價的 15 段才清楚。1325 恆大被高解析度覆核攔截（dropped_by_verify=True）。
+        self.assertEqual(len(clear_rows), 15)
+        self.assertTrue(all(r['screen_price'] for r in clear_rows))
+        self.assertTrue(all('畫面沒讀到股價' in r['verify_reason'] for r in resolved
+                            if r['confidence'] == '模糊' and not r['dropped_by_verify']))
+        self.assertEqual([r['code'] for r in dropped], ['1325'])
+        self.assertIn('6285', {r['code'] for r in clear_rows})
+        self.assertNotIn('6245', {r['code'] for r in clear_rows})
+
+
+class RuntimeHashAndEstimator(unittest.TestCase):
+    def test_request_hash_includes_fps_and_resolution(self):
+        src = (HERE / 'screen_runtime.py').read_text(encoding='utf-8')
+        self.assertIn('[url, start, end, fps, res_mode, use, text, config]', src)
+        self.assertIn('def shown_model(', src)
+        self.assertIn("{'default': 70, 'low': 70, 'medium': 140, 'high': 280}", src)
+        self.assertIn('def read_shown_verify(', src)
+
+
+# 12/07 網站行情資料（apiGetBattleData，2026/12/07 收盤後讀）：前一交易日收盤、當天最低、最高、收盤。
+REFS_1207 = {
+    '2330': {'prev': 2260, 'low': 2140, 'high': 2235, 'last': 2140},
+    '2308': {'prev': 1200, 'low': 1080, 'high': 1165, 'last': 1080},
+    '3661': {'prev': 4220, 'low': 3885, 'high': 4255, 'last': 4085},
+    '3491': {'prev': 1620, 'low': 1460, 'high': 1565, 'last': 1470},
+    '3035': {'prev': 186.5, 'low': 169.5, 'high': 184.5, 'last': 178.5},
+    '2471': {'prev': 87.5, 'low': 80.1, 'high': 94.3, 'last': 81.6},
+    '3231': {'prev': 164, 'low': 154.5, 'high': 160.5, 'last': 157},
+    '3105': {'prev': 584, 'low': 526, 'high': 574, 'last': 526},
+    '2449': {'prev': 201, 'low': 181, 'high': 191.5, 'last': 181},
+    '2313': {'prev': 217, 'low': 200.5, 'high': 222, 'last': 217},
+}
+NAMES = dict(CODES_1207, **{'3035': '智原', '3231': '緯創'})
+
+# run 47796192456（3.5-flash-lite、7.5 分鐘、每秒一張）讀錯卻標「清楚」的 5 列；畫面股價是實看影片時該畫面真正的價位。
+FAKE_CLEAR = [
+    dict(start=2693, end=2697, code='2330', name='台積電', scene='quote', confidence='清楚', screen_price=1080.0),   # 台達電報價
+    dict(start=2882, end=2902, code='3661', name='世芯-KY', scene='quote', confidence='清楚', screen_price=1510.0),  # 昇達科
+    dict(start=2937, end=2954, code='3035', name='智原', scene='quote', confidence='清楚', screen_price=90.0),       # 資通
+    dict(start=3068, end=3089, code='3231', name='緯創', scene='quote', confidence='清楚', screen_price=531.0),      # 穩懋
+    dict(start=3324, end=3347, code='2330', name='台積電', scene='chart', confidence='清楚', screen_price=1080.0),   # 台達電示範
+]
+
+
+class FailClosed1207(unittest.TestCase):
+    """2026/12/07 管理者核定嚴格把關：清楚一律要通過股價核對；覆核失敗降模糊；只有雙一致＋股價通過才可學詞。"""
+
+    def resolve(self, rows, prices, **kw):
+        return s.resolve_shown(s.check_shown([dict(r) for r in rows], NAMES), kw.pop('obs', []), NAMES,
+                               market_prices=prices, **kw)
+
+    def assert_all_blocked(self, res, reason):
+        for r in res:
+            self.assertEqual(r['confidence'], '模糊', (r['code'], r['verify_reason']))
+            self.assertFalse(r['identity_verified'])
+            self.assertIn(reason, r['verify_reason'])
+
+    def test_no_price_table_blocks_all_five(self):
+        self.assert_all_blocked(self.resolve(FAKE_CLEAR, {}), '行情查不到')
+
+    def test_real_prices_block_all_five(self):
+        res = self.resolve(FAKE_CLEAR, REFS_1207)
+        self.assert_all_blocked(res, '股價誤差')
+        self.assertTrue(all(r['needs_price_check'] for r in res))
+
+    def test_failed_verify_blocks_even_when_price_would_match(self):
+        # 模型連價位也跟著幻覺（剛好落在台積電當天區間），但涵蓋它的高解析度覆核失敗 → 仍模糊
+        rows = [dict(r, screen_price=REFS_1207[r['code']]['last']) for r in FAKE_CLEAR]
+        wins = [dict(start=r['start'] - 3, end=r['start'] + 15, idx=[i]) for i, r in enumerate(rows)]
+        self.assert_all_blocked(self.resolve(rows, REFS_1207, failed_windows=wins), '高解析度覆核失敗')
+
+    def test_missing_screen_price_blocks(self):
+        rows = [dict(r, screen_price=None) for r in FAKE_CLEAR]
+        self.assert_all_blocked(self.resolve(rows, REFS_1207), '畫面沒讀到股價')
+
+    def test_blocked_rows_never_reach_vocab_learning(self):
+        import vocab_learn as vl
+        res = self.resolve(FAKE_CLEAR, {})
+        rows = [dict(r, target_match='same', time=s.hms(r['start']), said='', heard='', speech_kind='deictic') for r in res]
+        self.assertEqual(vl.learn(rows, known_names=[], code_names=NAMES), [])
+
+    def test_true_rows_pass_and_only_double_match_may_learn(self):
+        rows = [dict(start=2697, end=2761, code='2308', name='台達電', scene='chart', confidence='清楚', screen_price=1080.0),
+                dict(start=3231, end=3249, code='2449', name='金源電', scene='chart', confidence='清楚', screen_price=185.0)]
+        a, b = self.resolve(rows, REFS_1207)
+        self.assertEqual((a['confidence'], a['identity_verified']), ('清楚', True))
+        self.assertEqual((b['confidence'], b['name'], b['identity_verified']), ('清楚', '京元電子', False))
+        self.assertIn('畫面讀成金源電', b['verify_reason'])
+
+    def test_single_digit_fix_still_needs_price(self):
+        row = dict(start=2877, end=2881, code='6245', name='', scene='chart', confidence='模糊', screen_price=None)
+        obs = [dict(start=2877, end=2881, code='6285', name='啟碁', scene='chart', confidence='清楚', screen_price=None)]
+        win = [dict(start=2874, end=2885, idx=[0])]
+        res = self.resolve([row], dict(REFS_1207, **{'6285': {'prev': 207, 'low': 189, 'high': 205, 'last': 198}}),
+                           obs=obs, verified_windows=win)[0]
+        self.assertEqual((res['code'], res['confidence']), ('6285', '模糊'))
+        self.assertIn('單碼修正 6245→6285', res['verify_reason'])
+        obs[0]['screen_price'] = 198.0
+        res = self.resolve([row], {'6285': {'prev': 207, 'low': 189, 'high': 205, 'last': 198}}, obs=obs, verified_windows=win)[0]
+        self.assertEqual((res['code'], res['confidence'], res['identity_verified']), ('6285', '清楚', True))
+
+    def test_similar_price_stocks_need_a_tighter_tolerance(self):
+        # 記錄限制：京元電子（畫面 185）被讀成華通（當天 200.5–222）時，±12% 擋不住，±3% 才擋得住
+        row = [dict(start=3231, end=3249, code='2313', name='華通', scene='chart', confidence='清楚', screen_price=185.0)]
+        self.assertEqual(self.resolve(row, REFS_1207)[0]['confidence'], '清楚')
+        self.assertEqual(self.resolve(row, REFS_1207, price_tolerance=0.03)[0]['confidence'], '模糊')
+
+
+class MarketRefs(unittest.TestCase):
+    def test_band_inside_is_zero_and_outside_uses_nearest(self):
+        self.assertEqual(s.price_matches(1100, REFS_1207['2308']), (True, 0.0))
+        ok, diff = s.price_matches(1300, REFS_1207['2308'])
+        self.assertTrue(ok)
+        self.assertAlmostEqual(diff, round(100 / 1200, 4))
+        self.assertEqual(s.price_matches(None, REFS_1207['2308']), (None, None))
+        self.assertEqual(s.price_matches(1080, None), (None, None))
+
+    def test_day_refs_uses_today_bar_or_intraday_quote(self):
+        import screen_identify as si
+        item = {'bars': [{'date': '2026/12/04', 'close': 1200}, {'date': '2026/12/07', 'low': 1080, 'high': 1165, 'close': 1080}]}
+        self.assertEqual(si.day_refs(item, '2026/12/07'), {'prev': 1200, 'low': 1080, 'high': 1165, 'last': 1080})
+        intraday = {'bars': [{'date': '2026/12/04', 'close': 1200}], 'quote': {'date': '2026/12/07', 'last': 1100, 'low': 1090, 'high': 1165}}
+        self.assertEqual(si.day_refs(intraday, '2026/12/07'), {'prev': 1200, 'low': 1090, 'high': 1165, 'last': 1100})
+        stale = {'bars': [], 'quote': {'date': '2026/12/04', 'last': 1200}}
+        self.assertIsNone(si.day_refs(stale, '2026/12/07'))
+
+
+class TimelineSwitch(unittest.TestCase):
+    def test_timeline_requires_dry_run(self):
+        import subprocess
+        out = subprocess.run([sys.executable, str(HERE / 'screen_identify.py'), '--date', '2026/12/07', '--timeline'],
+                             capture_output=True, text=True, encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn('--dry-run', out.stderr + out.stdout)
+
+    def test_workflow_parses_timeline_and_resolution(self):
+        text = (ROOT / '.github' / 'workflows' / 'screen-identify.yml').read_text(encoding='utf-8')
+        self.assertIn('--timeline', text)
+        self.assertIn('SCREEN_SHOWN_RESOLUTION', text)
+
+    def test_list_reads_default_to_35_flash_lite(self):
+        import screen_runtime as rt
+        os.environ.pop('SCREEN_SHOWN_MODEL', None)
+        self.assertEqual(rt.shown_model(), 'gemini-3.5-flash-lite')
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

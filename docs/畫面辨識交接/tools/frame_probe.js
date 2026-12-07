@@ -37,17 +37,31 @@
   const hms = s => { s = Math.round(s); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  async function seek(t) {
-    await new Promise(resolve => {
-      const done = () => { video.removeEventListener('seeked', done); resolve(); };
-      video.addEventListener('seeked', done);
-      player.seekTo(t, true);
-      setTimeout(done, 4000);
-    });
-    // 沒緩衝到的位置 seeked 後畫面還是黑的：等到 readyState ≥ 2（有目前這一格）再多等兩個 frame
-    for (let i = 0; i < 40 && video.readyState < 2; i++) await sleep(100);
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await sleep(150);
+  function isBlackFrame(crop = CROPS[0]) {
+    const d = grab(crop, 64, 16).getContext('2d').getImageData(0, 0, 64, 16).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+    return sum / (64 * 16 * 3) < 4;
+  }
+
+  async function seek(t, retries = 2) {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      await new Promise(resolve => {
+        const done = () => { video.removeEventListener('seeked', done); resolve(); };
+        video.addEventListener('seeked', done);
+        player.seekTo(t, true);
+        setTimeout(done, 4000);
+      });
+      // 沒緩衝到的位置 seeked 後畫面還是黑的：等到 readyState ≥ 2 再多等兩個 frame
+      for (let i = 0; i < 40 && video.readyState < 2; i++) await sleep(100);
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await sleep(150);
+      if (!isBlackFrame()) return;
+      // 若仍抓到黑畫面，短暫播放 200ms 觸發解碼再暫停重試
+      if (attempt < retries && player.playVideo) {
+        player.playVideo(); await sleep(200); player.pauseVideo();
+      }
+    }
   }
 
   function grab(crop, outW = crop.w, outH = crop.h) {
@@ -119,6 +133,66 @@
 
   function clear() { document.getElementById('probe-overlay')?.remove(); }
 
-  window.probe = { scan, stack, clear, state, CROPS, hms };
-  return 'probe ready: probe.scan(start, end, step) / probe.stack([sec...]) / probe.clear()';
+  async function scanAdaptive(start, end, coarseStep = 2, fineStep = 1) {
+    // 兩階段掃描：先每 coarseStep 秒掃一次（預設 2 秒，不漏 4 秒短畫面），再對每個換股點前後逐秒細查
+    if (state.running) return 'already running';
+    const coarseTimes = [];
+    for (let t = start; t <= end; t += coarseStep) coarseTimes.push(t);
+    Object.assign(state, { done: 0, total: coarseTimes.length, changes: [], running: true });
+    (async () => {
+      let prev = null;
+      const rawChanges = [];
+      for (const t of coarseTimes) {
+        await seek(t);
+        const sig = signature();
+        const d = prev ? diff(prev, sig) : Infinity;
+        if (d > THRESHOLD) rawChanges.push({ t, time: hms(t), diff: Math.round(d * 10) / 10 });
+        prev = sig;
+        state.done++;
+      }
+      // 對每個粗掃換股點的前一個區間補細掃，鎖定精確到 1 秒的切換點
+      const fineSet = new Set(rawChanges.map(c => c.t));
+      for (const c of rawChanges) {
+        for (let t = Math.max(start, c.t - coarseStep + fineStep); t < c.t; t += fineStep) fineSet.add(t);
+      }
+      const sortedFine = [...fineSet].sort((a, b) => a - b);
+      state.total += sortedFine.length;
+      let prevFine = null;
+      for (const t of sortedFine) {
+        await seek(t);
+        const sig = signature();
+        const d = prevFine ? diff(prevFine, sig) : Infinity;
+        if (d > THRESHOLD) state.changes.push({ t, time: hms(t), diff: Math.round(d * 10) / 10 });
+        prevFine = sig;
+        state.done++;
+      }
+      state.running = false;
+    })();
+    return `adaptive scanning (${coarseStep}s -> ${fineStep}s) in background`;
+  }
+
+  async function stackBoth(times) {
+    // 同時把報價視窗（y 0–75）與 K 線圖標題列（y 90–165）上下配對疊圖，避免漏看頂部報價視窗
+    clear();
+    const c0 = CROPS[0], c1 = CROPS[1], rowH = c0.h + c1.h, labelW = 110;
+    const out = document.createElement('canvas');
+    out.width = Math.max(c0.w, c1.w) + labelW; out.height = rowH * times.length;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
+    for (let i = 0; i < times.length; i++) {
+      await seek(times[i]);
+      ctx.drawImage(grab(c1), labelW, i * rowH);
+      ctx.drawImage(grab(c0), labelW, i * rowH + c1.h);
+      ctx.fillStyle = '#000'; ctx.font = 'bold 20px monospace';
+      ctx.fillText(hms(times[i]), 6, i * rowH + rowH / 2 + 8);
+      ctx.strokeStyle = '#f00'; ctx.beginPath(); ctx.moveTo(0, (i + 1) * rowH); ctx.lineTo(out.width, (i + 1) * rowH); ctx.stroke();
+    }
+    out.id = 'probe-overlay';
+    Object.assign(out.style, { position: 'fixed', left: '0', top: '0', zIndex: 99999, maxWidth: '100vw', background: '#fff' });
+    document.body.appendChild(out);
+    return `${times.length} paired rows (quote+chart) stacked; screenshot now, then probe.clear()`;
+  }
+
+  window.probe = { scan, scanAdaptive, stack, stackBoth, clear, state, CROPS, hms };
+  return 'probe ready: probe.scanAdaptive(start, end) / probe.stackBoth([sec...]) / probe.clear()';
 })();

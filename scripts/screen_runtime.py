@@ -23,6 +23,14 @@ def tpm_wait(now, sent, est, tpm, window=60.0):
     return max(0.0, wait)
 
 
+def shown_model():
+    """清單與高解析度覆核用的模型。
+    2026/12/07 管理者先說以 3.1-flash-lite 主測（舊清單模式 12/07 實跑 3.1 對 21／22、3.5 對 14／22），
+    同日改裁示：用 3.5-flash-lite（知識較多）在補完行情核對與高解析度覆核的時間軸模式重試。
+    SCREEN_SHOWN_MODEL 可改；失敗時照常換備援模型，實際回答的模型記在 metrics 的 model 欄。"""
+    return os.environ.get('SCREEN_SHOWN_MODEL', '').strip() or 'gemini-3.5-flash-lite'
+
+
 def request_timeout():
     """單次請求逾時秒數（15 分鐘片段實測 4–28 秒，偶爾超過 75 秒）。"""
     return float(os.environ.get('SCREEN_TIMEOUT_SECONDS', '150'))
@@ -53,46 +61,51 @@ class Reader:
         self.total_input = 0
         self.input_budget = int(os.environ.get('SCREEN_INPUT_BUDGET', '1800000'))
 
-    def request(self, url, start, end, system, text, output_schema, fps=None):
+    def request(self, url, start, end, system, text, output_schema, fps=None, resolution=None, model=None):
         from google.genai import types
         if getattr(self, 'blocked', False):
             raise RuntimeError('本輪已遇專案限流，停止後續片段請求')
         fps = self.fps if fps is None else fps
+        res_mode = (self.resolution if resolution is None else str(resolution)).lower()
         if not 0 < fps <= 2 or self.thinking not in ('low', 'minimal'):
             raise RuntimeError('不合法的 fps 或 thinking 設定')
-        if self.resolution not in ('default', 'low', 'medium', 'high'):
+        if res_mode not in ('default', 'low', 'medium', 'high'):
             raise RuntimeError('不合法的解析度')
+        frame_tok = {'default': 70, 'low': 70, 'medium': 140, 'high': 280}[res_mode]
         last = '未執行'
         for n in range(2):
-            est = int((end - start) * 120 * fps) + 2000   # 實測每秒一張半約 59 token/秒（15 分鐘 53,400）；張數加倍估計也加倍
+            # 實測 12/07：聲音約 30 tok/s，影片預設/low 約 70 tok/幀、medium 約 140、high 約 280
+            est = int((end - start) * (30 + frame_tok * fps)) + 2000
             sent = getattr(self, 'sent', [])
             wait = max(0, 5 - (time.monotonic() - self.last_send),
                        tpm_wait(time.monotonic(), sent, est, int(os.environ.get('SCREEN_TPM', '200000'))))
             if self.attempts >= self.max_calls or time.monotonic() + wait + self.timeout > self.deadline or self.total_input >= self.input_budget:
                 raise RuntimeError('達到本輪時間／請求／輸入用量預算')
             time.sleep(wait)
-            model = self.models[min(n, len(self.models) - 1)]
+            order = ([model] + [m for m in self.models if m != model]) if model else self.models
+            use = order[min(n, len(order) - 1)]
             config = dict(system_instruction=system, response_mime_type='application/json',  # Gemini 3 建議溫度維持預設，不設 0
                           max_output_tokens=int(os.environ.get('SCREEN_MAX_OUTPUT', '8192')))
             # SCREEN_SCHEMA=off：不用 response_schema（2026/11/12 實跑：3.5-flash-lite 加 schema 後四段都回空陣列），格式由 parse_report 逐筆檢查。
             if os.environ.get('SCREEN_SCHEMA', 'on').strip().lower() != 'off':
                 config['response_schema'] = output_schema
-            if re.search(r'gemini-3(?:\.|-)', model):
+            if re.search(r'gemini-3(?:\.|-)', use):
                 config['thinking_config'] = types.ThinkingConfig(thinking_level=self.thinking)
-            if self.resolution != 'default':
-                config['media_resolution'] = 'MEDIA_RESOLUTION_' + self.resolution.upper()
+            if res_mode != 'default':
+                config['media_resolution'] = 'MEDIA_RESOLUTION_' + res_mode.upper()
             # 400 不自動移除 fps/schema；要測相容性，另開明確設定的實驗。
             cfg = types.GenerateContentConfig(**config)
             part = types.Part(file_data=types.FileData(file_uri=url),
                               video_metadata=types.VideoMetadata(start_offset=f'{start}s', end_offset=f'{end}s', fps=fps))
-            ident = hashlib.sha256(json.dumps([url, start, end, model, text, config], sort_keys=True, default=str).encode()).hexdigest()
+            # 將 fps 與 resolution 納入指紋，避免不同 fps 共用相同 request_hash
+            ident = hashlib.sha256(json.dumps([url, start, end, fps, res_mode, use, text, config], sort_keys=True, default=str).encode()).hexdigest()
             self.attempts += 1
             self.sent = sent + [(time.monotonic(), est)]
             self.last_send = began = time.monotonic()
-            record = dict(request_hash=ident, model=model, start=start, end=end, fps=fps,
-                          resolution=self.resolution, thinking=self.thinking, attempt=self.attempts)
+            record = dict(request_hash=ident, model=use, start=start, end=end, fps=fps,
+                          resolution=res_mode, thinking=self.thinking, attempt=self.attempts)
             try:
-                res = self.client.models.generate_content(model=model,
+                res = self.client.models.generate_content(model=use,
                     contents=types.Content(role='user', parts=[part, types.Part(text=text)]), config=cfg)
             except Exception as exc:
                 status = getattr(exc, 'code', None) or getattr(exc, 'status_code', None)
@@ -128,7 +141,7 @@ class Reader:
             self._record(record, began)
             if finish not in ('STOP', 'FinishReason.STOP') or not res.text:
                 raise RuntimeError('模型輸出未完整結束；該段不可當成功空結果')
-            self.used.append(model)
+            self.used.append(use)
             return res.text
         raise RuntimeError(last)
 
@@ -142,13 +155,25 @@ class Reader:
         return self.request(url, start, end, SYSTEM, prompt(start, end, learned) + getattr(self, 'extra_note', ''),
                             schema(start, end))
 
-    def read_shown(self, url, start, end):
-        """畫面股票清單（2026/12/07）：只讀左上角標題列，畫面張數較少（預設每 4 秒一張），一段一個請求。"""
+    def read_shown(self, url, start, end, fps=None, resolution=None):
+        """畫面股票清單初掃：只讀左上角標題列，建議搭配 7.5 分鐘切段與 fps=1.0。"""
         from screen_contracts import SHOWN_SYSTEM, shown_prompt
-        fps = float(os.environ.get('SCREEN_SHOWN_FPS', '0.25'))
+        fps = float(os.environ.get('SCREEN_SHOWN_FPS', '0.25')) if fps is None else fps
+        res = os.environ.get('SCREEN_SHOWN_RESOLUTION', '').strip() or resolution
         shown_schema = {'type': 'array', 'items': {'type': 'object', 'properties': {
-            k: {'type': 'string'} for k in ('from', 'to', 'screen_name', 'screen_code', 'scene', 'confidence', 'note')}}}
-        return self.request(url, start, end, SHOWN_SYSTEM, shown_prompt(start, end), shown_schema, fps=fps)
+            k: {'type': 'string'} for k in ('from', 'to', 'raw_title', 'screen_name', 'screen_code', 'screen_price', 'anchor', 'scene', 'confidence', 'note')}}}
+        return self.request(url, start, end, SHOWN_SYSTEM, shown_prompt(start, end), shown_schema, fps=fps, resolution=res,
+                            model=shown_model())
+
+    def read_shown_verify(self, url, start, end, candidates=()):
+        """第二階段高解析度短片段覆核：預設 fps=1.0、media_resolution=high，用來把模糊／名稱不一致轉為清楚。"""
+        from screen_contracts import SHOWN_SYSTEM, shown_verify_prompt
+        fps = float(os.environ.get('SCREEN_VERIFY_FPS', '1.0'))
+        res = os.environ.get('SCREEN_VERIFY_RESOLUTION', 'high').strip() or 'high'
+        shown_schema = {'type': 'array', 'items': {'type': 'object', 'properties': {
+            k: {'type': 'string'} for k in ('from', 'to', 'raw_title', 'screen_name', 'screen_code', 'screen_price', 'anchor', 'scene', 'confidence', 'note')}}}
+        return self.request(url, start, end, SHOWN_SYSTEM, shown_verify_prompt(start, end, candidates), shown_schema, fps=fps, resolution=res,
+                            model=shown_model())
 
     def read_cue(self, url, start, end, learned=()):
         """前後約 10 秒的重讀（2026/12/01）：短片段用每秒一張畫面，看清左上角的代號。"""

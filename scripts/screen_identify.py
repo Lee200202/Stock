@@ -95,6 +95,8 @@ def main():
     ap.add_argument('--check-only', action='store_true', help='只核對完成狀態，不呼叫模型、不寫試算表')
     ap.add_argument('--shown', action='store_true', help='每段多讀一次「畫面股票清單」（只印出、附在結果檔，不寫複核紀錄）')
     ap.add_argument('--shown-only', action='store_true', help='只讀畫面股票清單、不讀說法時刻（驗收用，必須搭配 --dry-run）')
+    ap.add_argument('--timeline', action='store_true', help='選項 A：以畫面股票時間軸為主＋針對性高解析度覆核＋股價驗證（取代整段兩次說法時刻）')
+    ap.add_argument('--prices', default='', help='當日股價對照 JSON 路徑（{代號: 收盤價}），供股價誤差驗證使用')
     ap.add_argument('--window', default='', help='只讀第一支影片的指定片段 h:mm:ss-h:mm:ss（必須搭配 --dry-run；最長 15 分鐘）')
     a = ap.parse_args()
     window = None
@@ -105,6 +107,9 @@ def main():
             raise SystemExit('--window 只供唯讀重讀，必須搭配 --dry-run（不寫複核紀錄）')
     if a.shown_only and not a.dry_run:
         raise SystemExit('--shown-only 只供驗收，必須搭配 --dry-run（不寫複核紀錄）')
+    if (a.timeline or os.environ.get('SCREEN_MODE', '').strip().lower() == 'timeline') and not a.dry_run:
+        # 2026/12/07：時間軸模式還在驗證，結果只印出；正式切換要等跨日實驗通過、管理者核准
+        raise SystemExit('--timeline（SCREEN_MODE=timeline）目前只供驗收，必須搭配 --dry-run')
     expected_source = os.environ.get('SCREEN_SOURCE', '').strip()
     import transcript as tx
     from common import LOG_TABS, norm_day, now, open_log, rows_of
@@ -153,7 +158,9 @@ def main():
         print(f'{day} 指定片段重讀 {hms(window[0])}–{hms(window[1])}（第一支影片；只印不寫表）')
     items, errors, foreign = [], [], []
     shown, shown_errors = [], []
-    shown_on = SHOWN or a.shown or a.shown_only
+    timeline_on = a.timeline or os.environ.get('SCREEN_MODE', '').strip().lower() == 'timeline'
+    shown_on = SHOWN or a.shown or a.shown_only or timeline_on
+    market_prices = load_market_prices(a.prices)
     if len(videos) > 1:
         print(f'{day} 同一天有 {len(videos)} 支影片，依開播先後逐支辨識，全部讀完才寫入')
     offset = 0
@@ -163,9 +170,12 @@ def main():
         tag = f'第 {n} 支' if len(videos) > 1 else ''
         share = cue_left if n == len(videos) else -(-cue_left * v.duration_sec // max(dur_left, 1))
         plan = [window] if window else tx.plan_segments(v.duration_sec, SEGMENT_SECONDS)
-        got, bad = ([], []) if a.shown_only else read_video(reader, v, plan, learned_pairs, code_names, foreign, day, tag, cue_limit=share)
+        got, bad = ([], []) if (a.shown_only or timeline_on) else read_video(reader, v, plan, learned_pairs, code_names, foreign, day, tag, cue_limit=share)
         if shown_on:
-            got_shown, shown_bad = read_shown_video(reader, v, plan, code_names, tag)
+            if timeline_on:
+                got_shown, shown_bad = read_timeline_video(reader, v, plan, code_names, market_prices=market_prices, tag=tag, day=day)
+            else:
+                got_shown, shown_bad = read_shown_video(reader, v, plan, code_names, tag)
             for it in got_shown:
                 it.update(video_id=v.id, part=n)
             shown += got_shown
@@ -328,14 +338,133 @@ def read_shown_video(reader, video, plan, code_names, tag=''):
     return merge_shown(check_shown(rows, code_names)), errors
 
 
+def read_timeline_video(reader, video, plan, code_names, market_prices=None, tag='', day=''):
+    """選項 A 主流程：第一階段 7.5 分鐘／1 fps 全片清單初掃 → 第二階段針對可疑／模糊／邊界段跑 high 解析度短片段覆核 → 代號表＋股價驗證。"""
+    from screen_contracts import (parse_shown, check_shown, merge_shown, shown_chunks,
+                                  shown_verify_windows, resolve_shown, PRICE_TOLERANCE)
+    url = f'https://www.youtube.com/watch?v={video.id}'
+    chunk = int(os.environ.get('SCREEN_SHOWN_CHUNK', '450') or 450)
+    fps = float(os.environ.get('SCREEN_SHOWN_FPS', '1.0'))
+    verify_limit = int(os.environ.get('SCREEN_VERIFY_MAX', '16'))
+    tol = float(os.environ.get('SCREEN_PRICE_TOLERANCE', str(PRICE_TOLERANCE)))
+    chunks = shown_chunks(plan, chunk)
+    chunk_bounds = sorted({s for s, _ in chunks[1:]})
+    rows, errors = [], []
+    for start, end in chunks:
+        try:
+            got, dropped = parse_shown(reader.read_shown(url, start, end, fps=fps), start, end)
+        except RuntimeError as exc:
+            errors.append(f'{hms(start)}–{hms(end)} 時間軸初掃失敗：{exc}')
+            continue
+        if got is None:
+            errors.append(f'{hms(start)}–{hms(end)} 時間軸初掃回覆不是 JSON 陣列')
+            continue
+        why = '、'.join(f'{k} {v} 筆' for k, v in dropped.items())
+        print(f'  {tag}{hms(start)}–{hms(end)} 時間軸初掃：{len(got)} 檔次' + (f'（丟掉：{why}）' if why else ''))
+        rows += got
+    merged = merge_shown(check_shown(rows, code_names))
+    wins = shown_verify_windows(merged, chunk_bounds=chunk_bounds, limit=verify_limit, ceil=video.duration_sec)
+    verified_obs, completed_wins, failed_wins = [], [], []
+    if wins:
+        print(f'  {tag}高解析度覆核：{len(wins)} 段（涵蓋 {sum(len(w["idx"]) for w in wins)} 處待確認）')
+    for w in wins:
+        cands = [merged[i] for i in w['idx']]
+        try:
+            got_v, _ = parse_shown(reader.read_shown_verify(url, w['start'], w['end'], candidates=cands), w['start'], w['end'])
+        except RuntimeError as exc:
+            print(f'    高解析度覆核 {hms(w["start"])}–{hms(w["end"])} 失敗：{exc}')
+            failed_wins.append(w)
+            continue
+        if got_v is None:
+            print(f'    高解析度覆核 {hms(w["start"])}–{hms(w["end"])} 回覆不是 JSON 陣列')
+            failed_wins.append(w)
+            continue
+        completed_wins.append(w)
+        verified_obs += got_v
+    if not market_prices:
+        # 2026/12/07 管理者：股價接網站既有的行情資料（Worker 公開 API，不花模型請求）
+        codes = sorted({r.get('code') for r in merged + verified_obs if r.get('code')})
+        market_prices = fetch_market_prices(codes, day)
+        print(f'  {tag}行情資料：{len(market_prices)}／{len(codes)} 檔查得到（{day}）')
+    resolved = resolve_shown(merged, verified_obs, code_names, market_prices=market_prices,
+                             price_tolerance=tol, chunk_bounds=chunk_bounds,
+                             verified_windows=completed_wins, failed_windows=failed_wins)
+    return resolved, errors
+
+
+def load_market_prices(path=''):
+    """載入當日市場股價對照表（{代號: 價格}），未提供或讀取失敗回空 dict。"""
+    p = str(path or os.environ.get('SCREEN_PRICES_PATH', '')).strip()
+    if not p:
+        return {}
+    try:
+        data = json.loads(Path(p).read_text(encoding='utf-8'))
+        return {str(k).strip().upper(): (v if isinstance(v, dict) else float(v)) for k, v in data.items() if v is not None}
+    except Exception as exc:
+        print(f'（股價對照表載不到，略過自動查價：{type(exc).__name__}）')
+        return {}
+
+
+SITE_API = 'https://zhangzhen-site-api.rainforecast2026-6fb.workers.dev/api'
+
+
+def day_refs(item, day):
+    """純函式：網站 apiGetBattleData 的一檔 → 這一天的參考價 {prev, low, high, last}；沒有可用資料回 None。
+    11:30 執行時當天日 K 還沒落地：用前一交易日收盤＋當天盤中報價（quote.date＝當天）的最新／最高／最低。
+    收盤後或補跑舊日期：用當天日 K 的高低收與前一交易日收盤。"""
+    bars = [b for b in (item or {}).get('bars') or [] if b.get('date')]
+    today = next((b for b in bars if b['date'] == day), None)
+    before = [b for b in bars if b['date'] < day]
+    out = {}
+    if before:
+        out['prev'] = before[-1].get('close')
+    if today:
+        out.update(low=today.get('low'), high=today.get('high'), last=today.get('close'))
+    else:
+        q = (item or {}).get('quote') or {}
+        if q.get('date') == day:
+            out.update(low=q.get('low'), high=q.get('high'), last=q.get('last'))
+    out = {k: v for k, v in out.items() if isinstance(v, (int, float)) and v > 0}
+    return out or None
+
+
+def fetch_market_prices(codes, day):
+    """網站既有的行情資料（Worker 公開唯讀 API；同 scripts/check_live_quotes.py 的呼叫方式），每 12 檔一批。讀不到的代號就不放。"""
+    import urllib.request
+    out = {}
+    for i in range(0, len(codes), 12):
+        batch = codes[i:i + 12]
+        try:
+            req = urllib.request.Request(SITE_API, data=json.dumps({'method': 'apiGetBattleData', 'args': [batch]}).encode(),
+                                         headers={'Content-Type': 'application/json', 'Origin': 'https://lee200202.github.io',
+                                                  'User-Agent': 'Mozilla/5.0'}, method='POST')
+            with urllib.request.urlopen(req, timeout=60) as res:
+                body = json.load(res)
+            for item in ((body.get('result') or {}).get('items') or []):
+                refs = day_refs(item, day)
+                if refs:
+                    out[str(item.get('code'))] = refs
+        except Exception as exc:   # noqa: BLE001 - 讀不到就讓那幾檔維持模糊（嚴格把關）
+            print(f'  行情資料讀取失敗（{type(exc).__name__}）：{"、".join(batch)}')
+    return out
+
+
 def print_shown(shown, moment_codes, errors):
     label = {'verified': '代號名稱一致', 'code_only': '代號對上、名稱不同', 'unverified': '代號表沒有'}
-    print(f'畫面股票清單 {len(shown)} 段' + (f'；失敗：{"；".join(errors)}' if errors else ''))
+    clear_n = sum(1 for it in shown if it.get('confidence') == '清楚')
+    price_n = sum(1 for it in shown if it.get('needs_price_check'))
+    print(f'畫面股票清單 {len(shown)} 段（清楚 {clear_n}、模糊 {len(shown) - clear_n}、待查價 {price_n}）' + (f'；失敗：{"；".join(errors)}' if errors else ''))
     for it in shown:
-        extra = '' if it['status'] == 'verified' else f"（{label[it['status']]}" + (f"：代號表＝{it['official']}" if it.get('official') else '') + '）'
-        flag = '' if it.get('code') in moment_codes else '　＊說法時刻沒抓到'
+        reason = it.get('verify_reason')
+        if reason:
+            extra = f'（{reason}）'
+        else:
+            extra = '' if it.get('status') == 'verified' else f"（{label.get(it.get('status', 'unverified'), '未核對')}" + (f"：代號表＝{it['official']}" if it.get('official') else '') + '）'
+        price_txt = f" 價={it['screen_price']:g}" if it.get('screen_price') else ''
+        anchor_txt = f"｜{it['anchor']}" if it.get('anchor') else ''
+        flag = '' if (not moment_codes or it.get('code') in moment_codes) else '　＊說法時刻沒抓到'
         print(f"  {hms(it['start'])}–{hms(it['end'])} {it['scene']} {it.get('code') or it.get('raw_code') or '—'} {it['name']}"
-              f" {it['confidence']}{extra}{flag}")
+              f"{price_txt} {it['confidence']}{extra}{anchor_txt}{flag}")
 
 def vocab_row(w, stamp, day):
     """新股名：只在畫面左上角清楚、代號表兩欄一致、話題相同時才會學到，直接「已採用」（2026/11/12 管理者要自動學詞；

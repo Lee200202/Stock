@@ -132,7 +132,11 @@ jobs:
           if [ -n "$WINDOW" ]; then ARGS+=(--window "$WINDOW"); fi
           if [ "$SHOWN_FLAG" = "true" ]; then ARGS+=(--shown); fi
           if [[ "$SHOWN_FLAG" =~ ^(only|timeline)(:([0-9.]+))?(:([0-9]+))?(:(low|medium|high))?$ ]]; then
-            if [ "${BASH_REMATCH[1]}" = "timeline" ]; then ARGS+=(--timeline); else ARGS+=(--shown-only); fi
+            if [ "${BASH_REMATCH[1]}" = "timeline" ]; then
+              ARGS+=(--timeline)
+              # 驗收實驗：一次最多 12 個請求（含備援重試），覆核窗格最多 8 個；超過的段落維持模糊
+              export SCREEN_MAX_REQUESTS=12 SCREEN_VERIFY_MAX=8
+            else ARGS+=(--shown-only); fi
             if [ -n "${BASH_REMATCH[3]}" ]; then export SCREEN_SHOWN_FPS="${BASH_REMATCH[3]}"; fi
             if [ -n "${BASH_REMATCH[5]}" ]; then export SCREEN_SHOWN_CHUNK="${BASH_REMATCH[5]}"; fi
             if [ -n "${BASH_REMATCH[7]}" ]; then export SCREEN_SHOWN_RESOLUTION="${BASH_REMATCH[7]}"; fi

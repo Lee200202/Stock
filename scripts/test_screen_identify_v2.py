@@ -63,6 +63,26 @@ class PriceAndDistance(unittest.TestCase):
         self.assertIsNone(s.parse_price('9.8%'))
         self.assertIsNone(s.parse_price(True))
 
+    def test_parse_price_drops_volume_and_index_numbers(self):
+        # 12/07 前半段重跑 3.5 把成交量填進股價（42236、42354）；信驊 12/07 最高 11815 是真股價要留
+        self.assertIsNone(s.parse_price('42236'))
+        self.assertIsNone(s.parse_price(42354))
+        self.assertIsNone(s.parse_price('42,434'))
+        self.assertEqual(s.parse_price('11815'), 11815.0)
+        self.assertLess(s.PRICE_MAX, 42236)
+        # 15063（加權指數之類）留給 ±3% 區間擋：對台積電當日 2140–2235 一定不符
+        self.assertIs(s.price_matches(15063, REFS_1207['2330'])[0], False)
+
+    def test_prompts_pin_price_position(self):
+        for text in (s.SHOWN_SYSTEM, s.shown_prompt(2640, 3090), s.shown_verify_prompt(2690, 2709)):
+            self.assertIn('收', text)
+            self.assertIn('成交量', text)
+            self.assertIn('加權指數', text)
+        for text in (s.shown_prompt(2640, 3090), s.shown_verify_prompt(2690, 2709)):
+            self.assertIn('「收」字後面的數字', text)
+            self.assertIn('右側緊鄰的成交價', text)
+            self.assertIn('漲跌幅', text)
+
     def test_price_matches_catches_digit_confusion_and_popular_hallucination(self):
         # 台達電 2308 畫面 1080 vs 市場 1080 → 相符
         ok, diff = s.price_matches(1080, PRICES_1207['2308'])
@@ -361,19 +381,104 @@ class FailClosed1207(unittest.TestCase):
         res = self.resolve([row], {'6285': {'prev': 207, 'low': 189, 'high': 205, 'last': 198}}, obs=obs, verified_windows=win)[0]
         self.assertEqual((res['code'], res['confidence'], res['identity_verified']), ('6285', '清楚', True))
 
-    def test_similar_price_stocks_need_a_tighter_tolerance(self):
-        # 記錄限制：京元電子（畫面 185）被讀成華通（當天 200.5–222）時，±12% 擋不住，±3% 才擋得住
+    def test_day_range_3pct_blocks_similar_price_stock(self):
+        # 2026/12/07 管理者：有當日高低就用 ±3%。京元電子（畫面 185）被讀成華通（當天 200.5–222）→ 擋成模糊
         row = [dict(start=3231, end=3249, code='2313', name='華通', scene='chart', confidence='清楚', screen_price=185.0)]
-        self.assertEqual(self.resolve(row, REFS_1207)[0]['confidence'], '清楚')
-        self.assertEqual(self.resolve(row, REFS_1207, price_tolerance=0.03)[0]['confidence'], '模糊')
+        res = self.resolve(row, REFS_1207)[0]
+        self.assertEqual(res['confidence'], '模糊')
+        self.assertIn('超出當日高低 ±3%', res['verify_reason'])
+
+    def test_no_day_range_falls_back_to_prev_close_12pct(self):
+        # 只有前一日收盤（11:30 前盤中報價還沒進來）→ 退回前收 ±12%，這時近價股擋不住（已知限制）
+        prev_only = {'2313': {'prev': 217}, '2449': {'prev': 201}}
+        row = [dict(start=3231, end=3249, code='2313', name='華通', scene='chart', confidence='清楚', screen_price=195.0)]
+        res = self.resolve(row, prev_only)[0]
+        self.assertEqual(res['confidence'], '清楚')
+        self.assertIn('股價相符', res['verify_reason'])
+        row[0]['screen_price'] = 185.0   # 離 217 有 14.7%
+        res = self.resolve(row, prev_only)[0]
+        self.assertEqual(res['confidence'], '模糊')
+        self.assertIn('超出前收 ±12%', res['verify_reason'])
+
+
+class PriceRecheck1207(unittest.TestCase):
+    """2026/12/07 管理者「同意送覆核改判」：股價對不上的列一定送高解析度覆核；覆核讀到的別檔股價對得上那一檔才改判，改判後照樣過股價閘。"""
+    NAMES = dict(CODES_1207, **{'2376': '技嘉', '3035': '智原', '3231': '緯創'})
+
+    def resolve(self, rows, obs, wins, prices=REFS_1207):
+        return s.resolve_shown(s.check_shown([dict(r) for r in rows], self.NAMES), obs, self.NAMES,
+                               market_prices=prices, verified_windows=wins)
+
+    def test_mismatch_rows_are_listed_but_missing_price_or_market_are_not(self):
+        self.assertEqual(s.price_mismatches(FAKE_CLEAR, REFS_1207), {0, 1, 2, 3, 4})  # 五個假清楚都會送覆核
+        rows = [dict(FAKE_CLEAR[0], screen_price=None), dict(FAKE_CLEAR[0], screen_price=2200.0)]
+        self.assertEqual(s.price_mismatches(rows, REFS_1207), set())
+
+    def test_long_clear_row_with_bad_price_is_forced_into_verify_first(self):
+        rows = s.check_shown([dict(start=2693, end=2759, code='2330', name='台積電', scene='quote', confidence='清楚',
+                                   screen_price=1080.0),
+                              dict(start=3000, end=3004, code='2313', name='華通', scene='chart', confidence='模糊',
+                                   screen_price=210.0)], self.NAMES)
+        self.assertEqual([w['idx'] for w in s.shown_verify_windows(rows)], [[1]])
+        bad = s.price_mismatches(rows, REFS_1207)
+        self.assertEqual(bad, {0})
+        self.assertEqual([w['idx'] for w in s.shown_verify_windows(rows, force=bad)], [[0], [1]])
+        self.assertEqual([w['idx'] for w in s.shown_verify_windows(rows, force=bad, limit=1)], [[0]])
+
+    def test_tsmc_1080_switches_to_delta_when_verify_sees_2308_at_1080(self):
+        # 12/07 Exp-3：0:44:53–0:45:59 讀成 2330 @1080，其實是台達電；覆核窗只看前 19 秒，蓋不到一半也要能改判
+        row = dict(start=2693, end=2759, code='2330', name='台積電', scene='quote', confidence='清楚', screen_price=1080.0)
+        obs = [dict(start=2693, end=2709, code='2308', name='台達電', scene='quote', confidence='清楚', screen_price=1080.0)]
+        res = self.resolve([row], obs, [dict(start=2690, end=2709, idx=[0])])[0]
+        self.assertEqual((res['code'], res['confidence'], res['identity_verified']), ('2308', '清楚', True))
+        self.assertIn('高解析度改判 2330→2308', res['verify_reason'])
+
+    def test_wenmao_and_huatong_recovered_by_price(self):
+        rows = [dict(start=3067, end=3090, code='2376', name='技嘉', scene='quote', confidence='清楚', screen_price=531.0),
+                dict(start=2862, end=2881, code='2330', name='台積電', scene='quote', confidence='清楚', screen_price=210.0)]
+        obs = [dict(start=3068, end=3080, code='3105', name='穩懋', scene='quote', confidence='清楚', screen_price=531.0),
+               dict(start=2862, end=2874, code='2313', name='華通', scene='quote', confidence='清楚', screen_price=210.0)]
+        wins = [dict(start=3064, end=3083, idx=[0]), dict(start=2859, end=2878, idx=[1])]
+        a, b = self.resolve(rows, obs, wins)
+        self.assertEqual((a['code'], a['confidence']), ('3105', '清楚'))
+        self.assertEqual((b['code'], b['confidence']), ('2313', '清楚'))
+
+    def test_other_code_whose_price_also_fails_does_not_switch(self):
+        row = dict(start=2693, end=2759, code='2330', name='台積電', scene='quote', confidence='清楚', screen_price=1080.0)
+        obs = [dict(start=2693, end=2709, code='2449', name='京元電子', scene='quote', confidence='清楚', screen_price=1080.0)]
+        res = self.resolve([row], obs, [dict(start=2690, end=2709, idx=[0])])[0]
+        self.assertEqual((res['code'], res['confidence']), ('2330', '模糊'))
+        self.assertIn('股價誤差', res['verify_reason'])
+
+    def test_switched_code_without_market_data_stays_blurry(self):
+        row = dict(start=2693, end=2759, code='2330', name='台積電', scene='quote', confidence='清楚', screen_price=1080.0)
+        obs = [dict(start=2693, end=2709, code='2308', name='台達電', scene='quote', confidence='清楚', screen_price=1080.0)]
+        prices = {k: v for k, v in REFS_1207.items() if k != '2308'}
+        res = self.resolve([row], obs, [dict(start=2690, end=2709, idx=[0])], prices)[0]
+        self.assertEqual((res['code'], res['confidence']), ('2330', '模糊'))
+
+    def test_correct_row_not_switched_by_short_neighbour_hit(self):
+        # 快切股保護：本列股價本來就對，覆核在邊上看到別檔幾秒，不改判
+        row = dict(start=2697, end=2761, code='2308', name='台達電', scene='chart', confidence='清楚', screen_price=1080.0)
+        obs = [dict(start=2697, end=2709, code='2308', name='台達電', scene='chart', confidence='清楚', screen_price=1080.0),
+               dict(start=2755, end=2761, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=3810.0)]
+        res = self.resolve([row], obs, [dict(start=2694, end=2713, idx=[0])])[0]
+        self.assertEqual((res['code'], res['confidence']), ('2308', '清楚'))
 
 
 class MarketRefs(unittest.TestCase):
     def test_band_inside_is_zero_and_outside_uses_nearest(self):
         self.assertEqual(s.price_matches(1100, REFS_1207['2308']), (True, 0.0))
-        ok, diff = s.price_matches(1300, REFS_1207['2308'])
+        ok, diff = s.price_matches(1190, REFS_1207['2308'])      # 高 1165 再 +2.1% → 仍在 ±3% 內
         self.assertTrue(ok)
-        self.assertAlmostEqual(diff, round(100 / 1200, 4))
+        self.assertAlmostEqual(diff, round(25 / 1165, 4))
+        ok, diff = s.price_matches(1300, REFS_1207['2308'])      # 舊規則（±12% 對前收）會過，新規則擋
+        self.assertFalse(ok)
+        self.assertAlmostEqual(diff, round(135 / 1165, 4))
+        ok, diff = s.price_matches(1040, REFS_1207['2308'])      # 低 1080 再 −3.7% → 擋
+        self.assertFalse(ok)
+        self.assertEqual(s.price_matches(1300, {'prev': 1200}), (True, round(100 / 1200, 4)))
+        self.assertEqual(s.price_matches(1300, 1200), (True, round(100 / 1200, 4)))
         self.assertEqual(s.price_matches(None, REFS_1207['2308']), (None, None))
         self.assertEqual(s.price_matches(1080, None), (None, None))
 

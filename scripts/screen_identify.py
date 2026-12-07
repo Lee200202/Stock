@@ -341,7 +341,7 @@ def read_shown_video(reader, video, plan, code_names, tag=''):
 def read_timeline_video(reader, video, plan, code_names, market_prices=None, tag='', day=''):
     """選項 A 主流程：第一階段 7.5 分鐘／1 fps 全片清單初掃 → 第二階段針對可疑／模糊／邊界段跑 high 解析度短片段覆核 → 代號表＋股價驗證。"""
     from screen_contracts import (parse_shown, check_shown, merge_shown, shown_chunks,
-                                  shown_verify_windows, resolve_shown, PRICE_TOLERANCE)
+                                  shown_verify_windows, resolve_shown, price_mismatches, PRICE_TOLERANCE)
     url = f'https://www.youtube.com/watch?v={video.id}'
     chunk = int(os.environ.get('SCREEN_SHOWN_CHUNK', '450') or 450)
     fps = float(os.environ.get('SCREEN_SHOWN_FPS', '1.0'))
@@ -363,10 +363,20 @@ def read_timeline_video(reader, video, plan, code_names, market_prices=None, tag
         print(f'  {tag}{hms(start)}–{hms(end)} 時間軸初掃：{len(got)} 檔次' + (f'（丟掉：{why}）' if why else ''))
         rows += got
     merged = merge_shown(check_shown(rows, code_names))
-    wins = shown_verify_windows(merged, chunk_bounds=chunk_bounds, limit=verify_limit, ceil=video.duration_sec)
+    market_prices = dict(market_prices or {})
+    fetched = not market_prices
+    if fetched:
+        # 2026/12/07 管理者：股價接網站既有的行情資料（Worker 公開 API，不花模型請求）；覆核前先查，股價對不上的列要送覆核
+        codes = sorted({r.get('code') for r in merged if r.get('code')})
+        market_prices = fetch_market_prices(codes, day)
+        print(f'  {tag}行情資料：{len(market_prices)}／{len(codes)} 檔查得到（{day}）')
+    bad_price = price_mismatches(merged, market_prices, tol)
+    wins = shown_verify_windows(merged, chunk_bounds=chunk_bounds, limit=verify_limit, ceil=video.duration_sec,
+                                force=bad_price)
     verified_obs, completed_wins, failed_wins = [], [], []
     if wins:
-        print(f'  {tag}高解析度覆核：{len(wins)} 段（涵蓋 {sum(len(w["idx"]) for w in wins)} 處待確認）')
+        print(f'  {tag}高解析度覆核：{len(wins)} 段（涵蓋 {sum(len(w["idx"]) for w in wins)} 處待確認，'
+              f'其中股價對不上 {len(bad_price & {i for w in wins for i in w["idx"]})} 處）')
     for w in wins:
         cands = [merged[i] for i in w['idx']]
         try:
@@ -381,11 +391,11 @@ def read_timeline_video(reader, video, plan, code_names, market_prices=None, tag
             continue
         completed_wins.append(w)
         verified_obs += got_v
-    if not market_prices:
-        # 2026/12/07 管理者：股價接網站既有的行情資料（Worker 公開 API，不花模型請求）
-        codes = sorted({r.get('code') for r in merged + verified_obs if r.get('code')})
-        market_prices = fetch_market_prices(codes, day)
-        print(f'  {tag}行情資料：{len(market_prices)}／{len(codes)} 檔查得到（{day}）')
+    extra = sorted({r.get('code') for r in verified_obs if r.get('code')} - set(market_prices))
+    if fetched and extra:
+        more = fetch_market_prices(extra, day)
+        market_prices.update(more)
+        print(f'  {tag}覆核讀到的新代號行情：{len(more)}／{len(extra)} 檔查得到')
     resolved = resolve_shown(merged, verified_obs, code_names, market_prices=market_prices,
                              price_tolerance=tol, chunk_bounds=chunk_bounds,
                              verified_windows=completed_wins, failed_windows=failed_wins)

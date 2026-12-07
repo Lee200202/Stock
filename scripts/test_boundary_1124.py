@@ -9,6 +9,7 @@
 規則只看句型與結構化答案，不看股名；另用「甲公司」驗反例。模型會不會照提示詞填，由真實模型重播驗收。
 """
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -147,7 +148,8 @@ class Prompts(unittest.TestCase):
         s = p.ADJUDICATE_SYSTEM
         for key in ('你在賣什麼意思', 'holder_advice=hold_rebound', 'ADR', 'forward_view=rise', 'ETF', '先跌後漲', 'open_position'):
             self.assertIn(key, s)
-        self.assertTrue(p.VERDICT_VERSION.startswith('v49'))
+        # 至少 v49（之後的版號照常往上，2026/12/07 v50）
+        self.assertGreaterEqual(int(re.match(r'v(\d+)', p.VERDICT_VERSION).group(1)), 49, p.VERDICT_VERSION)
 
     def test_excluded_review_and_writing_prompts(self):
         self.assertIn('ADR', p.EXCLUDED_REVIEW_SYSTEM)

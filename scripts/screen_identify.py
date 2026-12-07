@@ -367,11 +367,7 @@ def read_timeline_video(reader, video, plan, code_names, market_prices=None, tag
                   f"價={r.get('screen_price')} {r.get('confidence') or ''} {r.get('scene') or ''} "
                   f"標題={str(r.get('raw_title') or '')[:25]}")
         rows += got
-    merge_trace = []
-    merged = merge_shown(check_shown(rows, code_names), trace=merge_trace)
-    for m in merge_trace:
-        print(f"  {tag}合併跨過別檔：{m['code']} {hms(m['prev_end'])} 與 {hms(m['next_start'])} 併成一列"
-              f"（中間有 {'、'.join(m['between'])}）")
+    merged = merge_shown(check_shown(rows, code_names))
     market_prices = dict(market_prices or {})
     fetched = not market_prices
     if fetched:
@@ -388,8 +384,9 @@ def read_timeline_video(reader, video, plan, code_names, market_prices=None, tag
               f'其中股價對不上 {len(bad_price & {i for w in wins for i in w["idx"]})} 處）')
     for w in wins:
         cands = [merged[i] for i in w['idx']]
-        tails = set(w.get('tail') or ())
-        kind = '列尾' if tails and tails >= set(w['idx']) else ('基本＋列尾' if tails else '基本')
+        spot = set(w.get("tail") or ()) | set(w.get("mid") or ())
+        parts = (['基本'] if not spot >= set(w['idx']) else []) + (['列尾'] if w.get('tail') else []) + (['中段'] if w.get('mid') else [])
+        kind = '＋'.join(parts)
         head = f'    高解析度覆核 {hms(w["start"])}–{hms(w["end"])}（{kind}）'
         try:
             got_v, _ = parse_shown(reader.read_shown_verify(url, w['start'], w['end'], candidates=cands), w['start'], w['end'])

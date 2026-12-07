@@ -577,25 +577,23 @@ def shown_chunks(plan, chunk=0):
     return out
 
 
-def merge_shown(items, gap=20, trace=None):
-    """同一代號、前後相隔 gap 秒內的列併成一段（跨 15 分鐘分段時常被切開）；沒有代號的不併。依起點排序。
-    注意：中間夾著別的代號也會併（12/02 0:58:51 讀成 5289 的一列和 0:59:07 的宜鼎相隔 14 秒，併成 0:58:51–1:01:42）。
-    trace（list）有給時，每次「跨過別檔」的合併記一筆 {code, prev_end, next_start, between}，參數與合併行為不變。"""
+def merge_shown(items, gap=20):
+    """同一代號、前後相隔 gap 秒內的列併成一段（跨 7.5 分鐘分段時常被切開）；沒有代號的不併。依起點排序。
+    2026/12/08 管理者：只跟「緊鄰前一列」合併，中間夾了任何別的列就不併
+    （12/02 0:58:51 讀成 5289 的一列曾跨過 3231／2603／2337 吞掉 0:59:07 的真宜鼎，還留下錯價 2230）。
+    合併時若前一列不是雙一致而這列是，或前一列沒股價而這列有，改用這列的股價（後面的正確讀數不被前面蓋掉）。"""
     rows = sorted((dict(it) for it in items), key=lambda x: (x['start'], x['end']))
     out = []
     for it in rows:
-        last = next((o for o in reversed(out) if o.get('code') and o['code'] == it.get('code')), None)
-        if last is not None and it['start'] - last['end'] <= gap:
-            if trace is not None:
-                between = [o.get('code') or '空' for o in out if o is not last and o['start'] > last['start']
-                           and o['start'] < it['start'] and o.get('code') != it.get('code')]
-                if between:
-                    trace.append(dict(code=it.get('code'), prev_end=last['end'], next_start=it['start'], between=between))
+        last = out[-1] if out else None
+        if (last is not None and last.get('code') and last['code'] == it.get('code')
+                and it['start'] - last['end'] <= gap):
             last['end'] = max(last['end'], it['end'])
+            better = (last.get('status') != 'verified' and it.get('status') == 'verified') or not last.get('screen_price')
+            if better and it.get('screen_price'):
+                last['screen_price'] = it['screen_price']
             if it.get('status') == 'verified':
                 last['status'], last['name'] = 'verified', it['name']
-            if not last.get('screen_price') and it.get('screen_price'):
-                last['screen_price'] = it['screen_price']
             if not last.get('anchor') and it.get('anchor'):
                 last['anchor'] = it['anchor']
             if not last.get('raw_title') and it.get('raw_title'):
@@ -705,6 +703,8 @@ def price_mismatches(items, market_prices, tolerance=PRICE_TOLERANCE):
 
 LONG_SPAN = 60     # 2026/12/07 管理者：停留 ≥ 60 秒的列加一個列尾覆核（12/02 群聯 0:47:24–0:51:30 吞掉 0:50:44 起的聯發科）
 TAIL_SECONDS = 18
+MID_SPAN = 120     # 2026/12/08 管理者：停留 ≥ 120 秒的列再加一個中段抽查窗 [mid − 9, mid + 9]（優先級 4，最後才排）
+MID_HALF = 9
 
 
 def verify_priority(it, i=None, force=(), chunk_bounds=(), min_duration=6, boundary_margin=3):
@@ -719,23 +719,27 @@ def verify_priority(it, i=None, force=(), chunk_bounds=(), min_duration=6, bound
 
 
 def shown_verify_windows(items, chunk_bounds=(), pad=3, max_span=30, limit=16, floor=0, ceil=None, min_duration=6,
-                         force=(), long_span=LONG_SPAN, tail=TAIL_SECONDS):
+                         force=(), long_span=LONG_SPAN, tail=TAIL_SECONDS, mid_span=MID_SPAN, mid_half=MID_HALF):
     """把需要高解析度覆核的清單項目合併成精簡短片段 [{start, end, idx, tail, prio}]，壓低請求數。
     開頭覆核看每列前 12 秒；停留 ≥ long_span 秒的列另加列尾覆核 [end − tail, end]（優先級 3，排在基本驗證之後）。
-    超過 limit 時依優先級保留：0 股價對不上、1 未雙一致／沒股價／模糊、2 太短／貼切段邊界、3 長段列尾。
-    idx：視窗涵蓋的列（開頭與列尾都算）；tail：其中做列尾抽查的列。"""
+    停留 ≥ mid_span 秒的列再加中段抽查 [mid − mid_half, mid + mid_half]（優先級 4）。
+    超過 limit 時依優先級保留：0 股價對不上、1 未雙一致／沒股價／模糊、2 太短／貼切段邊界、3 長段列尾、4 超長段中段。
+    idx：視窗涵蓋的列（開頭、列尾、中段都算）；tail／mid：其中做列尾／中段抽查的列。"""
     force = set(force or ())
     entries = []
     for i, it in enumerate(items):
         p = verify_priority(it, i, force, chunk_bounds, min_duration)
         if p is not None:
             # 單一項目覆核最多取前 12 秒＋pad，避免長達 60 秒的單段拖大高解析度 token
-            entries.append((max(floor, it['start'] - pad), min(it['end'], it['start'] + 12) + pad + 1, i, p, False))
+            entries.append((max(floor, it['start'] - pad), min(it['end'], it['start'] + 12) + pad + 1, i, p, ''))
         if it['end'] - it['start'] >= long_span:
-            entries.append((max(floor, it['end'] - tail), it['end'] + 1, i, 3, True))
+            entries.append((max(floor, it['end'] - tail), it['end'] + 1, i, 3, 'tail'))
+        if it['end'] - it['start'] >= mid_span:
+            mid = (it['start'] + it['end']) // 2
+            entries.append((mid - mid_half, mid + mid_half + 1, i, 4, 'mid'))
     entries.sort(key=lambda e: (e[0], e[1]))
     wins = []
-    for lo, hi, i, p, is_tail in entries:
+    for lo, hi, i, p, kind in entries:
         if ceil is not None:
             hi = min(hi, ceil)
         if wins and lo <= wins[-1]['end'] + 6 and hi - wins[-1]['start'] <= max_span:
@@ -743,12 +747,12 @@ def shown_verify_windows(items, chunk_bounds=(), pad=3, max_span=30, limit=16, f
             w['end'] = max(w['end'], hi)
             w['prio'] = min(w['prio'], p)
         else:
-            w = {'start': lo, 'end': hi, 'idx': [], 'tail': [], 'prio': p}
+            w = {'start': lo, 'end': hi, 'idx': [], 'tail': [], 'mid': [], 'prio': p}
             wins.append(w)
         if i not in w['idx']:
             w['idx'].append(i)
-        if is_tail and i not in w['tail']:
-            w['tail'].append(i)
+        if kind and i not in w[kind]:
+            w[kind].append(i)
     if len(wins) > limit:
         wins = sorted(sorted(wins, key=lambda w: (w['prio'], w['start']))[:limit], key=lambda w: w['start'])
     return wins
@@ -779,11 +783,13 @@ def _core_covered(a_start, a_end, w_start, w_end):
 
 
 def split_long_tails(items, v_checked, code_names, prices, price_tolerance=PRICE_TOLERANCE,
-                     verified_windows=(), failed_windows=(), long_span=LONG_SPAN, tail=TAIL_SECONDS):
-    """2026/12/07 管理者：長段（≥ long_span 秒）列尾換股要切開。
-    覆核在該列後半讀到另一檔、代號在代號表、畫面是 K 線圖或報價視窗、股價通過核對 → 原列 end 截到新個股 start − 1，
-    新個股從 start 到原列 end 插進時間軸（清單已有同代號列蓋住那段就只截斷不重複插）。
-    列尾覆核仍是原代號 → tail_checked=True；列尾覆核失敗 → tail_checked=False（不升也不降，原因寫明）。"""
+                     verified_windows=(), failed_windows=(), long_span=LONG_SPAN, tail=TAIL_SECONDS,
+                     mid_span=MID_SPAN, mid_half=MID_HALF):
+    """2026/12/07 管理者：長段（≥ long_span 秒）列尾換股要切開；2026/12/08 起 ≥ mid_span 秒的列中段抽查也照同一規則切。
+    覆核在該列後半（超長列從中段抽查窗起）讀到另一檔、代號在代號表、名稱代號雙一致、畫面是 K 線圖或報價視窗、股價通過核對
+    → 原列 end 截到新個股 start − 1，新個股插進時間軸（清單已有同代號列蓋住那段就只截斷不重複插）。
+    新個股的結束：之後覆核讀到別的代號的前一秒，沒有就到原列結尾；之後讀到的是原代號 → 再補一列原個股（換回）。
+    列尾／中段覆核仍是原代號 → tail_checked／mid_checked=True；該處覆核失敗 → False（不升也不降，原因寫明）。"""
     rows = [dict(it) for it in items]          # 保持原順序；切出的新列緊接在原列後面
     out = []
     for row in rows:
@@ -792,32 +798,50 @@ def split_long_tails(items, v_checked, code_names, prices, price_tolerance=PRICE
             out.append(row)
             continue
         half = row['start'] + span / 2.0
+        mid = (row['start'] + row['end']) // 2
+        lo = mid - mid_half if span >= mid_span else half
+        mine = [h for h in v_checked if _overlaps(row['start'], row['end'], h['start'], h['end'])]
         new = sorted((h for h in v_checked
                       if h.get('code') and h['code'] != row.get('code') and code_names.get(h['code'])
                       and h.get('status') == 'verified'   # 2026/12/08：只認名稱代號雙一致的覆核讀數
-                      and half <= h['start'] <= row['end'] and h.get('scene') in ('chart', 'quote')
+                      and lo <= h['start'] <= row['end'] and h.get('scene') in ('chart', 'quote')
                       and price_matches(h.get('screen_price'), prices.get(h['code']), price_tolerance)[0] is True),
                      key=lambda h: h['start'])
         tail_lo = row['end'] - tail
+        if span >= mid_span:
+            if any(h.get('code') == row.get('code') and h['start'] <= mid + mid_half and h['end'] >= mid - mid_half for h in mine):
+                row['mid_checked'] = True
+            elif any(w['start'] <= mid + mid_half and w['end'] >= mid - mid_half for w in (failed_windows or ())):
+                row['mid_checked'] = False
         if new:
             h = new[0]
             orig_end = row['end']
+            in_tail = h['start'] >= tail_lo
+            win_lo = tail_lo if in_tail else mid - mid_half
             row['end'] = h['start'] - 1
-            # 列尾覆核只看最後 tail 秒：新個股從視窗開頭就在，代表真正的換股點可能更早（只知道不晚於這一秒）
-            early = '（換股點可能更早）' if h['start'] <= orig_end - tail + 1 else ''
+            # 抽查窗只看 18 秒：新個股從視窗開頭就在，代表真正的換股點可能更早（只知道不晚於這一秒）
+            early = '（換股點可能更早）' if h['start'] <= win_lo + 1 else ''
+            row['split_kind'] = '列尾覆核' if in_tail else '中段抽查'
             row['tail_split'] = f"{hms(h['start'])} 起換成 {h['code']}{early}"
             row['tail_checked'] = True
             out.append(row)
-            covered = any(o.get('code') == h['code'] and _overlaps(h['start'], orig_end, o['start'], o['end'])
+            later = sorted((g for g in mine if g.get('code') and g['code'] != h['code'] and g['start'] > h['end']),
+                           key=lambda g: g['start'])
+            new_end = later[0]['start'] - 1 if later else orig_end
+            covered = any(o.get('code') == h['code'] and _overlaps(h['start'], new_end, o['start'], o['end'])
                           for o in rows if o is not row)
             if not covered:
-                out.append(dict(start=h['start'], end=orig_end, code=h['code'], name=h.get('name', ''),
+                out.append(dict(start=h['start'], end=new_end, code=h['code'], name=h.get('name', ''),
                                 scene=h.get('scene'), confidence=h.get('confidence'), screen_price=h.get('screen_price'),
                                 anchor=h.get('anchor', ''), raw_title=h.get('raw_title', ''), status=h.get('status'),
-                                official=code_names.get(h['code'], ''), split_from=row.get('code')))
+                                official=code_names.get(h['code'], ''), split_from=row.get('code'),
+                                split_kind=row['split_kind']))
+            if later and later[0]['code'] == row.get('code'):
+                back = {k: v for k, v in row.items() if k not in ('tail_split', 'split_kind', 'mid_checked')}
+                back.update(start=later[0]['start'], end=orig_end, resumed_after=h['code'])
+                out.append(back)
             continue
-        if any(h.get('code') == row.get('code') and h['end'] >= tail_lo for h in v_checked
-               if _overlaps(row['start'], row['end'], h['start'], h['end'])):
+        if any(h.get('code') == row.get('code') and h['end'] >= tail_lo for h in mine):
             row['tail_checked'] = True
         elif any(w['start'] <= row['end'] and w['end'] >= tail_lo for w in (failed_windows or ())):
             row['tail_checked'] = False
@@ -849,9 +873,11 @@ def resolve_shown(items, verified_obs, code_names, market_prices=None, price_tol
         raw_name = row.get('name', '')
         status = row.get('status') or ('verified' if code_names.get(code) and name_variant(raw_name, code_names[code])
                                        else ('code_only' if code_names.get(code) else 'unverified'))
-        covered = lambda ws: any(_core_covered(row['start'], row['end'], w['start'], w['end']) for w in (ws or ()))
-        hits = [v for v in v_checked if _overlaps(row['start'], row['end'], v['start'], v['end'])]
         span = max(1, row['end'] - row['start'])
+        # 超長列（≥ MID_SPAN）只有中段抽查窗會蓋到中點：抽查失敗或回 [] 不代表整列沒看到，另寫在說明，不拿來擋整列
+        covered = lambda ws: span < MID_SPAN and any(_core_covered(row['start'], row['end'], w['start'], w['end'])
+                                                     for w in (ws or ()))
+        hits = [v for v in v_checked if _overlaps(row['start'], row['end'], v['start'], v['end'])]
         same = [h for h in hits if h.get('code') == code and code]
         own_ok, _ = price_matches(row.get('screen_price'), prices.get(code), price_tolerance)
         hit_ok = lambda h: price_matches(h.get('screen_price'), prices.get(h['code']), price_tolerance)[0]
@@ -921,9 +947,15 @@ def resolve_shown(items, verified_obs, code_names, market_prices=None, price_tol
         if noise:
             why = (why + '；' if why else '') + '覆核另讀 ' + '、'.join(f'{c}（{r}）' for c, r in sorted(noise.items())) + ' 不採用'
         if row.get('tail_split'):
-            why = (why + '；' if why else '') + '列尾覆核：' + row['tail_split']
+            why = (why + '；' if why else '') + row.get('split_kind', '列尾覆核') + '：' + row['tail_split']
         elif row.get('split_from'):
-            why = (why + '；' if why else '') + f"列尾覆核切出（原列 {row['split_from']}）"
+            why = (why + '；' if why else '') + f"{row.get('split_kind', '列尾覆核')}切出（原列 {row['split_from']}）"
+        elif row.get('resumed_after'):
+            why = (why + '；' if why else '') + f"中段抽查後換回（中間是 {row['resumed_after']}）"
+        if row.get('mid_checked') is False:
+            why = (why + '；' if why else '') + '中段抽查失敗（未確認中段有無換股）'
+        if row.get('tail_split') or row.get('split_from') or row.get('resumed_after'):
+            pass
         elif row.get('tail_checked') is False:
             why = (why + '；' if why else '') + '列尾覆核失敗（未確認列尾有無換股）'
         row.update(code=final_code, name=official if (conf == '清楚' and official) else raw_name,

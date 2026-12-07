@@ -2,6 +2,7 @@
 
 用法：python replay_1202.py [scripts 資料夾]   （預設本 repo 的 scripts/；傳舊版資料夾可比對舊規則）
 下限＝清單股價未知的列當 None；上限＝當成覆核讀到的價（12/02 旺宏 72、宜鼎 883）。
+先跑 merge_shown 再 resolve_shown（宜鼎長列在固定資料裡是合併前的兩列）。
 """
 import json
 import sys
@@ -24,7 +25,9 @@ def resolve(bound):
             if bound == 'upper' and 'list_price_unknown' in src:
                 r['screen_price'] = src['list_price_unknown']
             rows.append(r)
-        out += s.resolve_shown(s.check_shown(rows, DATA['names']), [dict(o) for o in part['obs']], DATA['names'],
+        rows = [{k: v for k, v in r.items() if k != 'reconstructed'} for r in rows]
+        merged = s.merge_shown(s.check_shown(rows, DATA['names']))
+        out += s.resolve_shown(merged, [dict(o) for o in part['obs']], DATA['names'],
                                market_prices=DATA['refs'], verified_windows=part['verified_windows'],
                                failed_windows=part['failed_windows'])
     return out

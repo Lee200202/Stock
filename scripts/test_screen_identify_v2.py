@@ -564,21 +564,99 @@ class StrictSwitch1208(unittest.TestCase):
         self.assertIn('不要依記憶', p)
         self.assertIn('不要湊數', p)
 
-    def test_merge_joins_across_other_codes_and_keeps_first_price(self):
-        # 12/02 宜鼎長列根因的重建（清單原始列當時沒印，這是依合併後的列與覆核讀數推回的情境）：
-        # 0:58:51 讀成 5289 @2230、中間 3231／2603／2337 各一列、0:59:07 起 5289 一路到 1:01:42 → 相隔 14 秒被併成一列，
-        # 而且保留第一列的錯價 2230，後面真正的宜鼎也一起被股價閘擋掉。merge_shown 參數不改，只記 trace。
+    def test_merge_only_with_adjacent_row(self):
+        # 12/02 宜鼎長列：0:58:51 讀成 5289 @2230、中間 3231／2603／2337、0:59:07 起 5289。2026/12/08 起不跨別檔合併
         rows = [dict(start=3531, end=3533, code='5289', name='宜鼎', screen_price=2230.0),
                 dict(start=3534, end=3536, code='3231', name='緯創'),
                 dict(start=3537, end=3541, code='2603', name='長榮'),
                 dict(start=3542, end=3546, code='2337', name='緯創'),
                 dict(start=3547, end=3702, code='5289', name='宜鼎', screen_price=880.0)]
-        trace = []
-        out = s.merge_shown(rows, trace=trace)
-        big = [r for r in out if r['code'] == '5289']
-        self.assertEqual([(r['start'], r['end'], r['screen_price']) for r in big], [(3531, 3702, 2230.0)])
-        self.assertEqual(trace, [dict(code='5289', prev_end=3533, next_start=3547, between=['3231', '2603', '2337'])])
-        self.assertEqual(s.merge_shown(rows), out)   # 不給 trace 時行為一樣
+        out = s.merge_shown(rows)
+        self.assertEqual([(r['start'], r['end'], r.get('screen_price')) for r in out if r['code'] == '5289'],
+                         [(3531, 3533, 2230.0), (3547, 3702, 880.0)])
+        self.assertEqual(len(out), 5)
+
+    def test_merge_still_joins_across_chunk_boundary(self):
+        rows = [dict(start=3060, end=3089, code='2454', name='聯發科', screen_price=4000.0, status='verified'),
+                dict(start=3090, end=3110, code='2454', name='聯發科', screen_price=4010.0, status='verified')]
+        out = s.merge_shown(rows)
+        self.assertEqual([(r['start'], r['end'], r['screen_price']) for r in out], [(3060, 3110, 4000.0)])
+
+    def test_merge_takes_later_price_when_later_read_is_better(self):
+        # 前一列名稱沒對上（code_only）、後一列雙一致 → 採後一列的股價；前一列沒股價也採後一列
+        rows = [dict(start=100, end=110, code='5289', name='宜頂', screen_price=2230.0, status='code_only'),
+                dict(start=111, end=140, code='5289', name='宜鼎', screen_price=880.0, status='verified')]
+        out = s.merge_shown(rows)
+        self.assertEqual([(r['end'], r['screen_price'], r['status'], r['name']) for r in out], [(140, 880.0, 'verified', '宜鼎')])
+        rows = [dict(start=100, end=110, code='5289', name='宜鼎', screen_price=None, status='verified'),
+                dict(start=111, end=140, code='5289', name='宜鼎', screen_price=881.0, status='verified')]
+        self.assertEqual(s.merge_shown(rows)[0]['screen_price'], 881.0)
+        rows[0]['screen_price'] = 879.0      # 兩列都雙一致、前一列有價 → 保留前一列
+        self.assertEqual(s.merge_shown(rows)[0]['screen_price'], 879.0)
+
+    def test_same_code_short_name_upgrades_with_official_name(self):
+        # 初掃與覆核都讀 2880、名稱寫成「華金」：同代號＋股價通過 → 清楚、名稱用代號表，不學詞
+        row = dict(start=6104, end=6108, code='2880', name='華金', scene='chart', confidence='清楚', screen_price=41.4)
+        obs = [dict(row)]
+        res = self.resolve([row], obs, self.R1202)[0]
+        self.assertEqual((res['code'], res['name'], res['confidence'], res['identity_verified']),
+                         ('2880', '華南金', '清楚', False))
+        self.assertIn('畫面讀成華金', res['verify_reason'])
+
+
+class MidCheck1208(unittest.TestCase):
+    """2026/12/08 管理者：≥ 120 秒的列加一個中段抽查窗（優先級 4）；讀到雙一致＋股價通過的新個股就在中段切開。"""
+    NAMES = {'8299': '群聯', '2454': '聯發科'}
+    P = {'8299': {'prev': 1850, 'low': 1790, 'high': 1860, 'last': 1815},
+         '2454': {'prev': 4050, 'low': 3950, 'high': 4080, 'last': 4000}}
+    ROW = dict(start=2844, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚', screen_price=1825.0)
+    MID = dict(start=2958, end=2977, idx=[0], tail=[], mid=[0])
+    TAIL = dict(start=3072, end=3091, idx=[0], tail=[0], mid=[])
+
+    def resolve(self, obs, ok=(), failed=()):
+        return s.resolve_shown(s.check_shown([dict(self.ROW)], self.NAMES), [dict(o) for o in obs], self.NAMES,
+                               market_prices=self.P, verified_windows=list(ok), failed_windows=list(failed))
+
+    def test_window_sizes_by_span(self):
+        rows = s.check_shown([dict(self.ROW, end=2844 + 119), dict(self.ROW, start=4000, end=4120)], self.NAMES)
+        wins = s.shown_verify_windows(rows)
+        self.assertEqual([(w['tail'], w['mid'], w['prio']) for w in wins],
+                         [([0], [], 3), ([], [1], 4), ([1], [], 3)])
+        # 額度不夠時中段（優先級 4）最先被捨
+        self.assertEqual([w['prio'] for w in s.shown_verify_windows(rows, limit=2)], [3, 3])
+
+    def test_mid_hit_splits_row(self):
+        obs = [dict(start=2960, end=2975, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=4000.0)]
+        res = self.resolve(obs, ok=[self.MID])
+        self.assertEqual([(r['code'], r['start'], r['end'], r['confidence']) for r in res],
+                         [('8299', 2844, 2959, '清楚'), ('2454', 2960, 3090, '清楚')])
+        self.assertIn('中段抽查：0:49:20 起換成 2454', res[0]['verify_reason'])
+        self.assertIn('中段抽查切出（原列 8299）', res[1]['verify_reason'])
+
+    def test_mid_hit_then_tail_back_to_original(self):
+        obs = [dict(start=2960, end=2975, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=4000.0),
+               dict(start=3072, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚', screen_price=1820.0)]
+        res = self.resolve(obs, ok=[self.MID, self.TAIL])
+        self.assertEqual([(r['code'], r['start'], r['end']) for r in res],
+                         [('8299', 2844, 2959), ('2454', 2960, 3071), ('8299', 3072, 3090)])
+        self.assertIn('中段抽查後換回（中間是 2454）', res[2]['verify_reason'])
+
+    def test_mid_needs_verified_and_price(self):
+        for bad in (dict(name='聯詠'), dict(screen_price=1825.0), dict(screen_price=None)):
+            obs = [dict(dict(start=2960, end=2975, code='2454', name='聯發科', scene='chart', confidence='清楚',
+                             screen_price=4000.0), **bad)]
+            res = self.resolve(obs, ok=[self.MID])
+            self.assertEqual([(r['code'], r['end']) for r in res], [('8299', 3090)], bad)
+
+    def test_mid_failure_or_empty_does_not_block_row(self):
+        res = self.resolve([], failed=[self.MID])[0]
+        self.assertEqual(res['confidence'], '清楚')
+        self.assertIn('中段抽查失敗', res['verify_reason'])
+        res = self.resolve([], ok=[self.MID])[0]
+        self.assertEqual((res['confidence'], res['dropped_by_verify']), ('清楚', False))
+        obs = [dict(start=2960, end=2975, code='8299', name='群聯', scene='chart', confidence='清楚', screen_price=1820.0)]
+        res = self.resolve(obs, ok=[self.MID])[0]
+        self.assertTrue(res.get('mid_checked'))
 
 
 class Replay1202Strict(unittest.TestCase):
@@ -608,7 +686,9 @@ class TailAndPrice1207(unittest.TestCase):
         rows = s.check_shown([dict(start=2844, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚',
                                    screen_price=1825.0)], self.NAMES)
         wins = s.shown_verify_windows(rows)
-        self.assertEqual([(w['start'], w['end'], w['tail'], w['prio']) for w in wins], [(3072, 3091, [0], 3)])
+        # 2026/12/08：≥ 120 秒再加中段抽查窗（優先級 4）
+        self.assertEqual([(w['start'], w['end'], w['tail'], w['mid'], w['prio']) for w in wins],
+                         [(2958, 2977, [], [0], 4), (3072, 3091, [0], [], 3)])
         short = s.check_shown([dict(start=2844, end=2900, code='8299', name='群聯', scene='chart', confidence='清楚',
                                     screen_price=1825.0)], self.NAMES)
         self.assertEqual(s.shown_verify_windows(short), [])

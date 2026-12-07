@@ -15,12 +15,8 @@ function enforceArticleRecords_(article, signals, d) {
   var kept = [], length = 0;
   macro.forEach(function(line){if(length+line.length+1<=2400){kept.push(line);length+=line.length+1;}});
   var chapter = recordChapter_(signals,d);
-  // 日期未明的回顧不再另列一段：有現況看法的已經進了觀望類（上面的表格就有），
-  // 沒有的本來就不列。另列會讓信件出現網站「翻到某一天」查不到的股票（2026/09/10）。
-  var past = signals._past || [];
-  var appendix = [];
-  past.forEach(function(r){appendix.push('• ' + r._date + ' ' + r.name + '：' + publicNarrative_(r.reason,r));});
-  if(appendix.length){chapter=chapter.replace('②-2', '補記（記在其他日期，不列入當日買賣）\n\n'+appendix.join('\n')+'\n\n②-2');}
+  // 記在其他日期的買賣（今天才講出來、改記到實際日期）只在網站那一天呈現，信裡不另寫「補記」段
+  // （管理者 2026/12/07：12/02 聯發科賣出以補記出現在 12/07 的信，補記的東西請不要寫在郵件裡面）。
   return ['文章標題：' + articleTitle_(signals),
     '① 盤勢總覽重點整理\n\n'+(kept.join('\n') || '本集未整理出可引用的盤勢重點。'),
     chapter.trim(), ('③ 分析師操作邏輯與教學重點\n\n' +
@@ -77,12 +73,11 @@ function attachArticleEvidence_(signals, d) {
       if(p.category==='manifest' && p.item.status==='published'){latest={video:p.video,batch:p.batch};}
     } catch(e) { Logger.log('略過無效稽核JSON'); }
   });
-  signals.market=[];signals.history=[];signals._past=[];
+  signals.market=[];signals.history=[];
   items.forEach(function(p){
     if(!latest || latest.video!==p.video || latest.batch!==p.batch){return;}
     if(p.category==='market' && p.item._evidence_verified){signals.market.push(p.item);}
     if(p.category==='history' && p.item._evidence_verified){signals.history.push(p.item);}
-    if((p.category==='buy'||p.category==='sell') && p.item._date && p.item._date!==d){signals._past.push(p.item);}
   });
   return signals;
 }

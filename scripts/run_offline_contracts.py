@@ -67,6 +67,7 @@ SUITES = [
     'test_boundary_1124',
     'test_incident_rules',
     'test_main_volumes',
+    'test_mail_no_backfill_1207',
 ]
 
 GUARD = r'''

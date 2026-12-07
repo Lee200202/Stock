@@ -5574,15 +5574,8 @@ ARTICLE_SYSTEM = """你是一位專業財經記者與投顧整理編輯，負責
        不要加「動作類型」欄。那一欄每一列填的都是「當日操作」，
        而這張表本來就只收當日操作；真正的動作寫在方向欄裡，兩欄講的是同一件事。
        某欄位清單裡是「未說明」就照填「未說明」。
-   ②-1補 補記前一交易日的買賣
-       只有在輸入裡出現「補記前一交易日的買賣」那一段時才寫這一小節，
-       沒有那一段就整段不要出現，連標題都不要。
-       他很常在今天的直播裡才講出昨天收盤後做了什麼（昨天的直播只播到一半），
-       那些動作發生在昨天，紀錄也記在昨天，所以不可以混進上面的 ②-1——
-       讀信的人看到「當日買入」會以為今天可以照那個價位追。
-       格式與 ②-1 同一張表，但最前面多一欄「發生日期」：
-       | 發生日期 | 股票名稱 | 股票代號 | 方向 | 價位區間／成本說明 | 張震口頭說明與操作理由 |
-       表格上方寫一句：「以下是今天才講出來、但動作發生在前一個交易日的買賣。」
+       清單只有當日的買賣。今天才講出來、但動作發生在其他日期的買賣，
+       網站已記在實際日期，信裡不另寫補記段，也不要提（管理者 2026/12/07）。
    ②-2 影片中明講之「會員目前持有股票」
        只列出清單 holdings 類的項目，一檔都不能多、不能少。
        為空時，寫：「本支影片未說明會員目前持股清單。」
@@ -8198,17 +8191,17 @@ def render_record_chapter(signals, date_str):
         esc = lambda x: str(x or '未說明').replace('|', '／').replace('\n', ' ')
         return '\n'.join(['| ' + ' | '.join(headers) + ' |', '| ' + ' | '.join(['---'] * len(headers)) + ' |'] +
                          ['| ' + ' | '.join(map(esc, row)) + ' |' for row in rows]) + '\n'
-    today, past = [], []
+    # 其他日期的買賣（今天才講出來、改記到實際日期的）只記在網站那一天，信裡不寫補記段
+    # （管理者 2026/12/07：12/02 聯發科賣出以「補記」出現在 12/07 的信）。
+    today = []
     for cat, label in [('buy', '買入'), ('sell', '賣出')]:
         for r in signals.get(cat, []):
-            row = [r.get('name'), r.get('code'), label, display_price(r.get('price'), r.get('price_evidence'), r.get('reason')), r.get('reason')]
-            d = r.get('_date') or date_str
-            (today if d == date_str else past).append(row if d == date_str else [d] + row)
+            if (r.get('_date') or date_str) != date_str:
+                continue
+            today.append([r.get('name'), r.get('code'), label, display_price(r.get('price'), r.get('price_evidence'), r.get('reason')), r.get('reason')])
     headers = ['股票名稱', '股票代號', '方向', '價位區間／成本說明', '張震口頭說明與操作理由']
     text = '② 會員操作紀錄與持股明細\n\n②-1 當日明確說明之買入／賣出紀錄\n\n'
     text += table(headers, today) if today else '本支影片未說明當日具體買賣紀錄。\n'
-    if past:
-        text += '\n②-1補 依實際日期補記之買賣\n\n' + table(['發生日期'] + headers, past)
     text += '\n②-2 影片中明講之「會員目前持有股票」\n\n'
     text += table(['股票名稱', '股票代號', '張震在本集節目中的說明重點'],
                   [[r.get('name'), r.get('code'), r.get('note')] for r in signals.get('holdings', [])])
@@ -17145,8 +17138,8 @@ def build_article(v2: str, signals: dict, date_str: str) -> str:
     可是那天的信上白紙黑字寫著「④-1 當日明確說明之買入」有這一筆。
     讀信的人會以為今天可以照那個價位追。
 
-    分開之後那幾筆仍然要寫進文章——它們是真的發生的操作，而且今天才第一次
-    被講出來——只是要標明是補記，不能混進當日。
+    2026/12/07 起那幾筆不寫進文章：網站已記在實際日期，信裡另起「補記」段
+    只會讓讀信的人看到別天的事（管理者：補記的東西請不要寫在郵件裡面）。
     """
     if os.environ.get("GEMINI_ARTICLE_ENABLED", "false").lower() != "true":
         print("每日整理：使用最終JSON資料產生文章（標題＋四章），不另呼叫模型")
@@ -17158,16 +17151,13 @@ def build_article(v2: str, signals: dict, date_str: str) -> str:
 
     clean = {k: v for k, v in signals.items() if not k.startswith("_")}
 
-    prev_rows = []
+    moved = 0
     for key in ("buy", "sell"):
         keep = []
         for r in clean.get(key) or []:
             d = str(r.get("_date") or date_str)
             if d and d != date_str:
-                item = _public(r)
-                item["日期"] = d
-                item["方向"] = "買入" if key == "buy" else "賣出"
-                prev_rows.append(item)
+                moved += 1
             else:
                 keep.append(r)
         clean[key] = keep
@@ -17176,21 +17166,14 @@ def build_article(v2: str, signals: dict, date_str: str) -> str:
         if isinstance(clean[key], list):
             clean[key] = [_public(r) if isinstance(r, dict) else r for r in clean[key]]
 
-    extra = ""
-    if prev_rows:
-        extra = ("\n\n補記前一交易日的買賣（今天才講出來，但動作發生在那一天。"
-                 "這幾筆不可以列進「當日買入」或「當日賣出」，"
-                 "請在 ②-1 下面另起一小段標明是補記，並寫出實際日期）：\n"
-                 + json.dumps(prev_rows, ensure_ascii=False, indent=2))
-        print(f"  撰稿：{len(prev_rows)} 筆改記到前一交易日的買賣，"
-              f"會以「補記」另段呈現，不列入當日買賣")
+    if moved:
+        print(f"  撰稿：{moved} 筆買賣記在其他日期，只在網站那一天呈現，信裡不寫補記")
 
     payload = (
         f"影片日期：{date_str}\n\n"
         f"已擷取的操作紀錄（唯一資料來源，代號已比對官方清單，"
         f"禁止列入清單以外的任何股票，禁止改動代號）：\n"
         f"{json.dumps(clean, ensure_ascii=False, indent=2)}"
-        f"{extra}"
     )
     try:
         article = call_gemini(ARTICLE_SYSTEM, payload, thinking=0, tag="article")
@@ -17849,7 +17832,16 @@ def apply_sms_priority(ss, dates=None) -> dict:
                 print(f"  人工補登優先　{day} {v['name']}（{code}）移除逐字稿「{v['dir']}」；人工補登那一列保留")
             continue
         if not sms:
-            continue                      # 這一檔那天沒有簡訊，逐字稿說了算
+            # 這一檔那天沒有簡訊，逐字稿說了算；但同一天已有買賣，就不再並列觀望（drop_traded_from_watch 同一規則）。
+            # 單一輪只看得到自己的列：別支影片把買賣補記到這一天時，那天自己影片的觀望列會留著
+            # （2026/12/07 影片補記 12/02 聯發科賣出，12/02 同時列賣出與觀望不碰；管理者 2026/12/07）。
+            trade_src = {x["src"] for x in vid if x["kind"] in ("buy", "sell")}
+            for v in vid:
+                if v["dir"] in ("觀望注意", "觀望不碰") and trade_src - {v["src"]}:
+                    drop_rows.append(v["row"])
+                    touched.add(day)
+                    print(f"  買賣優先　{day} {v['name']}（{code}）另一支影片記了這一天的買賣，移除逐字稿「{v['dir']}」")
+            continue
         # 簡訊的先後用文章編號排（和下面排「序」同一個依據）；最後一筆買賣是賣出，代表這一檔當天已經出場。
         trades = sorted((x for x in sms if x["kind"] in ("buy", "sell")),
                         key=lambda y: (int((re.search(r"(\d+)", y["src"]) or [0, 0])[1]), y["row"]))

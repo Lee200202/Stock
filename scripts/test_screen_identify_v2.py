@@ -9,6 +9,8 @@ import re
 import sys
 import unittest
 from pathlib import Path
+import tempfile
+import time
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
@@ -126,10 +128,10 @@ class ParseAndVerifyWindows(unittest.TestCase):
     def test_chunk_boundary_and_short_duration_trigger_verify(self):
         # 0:51:30 = 3090s 是切段邊界，即使模型標 verified + 清楚（如 1325 恆大）也必須送高解析度覆核
         items = s.check_shown([
-            dict(start=2640, end=2653, code='2330', name='台積電', scene='chart', confidence='清楚'),
-            dict(start=2762, end=2782, code='2454', name='聯發科', scene='chart', confidence='清楚'),
-            dict(start=3090, end=3094, code='1325', name='恆大', scene='chart', confidence='清楚'),
-            dict(start=3096, end=3106, code='1802', name='台玻', scene='chart', confidence='清楚'),
+            dict(start=2640, end=2653, code='2330', name='台積電', scene='chart', confidence='清楚', screen_price=1.0),
+            dict(start=2762, end=2782, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=1.0),
+            dict(start=3090, end=3094, code='1325', name='恆大', scene='chart', confidence='清楚', screen_price=1.0),
+            dict(start=3096, end=3106, code='1802', name='台玻', scene='chart', confidence='清楚', screen_price=1.0),
         ], CODES_1207)
         # 2640 與 3090 是切段起點，都在邊界內；2762 與 3096 不需要覆核
         wins = s.shown_verify_windows(items, chunk_bounds=(2640, 3090), pad=3, max_span=25, limit=16, ceil=3540)
@@ -248,9 +250,9 @@ class RealEvidenceReplay1207(unittest.TestCase):
         checked = s.check_shown(raw_rows, CODES_1207)
         chunk_bounds = (3090,)  # 內部切段邊界（0:51:30）
         wins = s.shown_verify_windows(checked, chunk_bounds=chunk_bounds, pad=3, max_span=30, limit=16, ceil=3540)
-        # 22 段裡有 14 段需要高解析度覆核（code_only、模糊、短於6秒、或切段邊界），合併後壓在 10 次以內
+        # 這份舊紀錄（清單模式）沒有股價欄：2026/12/07 起沒股價也要覆核，所以幾乎每列都排進來，limit 擋在 16 段
         covered = {i for w in wins for i in w['idx']}
-        self.assertLessEqual(len(wins), 12)
+        self.assertLessEqual(len(wins), 16)
         self.assertGreaterEqual(len(covered), 13)
         # 確認 0:51:30 的 1325 恆大（切段邊界幻覺）與 0:47:53 的 6245（誤讀 6285）都在覆核清單內
         covered_codes = {checked[i]['code'] for i in covered}
@@ -275,16 +277,28 @@ class RealEvidenceReplay1207(unittest.TestCase):
             dict(start=3231, end=3249, code='2449', name='金源電', screen_price=124.0, scene='chart', confidence='清楚'),
             dict(start=3417, end=3427, code='2449', name='金源電', screen_price=124.0, scene='chart', confidence='清楚'),
         ]
+        # 2026/12/07 起沒股價也排覆核，視窗比原本的模擬資料多：補上那幾段的模擬結果（照樣是管線測試，不是品質證據）
+        sim_verified += [
+            dict(start=2762, end=2782, code='2454', name='聯發科', screen_price=1420.0, scene='chart', confidence='清楚'),
+            dict(start=3407, end=3416, code='5269', name='祥碩', screen_price=1850.0, scene='chart', confidence='清楚'),
+            dict(start=3460, end=3539, code='2454', name='聯發科', screen_price=1420.0, scene='chart', confidence='清楚'),
+        ]
+        # 其餘仍沒模擬到、又被排進覆核的段（1325 恆大幻覺除外）照初掃代號補一筆，價位用示意行情
+        for r in raw_rows:
+            if r['code'] != '1325' and r['code'] in PRICES_1207 and not any(
+                    s._overlaps(r['start'], r['end'], v['start'], v['end']) for v in sim_verified):
+                sim_verified.append(dict(r, screen_price=PRICES_1207[r['code']]))
+        ran = wins
         resolved = s.resolve_shown(checked, sim_verified, CODES_1207, market_prices=PRICES_1207,
-                                   chunk_bounds=chunk_bounds, verified_windows=wins)
+                                   chunk_bounds=chunk_bounds, verified_windows=ran)
         clear_rows = [r for r in resolved if r['confidence'] == '清楚']
         dropped = [r for r in resolved if r['dropped_by_verify']]
-        # 嚴格把關（2026/12/07）：這份舊紀錄的初掃沒有股價欄，模擬覆核也沒涵蓋的 6 段讀不到畫面股價 → 維持模糊；
-        # 有股價的 15 段才清楚。1325 恆大被高解析度覆核攔截（dropped_by_verify=True）。
-        self.assertEqual(len(clear_rows), 15)
+        # 嚴格把關（2026/12/07）：這份舊紀錄的初掃沒有股價欄，模擬覆核也沒涵蓋的段讀不到畫面股價 → 維持模糊；
+        # 有股價的 20 段才清楚。1325 恆大被高解析度覆核攔截（dropped_by_verify=True）。
+        self.assertEqual(len(clear_rows), 20)
         self.assertTrue(all(r['screen_price'] for r in clear_rows))
-        self.assertTrue(all('畫面沒讀到股價' in r['verify_reason'] for r in resolved
-                            if r['confidence'] == '模糊' and not r['dropped_by_verify']))
+        blurry = [(r['code'], r['verify_reason']) for r in resolved if r['confidence'] == '模糊' and not r['dropped_by_verify']]
+        self.assertTrue(all('畫面沒讀到股價' in why for _, why in blurry), blurry)
         self.assertEqual([r['code'] for r in dropped], ['1325'])
         self.assertIn('6285', {r['code'] for r in clear_rows})
         self.assertNotIn('6245', {r['code'] for r in clear_rows})
@@ -419,11 +433,14 @@ class PriceRecheck1207(unittest.TestCase):
                                    screen_price=1080.0),
                               dict(start=3000, end=3004, code='2313', name='華通', scene='chart', confidence='模糊',
                                    screen_price=210.0)], self.NAMES)
-        self.assertEqual([w['idx'] for w in s.shown_verify_windows(rows)], [[1]])
+        # 66 秒長段本來只排列尾抽查（優先級 3）
+        self.assertEqual([(w['idx'], w['tail'], w['prio']) for w in s.shown_verify_windows(rows)],
+                         [([0], [0], 3), ([1], [], 1)])
         bad = s.price_mismatches(rows, REFS_1207)
         self.assertEqual(bad, {0})
-        self.assertEqual([w['idx'] for w in s.shown_verify_windows(rows, force=bad)], [[0], [1]])
-        self.assertEqual([w['idx'] for w in s.shown_verify_windows(rows, force=bad, limit=1)], [[0]])
+        wins = s.shown_verify_windows(rows, force=bad)
+        self.assertEqual([(w['idx'], w['prio']) for w in wins], [([0], 0), ([0], 3), ([1], 1)])
+        self.assertEqual([(w['idx'], w['prio']) for w in s.shown_verify_windows(rows, force=bad, limit=1)], [([0], 0)])
 
     def test_tsmc_1080_switches_to_delta_when_verify_sees_2308_at_1080(self):
         # 12/07 Exp-3：0:44:53–0:45:59 讀成 2330 @1080，其實是台達電；覆核窗只看前 19 秒，蓋不到一半也要能改判
@@ -464,6 +481,166 @@ class PriceRecheck1207(unittest.TestCase):
                dict(start=2755, end=2761, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=3810.0)]
         res = self.resolve([row], obs, [dict(start=2694, end=2713, idx=[0])])[0]
         self.assertEqual((res['code'], res['confidence']), ('2308', '清楚'))
+
+
+class TailAndPrice1207(unittest.TestCase):
+    """2026/12/07 管理者四項規格：長段列尾換股切開、沒股價送覆核補讀、503 熔斷與有效／總嘗試分開。"""
+    NAMES = dict(CODES_1207, **{'3443': '創意', '2880': '華南金', '2887': '台新新光金', '8299': '群聯', '2344': '華邦電'})
+    P1202 = {'8299': {'prev': 1850, 'low': 1790, 'high': 1860, 'last': 1815},
+             '2454': {'prev': 4050, 'low': 3950, 'high': 4080, 'last': 4000}}
+
+    def test_long_row_gets_tail_window_with_lowest_priority(self):
+        rows = s.check_shown([dict(start=2844, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚',
+                                   screen_price=1825.0)], self.NAMES)
+        wins = s.shown_verify_windows(rows)
+        self.assertEqual([(w['start'], w['end'], w['tail'], w['prio']) for w in wins], [(3072, 3091, [0], 3)])
+        short = s.check_shown([dict(start=2844, end=2900, code='8299', name='群聯', scene='chart', confidence='清楚',
+                                    screen_price=1825.0)], self.NAMES)
+        self.assertEqual(s.shown_verify_windows(short), [])
+
+    def test_tail_window_splits_qunlian_and_inserts_mediatek(self):
+        # 12/02：群聯 0:47:24–0:51:30（2844–3090），0:50:44（3044）起其實是聯發科
+        row = dict(start=2844, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚', screen_price=1825.0)
+        obs = [dict(start=3072, end=3090, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=4000.0)]
+        obs[0]['start'] = 3072
+        tail_win = [dict(start=3072, end=3091, idx=[0], tail=[0])]
+        res = s.resolve_shown(s.check_shown([row], self.NAMES), obs, self.NAMES, market_prices=self.P1202,
+                              verified_windows=tail_win)
+        self.assertEqual([(r['code'], r['start'], r['end'], r['confidence']) for r in res],
+                         [('8299', 2844, 3071, '清楚'), ('2454', 3072, 3090, '清楚')])
+        self.assertIn('列尾覆核：0:51:12 起換成 2454（換股點可能更早）', res[0]['verify_reason'])
+        self.assertIn('列尾覆核切出（原列 8299）', res[1]['verify_reason'])
+        self.assertTrue(res[1]['identity_verified'])
+
+    def test_tail_split_needs_price_and_back_half(self):
+        row = dict(start=2844, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚', screen_price=1825.0)
+        win = [dict(start=3072, end=3091, idx=[0], tail=[0])]
+        wrong_price = [dict(start=3072, end=3090, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=1825.0)]
+        res = s.resolve_shown(s.check_shown([row], self.NAMES), wrong_price, self.NAMES, market_prices=self.P1202,
+                              verified_windows=win)
+        self.assertEqual([(r['code'], r['end']) for r in res], [('8299', 3090)])
+        front = [dict(start=2850, end=2860, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=4000.0)]
+        res = s.resolve_shown(s.check_shown([row], self.NAMES), front, self.NAMES, market_prices=self.P1202)
+        self.assertEqual(len(res), 1)
+
+    def test_tail_same_code_marks_checked_and_failed_tail_is_noted(self):
+        row = dict(start=2844, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚', screen_price=1825.0)
+        same = [dict(start=3072, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚', screen_price=1815.0)]
+        win = [dict(start=3072, end=3091, idx=[0], tail=[0])]
+        res = s.resolve_shown(s.check_shown([row], self.NAMES), same, self.NAMES, market_prices=self.P1202,
+                              verified_windows=win)[0]
+        self.assertEqual((res['confidence'], res.get('tail_checked')), ('清楚', True))
+        res = s.resolve_shown(s.check_shown([row], self.NAMES), [], self.NAMES, market_prices=self.P1202,
+                              failed_windows=win)[0]
+        self.assertEqual((res['confidence'], res.get('tail_checked')), ('清楚', False))
+        self.assertIn('列尾覆核失敗', res['verify_reason'])
+
+    def test_missing_price_goes_to_verify_and_high_res_price_upgrades(self):
+        rows = s.check_shown([dict(start=2701, end=2710, code='2344', name='華邦電', scene='chart', confidence='清楚',
+                                   screen_price=None)], self.NAMES)
+        self.assertTrue(s.shown_needs_verify(rows[0]))
+        self.assertEqual([w['prio'] for w in s.shown_verify_windows(rows)], [1])
+        prices = {'2344': {'prev': 125, 'low': 118, 'high': 126, 'last': 118.5}}
+        res = s.resolve_shown(rows, [], self.NAMES, market_prices=prices)[0]
+        self.assertEqual(res['confidence'], '模糊')
+        obs = [dict(start=2701, end=2708, code='2344', name='華邦電', scene='chart', confidence='清楚', screen_price=118.5)]
+        res = s.resolve_shown(rows, obs, self.NAMES, market_prices=prices,
+                              verified_windows=[dict(start=2698, end=2714, idx=[0], tail=[])])[0]
+        self.assertEqual((res['confidence'], res['identity_verified'], res['screen_price']), ('清楚', True, 118.5))
+        obs[0]['screen_price'] = 135.0       # 補讀到的價位超出 ±3% → 照樣模糊
+        res = s.resolve_shown(rows, obs, self.NAMES, market_prices=prices,
+                              verified_windows=[dict(start=2698, end=2714, idx=[0], tail=[])])[0]
+        self.assertEqual(res['confidence'], '模糊')
+
+    def test_prompts_have_tail_rule_and_chart_price_order(self):
+        p = s.shown_prompt(2820, 3270)
+        self.assertIn('to 必須停在畫面切走的前一秒', p)
+        self.assertIn('超過 1 分鐘', p)
+        for text in (p, s.shown_verify_prompt(2690, 2709)):
+            self.assertIn('「開」「高」「低」', text)
+            self.assertIn('價格軸', text)
+            self.assertIn('均線', text)
+        self.assertIn('價格軸', s.SHOWN_SYSTEM)
+
+
+class Breaker503(unittest.TestCase):
+    def reader(self, d, send, max_calls=4, max_attempts=None):
+        from screen_runtime import Reader
+        r = Reader.__new__(Reader)
+        r.client = SimpleNamespace(models=SimpleNamespace(generate_content=send))
+        r.models, r.used = ['primary', 'fallback'], []
+        r.attempts, r.last_send, r.deadline = 0, -1e9, time.monotonic() + 10000
+        r.max_calls, r.total_input, r.input_budget = max_calls, 0, 10 ** 9
+        r.max_attempts = max_attempts or max_calls + 8
+        r.effective, r.consec_503, r.breaker_until = 0, {}, {}
+        r.thinking, r.resolution, r.fps, r.blocked, r.timeout = 'low', 'default', 1.0, False, 150
+        r.path = Path(d) / 'metrics.jsonl'
+        return r
+
+    def run_reads(self, r, n):
+        import screen_runtime
+        orig, screen_runtime.time.sleep = screen_runtime.time.sleep, lambda x: None
+        out = []
+        try:
+            for k in range(n):
+                try:
+                    out.append(r.request('https://www.youtube.com/watch?v=t', k * 10, k * 10 + 9, 's', 't', {}))
+                except RuntimeError as exc:
+                    out.append(str(exc))
+        finally:
+            screen_runtime.time.sleep = orig
+        return out
+
+    @staticmethod
+    def ok():
+        return SimpleNamespace(candidates=[SimpleNamespace(finish_reason='STOP')], text='[]', usage_metadata=None)
+
+    def test_two_primary_503_trip_the_breaker(self):
+        calls = []
+        err = type('ServerError', (Exception,), {'code': 503})
+
+        def send(**kw):
+            calls.append(kw['model'])
+            if kw['model'] == 'primary':
+                raise err('busy')
+            return self.ok()
+        with tempfile.TemporaryDirectory() as d:
+            r = self.reader(d, send, max_calls=6)
+            self.assertEqual(self.run_reads(r, 4), ['[]'] * 4)
+        # 前兩段各撞一次 primary 503，之後熔斷：直接打 fallback，不再白撞
+        self.assertEqual(calls, ['primary', 'fallback', 'primary', 'fallback', 'fallback', 'fallback'])
+        self.assertEqual(r.effective, 4)
+        self.assertEqual(r.attempts, 6)
+
+    def test_503_does_not_eat_effective_budget_but_attempts_cap_holds(self):
+        err = type('ServerError', (Exception,), {'code': 503})
+        state = {'n': 0}
+
+        def send(**kw):
+            state['n'] += 1
+            if state['n'] % 2 == 1:
+                raise err('busy')
+            return self.ok()
+        with tempfile.TemporaryDirectory() as d:
+            r = self.reader(d, send, max_calls=3, max_attempts=100)
+            self.assertEqual(self.run_reads(r, 3), ['[]'] * 3)    # 3 次 503 不算有效請求
+            self.assertEqual((r.effective, r.attempts), (3, 6))
+            self.assertIn('預算', self.run_reads(r, 1)[0])
+
+        def always(**kw):
+            raise err('busy')
+        with tempfile.TemporaryDirectory() as d:
+            r = self.reader(d, always, max_calls=12, max_attempts=5)
+            out = self.run_reads(r, 5)
+            self.assertEqual(r.attempts, 5)                      # 硬上限擋住
+            self.assertEqual(r.effective, 0)
+            self.assertIn('預算', out[-1])
+            lines = (Path(d) / 'metrics.jsonl').read_text(encoding='utf-8').splitlines()
+            self.assertEqual(len(lines), 5)                      # 每次嘗試與 503 都有紀錄
+
+    def test_workflow_caps_match_approval(self):
+        text = (ROOT / '.github' / 'workflows' / 'screen-identify.yml').read_text(encoding='utf-8')
+        self.assertIn('SCREEN_MAX_REQUESTS=12 SCREEN_MAX_ATTEMPTS=16', text)
 
 
 class MarketRefs(unittest.TestCase):

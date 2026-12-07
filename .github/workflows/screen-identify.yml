@@ -134,8 +134,8 @@ jobs:
           if [[ "$SHOWN_FLAG" =~ ^(only|timeline)(:([0-9.]+))?(:([0-9]+))?(:(low|medium|high))?$ ]]; then
             if [ "${BASH_REMATCH[1]}" = "timeline" ]; then
               ARGS+=(--timeline)
-              # 驗收實驗：一次最多 12 個請求（含備援重試），覆核窗格最多 8 個；超過的段落維持模糊
-              export SCREEN_MAX_REQUESTS=12 SCREEN_VERIFY_MAX=8
+              # 驗收實驗（管理者 2026/12/07）：一次最多 12 個有效請求、16 次嘗試（含 503）；覆核窗格最多 10 個；沒跑到的段落維持模糊
+              export SCREEN_MAX_REQUESTS=12 SCREEN_MAX_ATTEMPTS=16 SCREEN_VERIFY_MAX=10
             else ARGS+=(--shown-only); fi
             if [ -n "${BASH_REMATCH[3]}" ]; then export SCREEN_SHOWN_FPS="${BASH_REMATCH[3]}"; fi
             if [ -n "${BASH_REMATCH[5]}" ]; then export SCREEN_SHOWN_CHUNK="${BASH_REMATCH[5]}"; fi

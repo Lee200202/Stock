@@ -51,7 +51,11 @@ class Reader:
         self.models = list(dict.fromkeys([primary] + list(tx.GEMINI_FALLBACK_MODELS)))
         self.used, self.attempts, self.last_send = [], 0, -1e9
         self.deadline = time.monotonic() + float(os.environ.get('SCREEN_BUDGET_SECONDS', '480'))
+        # 2026/12/07 管理者：有效請求（成功或非 503 錯誤）與總嘗試（含 503）分開算；503 不吃 token，不該提早截斷覆核
         self.max_calls = int(os.environ.get('SCREEN_MAX_REQUESTS', '12'))
+        self.max_attempts = int(os.environ.get('SCREEN_MAX_ATTEMPTS', '') or self.max_calls + 8)
+        self.effective = 0
+        self.consec_503, self.breaker_until = {}, {}
         self.path = Path(os.environ.get('SCREEN_METRICS_PATH', 'scratch/screen-identify/metrics.jsonl'))
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.thinking = os.environ.get('SCREEN_THINKING', 'low')
@@ -72,18 +76,27 @@ class Reader:
         if res_mode not in ('default', 'low', 'medium', 'high'):
             raise RuntimeError('不合法的解析度')
         frame_tok = {'default': 70, 'low': 70, 'medium': 140, 'high': 280}[res_mode]
-        last = '未執行'
+        last, prev_use = '未執行', None
         for n in range(2):
             # 實測 12/07：聲音約 30 tok/s，影片預設/low 約 70 tok/幀、medium 約 140、high 約 280
             est = int((end - start) * (30 + frame_tok * fps)) + 2000
             sent = getattr(self, 'sent', [])
             wait = max(0, 5 - (time.monotonic() - self.last_send),
                        tpm_wait(time.monotonic(), sent, est, int(os.environ.get('SCREEN_TPM', '200000'))))
-            if self.attempts >= self.max_calls or time.monotonic() + wait + self.timeout > self.deadline or self.total_input >= self.input_budget:
+            max_attempts = getattr(self, 'max_attempts', None) or self.max_calls + 8
+            if (getattr(self, 'effective', self.attempts) >= self.max_calls or self.attempts >= max_attempts
+                    or time.monotonic() + wait + self.timeout > self.deadline or self.total_input >= self.input_budget):
                 raise RuntimeError('達到本輪時間／請求／輸入用量預算')
             time.sleep(wait)
-            order = ([model] + [m for m in self.models if m != model]) if model else self.models
-            use = order[min(n, len(order) - 1)]
+            order = ([model] + [m for m in self.models if m != model]) if model else list(self.models)
+            # 503 熔斷：同一模型連續 2 次 503，冷卻期內（SCREEN_BREAKER_SECONDS，預設 90 秒）改先打其他模型
+            until = getattr(self, 'breaker_until', {})
+            tripped = [m for m in order if until.get(m, 0) > time.monotonic()]
+            if tripped and len(tripped) < len(order):
+                order = [m for m in order if m not in tripped] + tripped
+            # 重試一律換一個剛才沒用過的模型（熔斷剛跳起時不會又打回同一個）
+            use = order[0] if n == 0 else next((m for m in order if m != prev_use), order[-1])
+            prev_use = use
             config = dict(system_instruction=system, response_mime_type='application/json',  # Gemini 3 建議溫度維持預設，不設 0
                           max_output_tokens=int(os.environ.get('SCREEN_MAX_OUTPUT', '8192')))
             # SCREEN_SCHEMA=off：不用 response_schema（2026/11/12 實跑：3.5-flash-lite 加 schema 後四段都回空陣列），格式由 parse_report 逐筆檢查。
@@ -103,7 +116,8 @@ class Reader:
             self.sent = sent + [(time.monotonic(), est)]
             self.last_send = began = time.monotonic()
             record = dict(request_hash=ident, model=use, start=start, end=end, fps=fps,
-                          resolution=res_mode, thinking=self.thinking, attempt=self.attempts)
+                          resolution=res_mode, thinking=self.thinking, attempt=self.attempts,
+                          breaker=bool(tripped and use not in tripped))
             try:
                 res = self.client.models.generate_content(model=use,
                     contents=types.Content(role='user', parts=[part, types.Part(text=text)]), config=cfg)
@@ -113,6 +127,18 @@ class Reader:
                               error_type=type(exc).__name__, input_tokens=None, output_tokens=None)
                 last = f'{type(exc).__name__} HTTP {status if isinstance(status, int) else "unknown"}'
                 self._record(record, began)
+                if status == 503:
+                    c = getattr(self, 'consec_503', None)
+                    if c is None:
+                        c = self.consec_503 = {}
+                    c[use] = c.get(use, 0) + 1
+                    if c[use] >= 2:
+                        if not hasattr(self, 'breaker_until'):
+                            self.breaker_until = {}
+                        self.breaker_until[use] = time.monotonic() + float(os.environ.get('SCREEN_BREAKER_SECONDS', '90'))
+                        c[use] = 0
+                else:
+                    self.effective = getattr(self, 'effective', 0) + 1
                 # 不把錯誤全文印到公開 Actions log。
                 # 2026/11/12 兩次讀取實跑：一分鐘內送出約 26.7 萬 token 後第 6 個請求 429（每分鐘 token 上限）。
                 # 第一次 429 等 65 秒換備援模型重試一次；再 429 才停止本輪（可能是每日額度）。
@@ -129,6 +155,9 @@ class Reader:
                 if n == 0 and (not isinstance(status, int) or status in (500, 502, 503, 504)):
                     continue
                 raise RuntimeError(last) from None
+            self.effective = getattr(self, 'effective', 0) + 1
+            if getattr(self, 'consec_503', None) is not None:
+                self.consec_503[use] = 0
             usage = getattr(res, 'usage_metadata', None)
             get = lambda k: getattr(usage, k, None) if usage else None
             record.update(status='received', input_tokens=get('prompt_token_count'),

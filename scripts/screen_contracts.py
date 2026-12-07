@@ -475,11 +475,14 @@ def shown_prompt(start, end):
 
 def shown_verify_prompt(start, end, candidates=()):
     """第二階段高解析度短片段覆核提示詞：只確認左上角標題列原文、名稱、代號與股價（不帶候選股名以免誘導抄答案）。"""
-    hint = f'（此短片段約有 {len(candidates)} 處待確認個股畫面，請只照實際看到的標題列回報，不要猜測）' if candidates else ''
+    # 2026/12/08：不再寫「約有 N 處」——12/02 0:58:48–0:59:10 每檔只停 4 秒，覆核湊出 6 筆、名稱代號全是編的（大立光、華孚、長榮…）
+    hint = '（請只照實際看到的標題列回報，不要猜測）' if candidates else ''
     return (
         f'高解析度覆核片段：{hms(start)} 到 {hms(end)}（時間從影片開頭算）{hint}。\n'
         '請仔細看每一秒畫面左上角的標題列，忽略主持人發音，逐字抄出看到的每檔台股個股。\n'
         '如果這段畫面只有講者、LINE 截圖、新聞頁、加權指數或沒有台股個股，請直接回 []。\n'
+        '畫面切換很快、標題列看不清楚或來不及辨認時：那一筆 confidence 填「模糊」，screen_name、screen_code 留空，'
+        'raw_title 只抄真的看得到的字；絕對不要依記憶、熱門股或主持人發音補名稱和代號。筆數照實際畫面，不要湊數。\n'
         '每一筆：{"from":"h:mm:ss","to":"h:mm:ss","raw_title":"左上角標題列原文",'
         '"screen_name":"括號前名稱","screen_code":"括號內代號",'
         '"screen_price":"股價（純數字；位置規則見下，看不到留空）",'
@@ -574,13 +577,20 @@ def shown_chunks(plan, chunk=0):
     return out
 
 
-def merge_shown(items, gap=20):
-    """同一代號、前後相隔 gap 秒內的列併成一段（跨 15 分鐘分段時常被切開）；沒有代號的不併。依起點排序。"""
+def merge_shown(items, gap=20, trace=None):
+    """同一代號、前後相隔 gap 秒內的列併成一段（跨 15 分鐘分段時常被切開）；沒有代號的不併。依起點排序。
+    注意：中間夾著別的代號也會併（12/02 0:58:51 讀成 5289 的一列和 0:59:07 的宜鼎相隔 14 秒，併成 0:58:51–1:01:42）。
+    trace（list）有給時，每次「跨過別檔」的合併記一筆 {code, prev_end, next_start, between}，參數與合併行為不變。"""
     rows = sorted((dict(it) for it in items), key=lambda x: (x['start'], x['end']))
     out = []
     for it in rows:
         last = next((o for o in reversed(out) if o.get('code') and o['code'] == it.get('code')), None)
         if last is not None and it['start'] - last['end'] <= gap:
+            if trace is not None:
+                between = [o.get('code') or '空' for o in out if o is not last and o['start'] > last['start']
+                           and o['start'] < it['start'] and o.get('code') != it.get('code')]
+                if between:
+                    trace.append(dict(code=it.get('code'), prev_end=last['end'], next_start=it['start'], between=between))
             last['end'] = max(last['end'], it['end'])
             if it.get('status') == 'verified':
                 last['status'], last['name'] = 'verified', it['name']
@@ -784,6 +794,7 @@ def split_long_tails(items, v_checked, code_names, prices, price_tolerance=PRICE
         half = row['start'] + span / 2.0
         new = sorted((h for h in v_checked
                       if h.get('code') and h['code'] != row.get('code') and code_names.get(h['code'])
+                      and h.get('status') == 'verified'   # 2026/12/08：只認名稱代號雙一致的覆核讀數
                       and half <= h['start'] <= row['end'] and h.get('scene') in ('chart', 'quote')
                       and price_matches(h.get('screen_price'), prices.get(h['code']), price_tolerance)[0] is True),
                      key=lambda h: h['start'])
@@ -819,7 +830,10 @@ def resolve_shown(items, verified_obs, code_names, market_prices=None, price_tol
     """清單初掃＋高解析度覆核＋行情 → 每列最終「清楚／模糊」。2026/12/07 管理者核定「嚴格把關」（沒有證據就不放行）：
     - 清楚的必要條件：代號在代號表、畫面是 K 線圖或報價視窗、畫面讀到股價、行情查得到這一檔、股價誤差在 price_tolerance 內，
       而且沒有覆核失敗、覆核沒有回空、覆核沒有讀到別的代號。任何一項缺就維持模糊並寫原因。
-    - 覆核讀到不同代號（如 6245→6285）：改用覆核的代號，但同樣要通過上面全部條件。
+    - 覆核讀到不同代號（如 6245→6285、含單碼修正）：2026/12/08 管理者——只有那筆覆核「名稱代號雙一致（verified）」
+      而且「自身畫面股價通過新代號的行情核對（pm is True）」才改判；缺股價、查無行情、股價不符一律不改判。
+    - 有效反證（valid_diff）只認自身股價通過核對的別檔讀數；股價不符或缺的是雜訊，不改判、也不拿來把本列降成模糊
+      （例：12/02 旺宏 2337 被覆核編成力旺 3529 @72，力旺當天 2140–2375 → 忽略）。
     - identity_verified（可自動學詞）只在「名稱代號雙一致（初掃或覆核）＋股價核對通過」時為 True；
       只靠代號＋股價升清楚的列名稱改代號表，identity_verified 仍是 False。
     - 不使用 45 秒／8 秒排他窗（快切股不互相誤殺）。
@@ -839,14 +853,21 @@ def resolve_shown(items, verified_obs, code_names, market_prices=None, price_tol
         hits = [v for v in v_checked if _overlaps(row['start'], row['end'], v['start'], v['end'])]
         span = max(1, row['end'] - row['start'])
         same = [h for h in hits if h.get('code') == code and code]
-        # 本列股價對不上自己的代號（2026/12/07 送覆核改判）：覆核讀到的別檔若股價對得上那一檔，就是有力反證
         own_ok, _ = price_matches(row.get('screen_price'), prices.get(code), price_tolerance)
-        price_fit = lambda h: (own_ok is False and h.get('screen_price') is not None
-                               and price_matches(h['screen_price'], prices.get(h['code']), price_tolerance)[0] is True)
+        hit_ok = lambda h: price_matches(h.get('screen_price'), prices.get(h['code']), price_tolerance)[0]
+        diff = [h for h in hits if h.get('code') and h['code'] != code]
+        # 2026/12/08 管理者：別的代號要自身股價也通過核對才是有效反證；其餘是雜訊（只寫進說明）
+        valid_diff = [h for h in diff if hit_ok(h) is True]
+        noise = {}
+        for h in diff:
+            if hit_ok(h) is not True and h['code'] not in noise:
+                noise[h['code']] = ('缺股價' if parse_price(h.get('screen_price')) is None
+                                    else ('查無行情' if prices.get(h['code']) is None
+                                          else f"股價 {parse_price(h['screen_price']):g} 不符"))
         # 反證：別的代號蓋住本段一半以上，或只差一碼（6245／6285 這類單碼誤讀，即使只蓋到幾秒），或本列股價錯而別檔股價對
-        major = [h for h in hits if h.get('code') and h['code'] != code
-                 and (_overlap_sec(row['start'], row['end'], h['start'], h['end']) / span >= 0.5
-                      or code_distance(code, h['code']) == 1 or price_fit(h))]
+        major = [h for h in valid_diff
+                 if (_overlap_sec(row['start'], row['end'], h['start'], h['end']) / span >= 0.5
+                     or code_distance(code, h['code']) == 1 or own_ok is False)]
         final_code, sp, name_ok, why = code, row.get('screen_price'), status == 'verified', ''
         for h in same:
             if sp is None and h.get('screen_price') is not None:
@@ -860,14 +881,20 @@ def resolve_shown(items, verified_obs, code_names, market_prices=None, price_tol
         elif covered(verified_windows) and not hits:
             why, dropped = '高解析度覆核未見個股畫面（疑為切段幻覺或只有講者）', True
         elif major and not same:
-            best = max(major, key=lambda h: (price_fit(h), code_distance(code, h.get('code')) == 1, h.get('status') == 'verified',
-                                             _overlap_sec(row['start'], row['end'], h['start'], h['end'])))
-            final_code = best['code']
-            sp = best.get('screen_price') if best.get('screen_price') is not None else None
-            name_ok = best.get('status') == 'verified'
-            dist = code_distance(code, final_code)
-            row['corrected_from'] = code
-            why = (f'單碼修正 {code}→{final_code}' if dist == 1 else f'高解析度改判 {code or "空"}→{final_code}')
+            # 改判只採名稱代號雙一致的讀數（major 已全是自身股價通過的）
+            switchable = [h for h in major if h.get('status') == 'verified']
+            if switchable:
+                best = max(switchable, key=lambda h: (code_distance(code, h.get('code')) == 1,
+                                                      _overlap_sec(row['start'], row['end'], h['start'], h['end'])))
+                final_code = best['code']
+                sp = best.get('screen_price')
+                name_ok = True
+                dist = code_distance(code, final_code)
+                row['corrected_from'] = code
+                why = (f'單碼修正 {code}→{final_code}' if dist == 1 else f'高解析度改判 {code or "空"}→{final_code}')
+            else:
+                why = ('同區段高解析度另見 ' + '/'.join(sorted({h['code'] for h in major}))
+                       + '（股價相符但名稱代號未雙一致，不改判）')
         elif major and same:
             why = '同區段高解析度另見 ' + '/'.join(sorted({h['code'] for h in major}))
         official = code_names.get(final_code, '')
@@ -891,6 +918,8 @@ def resolve_shown(items, verified_obs, code_names, market_prices=None, price_tol
                 conf, identity = '清楚', bool(name_ok)
                 why = (why + '；' if why else '') + f'股價相符（誤差 {pdiff * 100:.1f}%）' + (
                     '、名稱代號雙一致' if name_ok else f'，名稱依代號表（畫面讀成{raw_name or "空"}）')
+        if noise:
+            why = (why + '；' if why else '') + '覆核另讀 ' + '、'.join(f'{c}（{r}）' for c, r in sorted(noise.items())) + ' 不採用'
         if row.get('tail_split'):
             why = (why + '；' if why else '') + '列尾覆核：' + row['tail_split']
         elif row.get('split_from'):

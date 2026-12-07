@@ -361,8 +361,17 @@ def read_timeline_video(reader, video, plan, code_names, market_prices=None, tag
             continue
         why = '、'.join(f'{k} {v} 筆' for k, v in dropped.items())
         print(f'  {tag}{hms(start)}–{hms(end)} 時間軸初掃：{len(got)} 檔次' + (f'（丟掉：{why}）' if why else ''))
+        # 2026/12/08 管理者：清單原始讀數也印出來（不多花請求），才查得出長列是初掃讀錯還是合併吞掉
+        for r in got:
+            print(f"      {hms(r['start'])}–{hms(r['end'])} {r.get('code') or '空'} {r.get('name') or ''} "
+                  f"價={r.get('screen_price')} {r.get('confidence') or ''} {r.get('scene') or ''} "
+                  f"標題={str(r.get('raw_title') or '')[:25]}")
         rows += got
-    merged = merge_shown(check_shown(rows, code_names))
+    merge_trace = []
+    merged = merge_shown(check_shown(rows, code_names), trace=merge_trace)
+    for m in merge_trace:
+        print(f"  {tag}合併跨過別檔：{m['code']} {hms(m['prev_end'])} 與 {hms(m['next_start'])} 併成一列"
+              f"（中間有 {'、'.join(m['between'])}）")
     market_prices = dict(market_prices or {})
     fetched = not market_prices
     if fetched:

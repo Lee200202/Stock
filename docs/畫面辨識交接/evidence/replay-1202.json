@@ -1,0 +1,653 @@
+{
+ "note": "12/02 cdu532UMCjk 0:47:00–1:02:00 離線重播固定資料（2026/12/08 重建，不花模型請求）。清單原始列當時沒印出：這裡用「合併後送進 resolve_shown 的列」——被改判的列原代號取 corrected_from，畫面股價未知的欄位放在 list_price_unknown，下限當 None、上限當成覆核讀到的價。覆核讀數照紀錄逐筆抄；前半段那次（47818546217）還沒印覆核原始讀數，但結果沒有改判或另見，代表沒有影響判定的讀數。",
+ "names": {
+  "2409": "友達",
+  "3481": "群創",
+  "3443": "創意",
+  "3035": "智原",
+  "2454": "聯發科",
+  "3661": "世芯-KY",
+  "2412": "中華電",
+  "2330": "台積電",
+  "8299": "群聯",
+  "2327": "國巨",
+  "2344": "華邦電",
+  "2408": "南亞科",
+  "2337": "旺宏",
+  "5289": "宜鼎",
+  "3008": "大立光",
+  "2880": "華南金",
+  "2881": "富邦金",
+  "2887": "台新新光金",
+  "3529": "力旺",
+  "3289": "宜特",
+  "6235": "華孚",
+  "2603": "長榮",
+  "2498": "宏達電",
+  "3231": "緯創"
+ },
+ "refs": {
+  "2409": {
+   "prev": 26.45,
+   "low": 25.55,
+   "high": 27.55,
+   "last": 25.9
+  },
+  "3481": {
+   "prev": 36,
+   "low": 35,
+   "high": 37.85,
+   "last": 35.6
+  },
+  "3443": {
+   "prev": 6150,
+   "low": 6125,
+   "high": 6765,
+   "last": 6380
+  },
+  "3035": {
+   "prev": 181.5,
+   "low": 172,
+   "high": 188.5,
+   "last": 174.5
+  },
+  "2454": {
+   "prev": 4160,
+   "low": 3890,
+   "high": 4300,
+   "last": 3925
+  },
+  "3661": {
+   "prev": 4230,
+   "low": 3890,
+   "high": 4425,
+   "last": 3930
+  },
+  "2412": {
+   "prev": 162.5,
+   "low": 160.5,
+   "high": 163.5,
+   "last": 161
+  },
+  "2330": {
+   "prev": 2280,
+   "low": 2280,
+   "high": 2350,
+   "last": 2310
+  },
+  "8299": {
+   "prev": 1830,
+   "low": 1740,
+   "high": 1915,
+   "last": 1770
+  },
+  "2327": {
+   "prev": 387,
+   "low": 369.5,
+   "high": 405.5,
+   "last": 374
+  },
+  "2344": {
+   "prev": 122,
+   "low": 112,
+   "high": 128,
+   "last": 114
+  },
+  "2408": {
+   "prev": 369,
+   "low": 352,
+   "high": 391,
+   "last": 357.5
+  },
+  "2337": {
+   "prev": 74.2,
+   "low": 69.8,
+   "high": 77,
+   "last": 71
+  },
+  "5289": {
+   "prev": 888,
+   "low": 868,
+   "high": 934,
+   "last": 874
+  },
+  "3008": {
+   "prev": 4755,
+   "low": 4365,
+   "high": 4870,
+   "last": 4405
+  },
+  "2880": {
+   "prev": 42.05,
+   "low": 41.4,
+   "high": 42.6,
+   "last": 41.85
+  },
+  "2881": {
+   "prev": 150.5
+  },
+  "3529": {
+   "prev": 2255,
+   "low": 2140,
+   "high": 2375,
+   "last": 2170
+  },
+  "2603": {
+   "prev": 254,
+   "low": 249,
+   "high": 256.5,
+   "last": 256
+  },
+  "2498": {
+   "prev": 32.95,
+   "low": 33.15,
+   "high": 35,
+   "last": 33.45
+  },
+  "3231": {
+   "prev": 167,
+   "low": 162,
+   "high": 172,
+   "last": 165
+  }
+ },
+ "parts": [
+  {
+   "run": "47818546217",
+   "span": [
+    "0:47:00",
+    "0:54:30"
+   ],
+   "rows": [
+    {
+     "start": 2839,
+     "end": 3092,
+     "scene": "quote",
+     "code": "8299",
+     "name": "群聯",
+     "screen_price": 43.44,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3093,
+     "end": 3123,
+     "scene": "chart",
+     "code": "2330",
+     "name": "台積電",
+     "screen_price": 71.6,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3171,
+     "end": 3220,
+     "scene": "chart",
+     "code": "3661",
+     "name": "創意-KY",
+     "screen_price": 3633.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3243,
+     "end": 3247,
+     "scene": "quote",
+     "code": "3661",
+     "name": "世芯-KY",
+     "screen_price": 3990.0,
+     "confidence": "清楚"
+    }
+   ],
+   "obs": [],
+   "verified_windows": [],
+   "failed_windows": [
+    {
+     "start": 3090,
+     "end": 3109,
+     "kind": "列尾"
+    }
+   ]
+  },
+  {
+   "run": "47824012864",
+   "span": [
+    "0:54:30",
+    "1:02:00"
+   ],
+   "rows": [
+    {
+     "start": 3273,
+     "end": 3340,
+     "scene": "quote",
+     "code": "2409",
+     "name": "友達",
+     "screen_price": 27.55,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3275,
+     "end": 3283,
+     "scene": "quote",
+     "code": "3481",
+     "name": "群創",
+     "screen_price": 37.85,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3342,
+     "end": 3358,
+     "scene": "chart",
+     "code": "3443",
+     "name": "創意",
+     "screen_price": 6765.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3359,
+     "end": 3377,
+     "scene": "chart",
+     "code": "3035",
+     "name": "智原",
+     "screen_price": 177.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3378,
+     "end": 3397,
+     "scene": "chart",
+     "code": "2454",
+     "name": "聯發科",
+     "screen_price": 4000.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3385,
+     "end": 3385,
+     "scene": "chart",
+     "code": "3661",
+     "name": "世芯",
+     "screen_price": null,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3397,
+     "end": 3458,
+     "scene": "quote",
+     "code": "5289",
+     "name": "宜鼎",
+     "screen_price": null,
+     "confidence": "清楚",
+     "list_price_unknown": 883.0
+    },
+    {
+     "start": 3459,
+     "end": 3466,
+     "scene": "quote",
+     "code": "TSE",
+     "name": "加權指數",
+     "screen_price": null,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3467,
+     "end": 3530,
+     "scene": "chart",
+     "code": "TSE",
+     "name": "加權指數",
+     "screen_price": 6371.78,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3531,
+     "end": 3702,
+     "scene": "chart",
+     "code": "5289",
+     "name": "宜鼎",
+     "screen_price": 2230.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3534,
+     "end": 3536,
+     "scene": "chart",
+     "code": "3231",
+     "name": "緯創",
+     "screen_price": null,
+     "confidence": "清楚",
+     "list_price_unknown": null
+    },
+    {
+     "start": 3537,
+     "end": 3541,
+     "scene": "chart",
+     "code": "2603",
+     "name": "長榮",
+     "screen_price": null,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3542,
+     "end": 3546,
+     "scene": "chart",
+     "code": "2337",
+     "name": "緯創",
+     "screen_price": null,
+     "confidence": "清楚",
+     "list_price_unknown": 72.0
+    },
+    {
+     "start": 3703,
+     "end": 3708,
+     "scene": "chart",
+     "code": "2881",
+     "name": "富邦金",
+     "screen_price": 12460.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3709,
+     "end": 3720,
+     "scene": "chart",
+     "code": "2887",
+     "name": "台新金",
+     "screen_price": 33.7,
+     "confidence": "清楚"
+    }
+   ],
+   "obs": [
+    {
+     "start": 3322,
+     "end": 3340,
+     "scene": "chart",
+     "code": "2409",
+     "name": "友達",
+     "screen_price": 26.15,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3382,
+     "end": 3385,
+     "scene": "chart",
+     "code": "2454",
+     "name": "聯發科",
+     "screen_price": 3995.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3385,
+     "end": 3386,
+     "scene": "chart",
+     "code": "3661",
+     "name": "世芯-KY",
+     "screen_price": null,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3440,
+     "end": 3455,
+     "scene": "chart",
+     "code": "3289",
+     "name": "碩禾",
+     "screen_price": 883.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3466,
+     "end": 3470,
+     "scene": "chart",
+     "code": "",
+     "name": "加權指數",
+     "screen_price": 6371.78,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3528,
+     "end": 3530,
+     "scene": "chart",
+     "code": "",
+     "name": "加權指數",
+     "screen_price": 6392.4,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3531,
+     "end": 3534,
+     "scene": "chart",
+     "code": "3008",
+     "name": "大立光",
+     "screen_price": 2230.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3535,
+     "end": 3537,
+     "scene": "chart",
+     "code": "6235",
+     "name": "華孚",
+     "screen_price": null,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3538,
+     "end": 3541,
+     "scene": "chart",
+     "code": "2603",
+     "name": "長榮",
+     "screen_price": null,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3542,
+     "end": 3546,
+     "scene": "chart",
+     "code": "3529",
+     "name": "力旺",
+     "screen_price": 72.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3547,
+     "end": 3550,
+     "scene": "chart",
+     "code": "2498",
+     "name": "宏達電",
+     "screen_price": 1216.0,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3703,
+     "end": 3708,
+     "scene": "chart",
+     "code": "2880",
+     "name": "華金",
+     "screen_price": 41.4,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3709,
+     "end": 3712,
+     "scene": "chart",
+     "code": "2887",
+     "name": "台新金",
+     "screen_price": 33.7,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3706,
+     "end": 3708,
+     "scene": "chart",
+     "code": "2881",
+     "name": "富邦金",
+     "screen_price": 41.45,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3709,
+     "end": 3720,
+     "scene": "chart",
+     "code": "2887",
+     "name": "台新金",
+     "screen_price": 33.7,
+     "confidence": "清楚"
+    },
+    {
+     "start": 3722,
+     "end": 3724,
+     "scene": "chart",
+     "code": "2412",
+     "name": "中華電",
+     "screen_price": 162.0,
+     "confidence": "清楚"
+    }
+   ],
+   "verified_windows": [
+    {
+     "start": 3322,
+     "end": 3341,
+     "kind": "列尾"
+    },
+    {
+     "start": 3382,
+     "end": 3389,
+     "kind": "基本"
+    },
+    {
+     "start": 3440,
+     "end": 3470,
+     "kind": "基本＋列尾"
+    },
+    {
+     "start": 3464,
+     "end": 3483,
+     "kind": "基本"
+    },
+    {
+     "start": 3512,
+     "end": 3531,
+     "kind": "列尾"
+    },
+    {
+     "start": 3528,
+     "end": 3550,
+     "kind": "基本"
+    },
+    {
+     "start": 3684,
+     "end": 3712,
+     "kind": "基本＋列尾"
+    },
+    {
+     "start": 3706,
+     "end": 3724,
+     "kind": "基本"
+    }
+   ],
+   "failed_windows": []
+  }
+ ],
+ "answer": [
+  [
+   "0:47:25",
+   "0:50:05",
+   "8299"
+  ],
+  [
+   "0:50:40",
+   "0:50:43",
+   "8299"
+  ],
+  [
+   "0:50:44",
+   "0:51:32",
+   "2454"
+  ],
+  [
+   "0:51:33",
+   "0:52:04",
+   "2337"
+  ],
+  [
+   "0:52:51",
+   "0:53:41",
+   "3661"
+  ],
+  [
+   "0:54:04",
+   "0:54:07",
+   "3661"
+  ],
+  [
+   "0:54:33",
+   "0:54:35",
+   "2409"
+  ],
+  [
+   "0:54:36",
+   "0:54:44",
+   "3481"
+  ],
+  [
+   "0:54:45",
+   "0:55:50",
+   "2409"
+  ],
+  [
+   "0:55:51",
+   "0:55:59",
+   "3443"
+  ],
+  [
+   "0:56:00",
+   "0:56:19",
+   "3035"
+  ],
+  [
+   "0:56:20",
+   "0:56:37",
+   "2454"
+  ],
+  [
+   "0:56:38",
+   "0:57:38",
+   "5289"
+  ],
+  [
+   "0:58:51",
+   "0:58:54",
+   "8299"
+  ],
+  [
+   "0:58:55",
+   "0:58:58",
+   "2344"
+  ],
+  [
+   "0:58:59",
+   "0:59:02",
+   "2408"
+  ],
+  [
+   "0:59:03",
+   "0:59:06",
+   "2337"
+  ],
+  [
+   "0:59:07",
+   "0:59:28",
+   "5289"
+  ],
+  [
+   "0:59:29",
+   "1:00:11",
+   "2327"
+  ],
+  [
+   "1:01:44",
+   "1:01:48",
+   "2880"
+  ],
+  [
+   "1:01:49",
+   "1:02:00",
+   "2887"
+  ]
+ ]
+}

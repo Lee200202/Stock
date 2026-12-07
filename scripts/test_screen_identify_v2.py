@@ -389,8 +389,10 @@ class FailClosed1207(unittest.TestCase):
         win = [dict(start=2874, end=2885, idx=[0])]
         res = self.resolve([row], dict(REFS_1207, **{'6285': {'prev': 207, 'low': 189, 'high': 205, 'last': 198}}),
                            obs=obs, verified_windows=win)[0]
-        self.assertEqual((res['code'], res['confidence']), ('6285', '模糊'))
-        self.assertIn('單碼修正 6245→6285', res['verify_reason'])
+        # 2026/12/08 嚴格改判：覆核那筆沒股價 → 不改判，原列 6245 維持模糊
+        self.assertEqual((res['code'], res['confidence']), ('6245', '模糊'))
+        self.assertNotIn('單碼修正', res['verify_reason'])
+        self.assertIn('覆核另讀 6285（缺股價） 不採用', res['verify_reason'])
         obs[0]['screen_price'] = 198.0
         res = self.resolve([row], {'6285': {'prev': 207, 'low': 189, 'high': 205, 'last': 198}}, obs=obs, verified_windows=win)[0]
         self.assertEqual((res['code'], res['confidence'], res['identity_verified']), ('6285', '清楚', True))
@@ -481,6 +483,119 @@ class PriceRecheck1207(unittest.TestCase):
                dict(start=2755, end=2761, code='2454', name='聯發科', scene='chart', confidence='清楚', screen_price=3810.0)]
         res = self.resolve([row], obs, [dict(start=2694, end=2713, idx=[0])])[0]
         self.assertEqual((res['code'], res['confidence']), ('2308', '清楚'))
+
+
+class StrictSwitch1208(unittest.TestCase):
+    """2026/12/08 管理者：改判（含單碼修正）只採「覆核名稱代號雙一致＋自身股價通過新代號行情」的讀數；
+    其餘別檔讀數是雜訊，不改判、也不把通過股價核對的列降成模糊。行情是 12/02 網站 Worker 的實際資料。"""
+    NAMES = {'2337': '旺宏', '3529': '力旺', '5289': '宜鼎', '3289': '宜特', '6245': '立端', '6285': '啟碁',
+             '2880': '華南金', '2881': '富邦金', '3231': '緯創', '2603': '長榮', '2454': '聯發科'}
+    R1202 = {'2337': {'prev': 74.2, 'low': 69.8, 'high': 77, 'last': 71},
+             '3529': {'prev': 2255, 'low': 2140, 'high': 2375, 'last': 2170},
+             '5289': {'prev': 888, 'low': 868, 'high': 934, 'last': 874},
+             '2880': {'prev': 42.05, 'low': 41.4, 'high': 42.6, 'last': 41.85}}
+    R6285 = {'6285': {'prev': 150, 'low': 142, 'high': 151, 'last': 145}, '6245': {'prev': 96, 'low': 93, 'high': 99, 'last': 95}}
+
+    def resolve(self, rows, obs, prices, wins=None):
+        wins = wins if wins is not None else [dict(start=rows[0]['start'] - 3, end=rows[0]['end'] + 4, idx=[0])]
+        return s.resolve_shown(s.check_shown([dict(r) for r in rows], self.NAMES), [dict(o) for o in obs], self.NAMES,
+                               market_prices=prices, verified_windows=wins)
+
+    def test_macronix_not_switched_by_hallucinated_emp_at_72(self):
+        # 12/02 0:59:02–0:59:06：清單讀對旺宏 2337 @72，覆核在 4 秒快切編成「力旺(3529)」@72（力旺當天 2140–2375）
+        row = dict(start=3542, end=3546, code='2337', name='旺宏', scene='chart', confidence='清楚', screen_price=72.0)
+        obs = [dict(start=3542, end=3546, code='3529', name='力旺', scene='chart', confidence='清楚', screen_price=72.0)]
+        res = self.resolve([row], obs, self.R1202)[0]
+        self.assertEqual((res['code'], res['confidence'], res['identity_verified']), ('2337', '清楚', True))
+        self.assertNotIn('corrected_from', res)
+        self.assertIn('覆核另讀 3529（股價 72 不符） 不採用', res['verify_reason'])
+
+    def test_innodisk_not_single_digit_fixed_to_3289_without_valid_price(self):
+        row = dict(start=3397, end=3458, code='5289', name='宜鼎', scene='quote', confidence='清楚', screen_price=883.0)
+        obs = [dict(start=3440, end=3455, code='3289', name='碩禾', scene='chart', confidence='清楚', screen_price=883.0)]
+        # 3289 查無行情（12/02 實況）→ 不改判，宜鼎自己的股價通過 → 清楚
+        res = self.resolve([row], obs, self.R1202, wins=[dict(start=3440, end=3470, idx=[0])])[0]
+        self.assertEqual((res['code'], res['confidence']), ('5289', '清楚'))
+        self.assertIn('覆核另讀 3289（查無行情） 不採用', res['verify_reason'])
+        # 3289 有行情但股價不符 → 一樣不改判
+        prices = dict(self.R1202, **{'3289': {'prev': 120, 'low': 115, 'high': 124, 'last': 118}})
+        res = self.resolve([row], obs, prices, wins=[dict(start=3440, end=3470, idx=[0])])[0]
+        self.assertEqual((res['code'], res['confidence']), ('5289', '清楚'))
+        # 覆核那筆沒讀到股價 → 一樣不改判
+        obs[0]['screen_price'] = None
+        res = self.resolve([row], obs, prices, wins=[dict(start=3440, end=3470, idx=[0])])[0]
+        self.assertEqual(res['code'], '5289')
+
+    def test_single_digit_switch_only_with_verified_and_price(self):
+        row = dict(start=2877, end=2881, code='6245', name='', scene='chart', confidence='模糊', screen_price=None)
+        good = dict(start=2877, end=2881, code='6285', name='啟碁', scene='chart', confidence='清楚', screen_price=145.0)
+        res = self.resolve([row], [good], self.R6285)[0]
+        self.assertEqual((res['code'], res['name'], res['confidence'], res['identity_verified']), ('6285', '啟碁', '清楚', True))
+        self.assertIn('單碼修正 6245→6285', res['verify_reason'])
+        # 名稱沒對上（code_only）→ 股價對也不改判，且這是有效反證 → 留模糊並寫明
+        res = self.resolve([row], [dict(good, name='啟基')], self.R6285)[0]
+        self.assertEqual((res['code'], res['confidence']), ('6245', '模糊'))
+        self.assertIn('名稱代號未雙一致，不改判', res['verify_reason'])
+        # 股價超出 ±3% 或缺股價 → 不改判
+        for sp in (170.0, None):
+            res = self.resolve([row], [dict(good, screen_price=sp)], self.R6285)[0]
+            self.assertEqual((res['code'], res['confidence']), ('6245', '模糊'))
+
+    def test_noise_never_blocks_but_valid_code_only_diff_does(self):
+        row = dict(start=6103, end=6108, code='2881', name='富邦金', scene='chart', confidence='清楚', screen_price=12460.0)
+        obs = [dict(start=6103, end=6108, code='2880', name='華金', scene='chart', confidence='清楚', screen_price=41.4)]
+        res = self.resolve([row], obs, self.R1202)[0]
+        self.assertEqual((res['code'], res['confidence']), ('2881', '模糊'))
+        self.assertIn('同區段高解析度另見 2880', res['verify_reason'])
+
+    def test_tail_split_needs_verified_name(self):
+        row = dict(start=2844, end=3090, code='8299', name='群聯', scene='chart', confidence='清楚', screen_price=1825.0)
+        names = dict(self.NAMES, **{'8299': '群聯'})
+        prices = {'8299': {'prev': 1850, 'low': 1790, 'high': 1860, 'last': 1815},
+                  '2454': {'prev': 4050, 'low': 3950, 'high': 4080, 'last': 4000}}
+        obs = [dict(start=3072, end=3090, code='2454', name='聯詠', scene='chart', confidence='清楚', screen_price=4000.0)]
+        res = s.resolve_shown(s.check_shown([row], names), obs, names, market_prices=prices,
+                              verified_windows=[dict(start=3072, end=3091, idx=[0], tail=[0])])
+        self.assertEqual([(r['code'], r['end']) for r in res], [('8299', 3090)])
+
+    def test_verify_prompt_gives_no_count_and_forbids_memory_names(self):
+        p = s.shown_verify_prompt(3528, 3550, candidates=[{}, {}, {}, {}])
+        self.assertNotIn('約有', p)
+        self.assertIn('不要依記憶', p)
+        self.assertIn('不要湊數', p)
+
+    def test_merge_joins_across_other_codes_and_keeps_first_price(self):
+        # 12/02 宜鼎長列根因的重建（清單原始列當時沒印，這是依合併後的列與覆核讀數推回的情境）：
+        # 0:58:51 讀成 5289 @2230、中間 3231／2603／2337 各一列、0:59:07 起 5289 一路到 1:01:42 → 相隔 14 秒被併成一列，
+        # 而且保留第一列的錯價 2230，後面真正的宜鼎也一起被股價閘擋掉。merge_shown 參數不改，只記 trace。
+        rows = [dict(start=3531, end=3533, code='5289', name='宜鼎', screen_price=2230.0),
+                dict(start=3534, end=3536, code='3231', name='緯創'),
+                dict(start=3537, end=3541, code='2603', name='長榮'),
+                dict(start=3542, end=3546, code='2337', name='緯創'),
+                dict(start=3547, end=3702, code='5289', name='宜鼎', screen_price=880.0)]
+        trace = []
+        out = s.merge_shown(rows, trace=trace)
+        big = [r for r in out if r['code'] == '5289']
+        self.assertEqual([(r['start'], r['end'], r['screen_price']) for r in big], [(3531, 3702, 2230.0)])
+        self.assertEqual(trace, [dict(code='5289', prev_end=3533, next_start=3547, between=['3231', '2603', '2337'])])
+        self.assertEqual(s.merge_shown(rows), out)   # 不給 trace 時行為一樣
+
+
+class Replay1202Strict(unittest.TestCase):
+    """docs/畫面辨識交接/evidence/replay-1202.json：從 run 47818546217＋47824012864 重建的 resolve_shown 輸入（覆核讀數照紀錄）。
+    舊規則重播與兩次實跑逐列一致（7/21）；新規則下限 7/21、上限 9/21（清單股價未知的兩列當成覆核讀到的價），假清楚都是 0。"""
+
+    def test_replay_counts(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'docs' / '畫面辨識交接' / 'tools'))
+        import replay_1202 as rp
+        for bound, want in (('lower', 7), ('upper', 9)):
+            rows = rp.resolve(bound)
+            ok, fake = rp.score(rows)
+            self.assertEqual((len(ok), len(fake)), (want, 0), bound)
+        rows = {(s.hms(r['start']), r['code']): r for r in rp.resolve('upper')}
+        self.assertEqual(rows[('0:59:02', '2337')]['confidence'], '清楚')
+        self.assertEqual(rows[('0:56:37', '5289')]['confidence'], '清楚')
+        self.assertEqual(rows[('0:58:51', '5289')]['confidence'], '模糊')
 
 
 class TailAndPrice1207(unittest.TestCase):

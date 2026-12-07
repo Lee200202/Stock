@@ -640,7 +640,111 @@ class Breaker503(unittest.TestCase):
 
     def test_workflow_caps_match_approval(self):
         text = (ROOT / '.github' / 'workflows' / 'screen-identify.yml').read_text(encoding='utf-8')
-        self.assertIn('SCREEN_MAX_REQUESTS=12 SCREEN_MAX_ATTEMPTS=16', text)
+        self.assertIn('SCREEN_MAX_REQUESTS=9 SCREEN_MAX_ATTEMPTS=10', text)
+
+
+class ListBackoffAndVerifyLog1207(unittest.TestCase):
+    """2026/12/07 夜：清單雙 503 退避重試一次；覆核窗原始讀數印進紀錄；股價不抄副視窗。"""
+
+    def reader(self, d, send, max_calls=9, max_attempts=10, deadline=10000):
+        r = Breaker503.reader(Breaker503(), d, send, max_calls=max_calls, max_attempts=max_attempts)
+        r.deadline = time.monotonic() + deadline
+        return r
+
+    def patched(self, fn):
+        import screen_runtime
+        waits = []
+        orig, screen_runtime.time.sleep = screen_runtime.time.sleep, lambda x: waits.append(x)
+        try:
+            return fn(), waits
+        finally:
+            screen_runtime.time.sleep = orig
+
+    def test_double_503_waits_once_then_retries_primary(self):
+        err = type('ServerError', (Exception,), {'code': 503})
+        calls = []
+
+        def send(**kw):
+            calls.append(kw['model'])
+            if len(calls) <= 2:
+                raise err('busy')
+            return Breaker503.ok()
+        with tempfile.TemporaryDirectory() as d:
+            r = self.reader(d, send)
+            r.models = ['primary', 'fallback']
+            os.environ['SCREEN_SHOWN_MODEL'] = 'primary'
+            try:
+                out, waits = self.patched(lambda: r.read_shown('https://www.youtube.com/watch?v=t', 0, 450, fps=1.0))
+            finally:
+                os.environ.pop('SCREEN_SHOWN_MODEL', None)
+            self.assertEqual(out, '[]')
+            self.assertEqual(calls, ['primary', 'fallback', 'primary'])
+            self.assertIn(75.0, waits)
+            self.assertEqual((r.effective, r.attempts), (1, 3))
+
+    def test_backoff_only_once_and_respects_caps(self):
+        err = type('ServerError', (Exception,), {'code': 503})
+
+        def always(**kw):
+            raise err('busy')
+        with tempfile.TemporaryDirectory() as d:
+            r = self.reader(d, always)
+            with self.assertRaises(RuntimeError):
+                self.patched(lambda: r.read_shown('https://www.youtube.com/watch?v=t', 0, 450, fps=1.0))
+            self.assertEqual((r.attempts, r.effective), (4, 0))       # 兩次＋退避後兩次，就停
+        with tempfile.TemporaryDirectory() as d:
+            r = self.reader(d, always, max_attempts=3)
+            with self.assertRaises(RuntimeError):
+                self.patched(lambda: r.read_shown('https://www.youtube.com/watch?v=t', 0, 450, fps=1.0))
+            self.assertEqual(r.attempts, 3)                          # 總嘗試上限擋住
+        with tempfile.TemporaryDirectory() as d:
+            r = self.reader(d, always, deadline=200)                 # 夠送第一輪，不夠再等 75 秒＋逾時
+            with self.assertRaises(RuntimeError):
+                self.patched(lambda: r.read_shown('https://www.youtube.com/watch?v=t', 0, 450, fps=1.0))
+            self.assertEqual(r.attempts, 2)
+
+    def test_verify_windows_print_raw_reads(self):
+        import io
+        import contextlib
+        import screen_identify as si
+        listed = json.dumps([
+            {'from': '0:47:24', 'to': '0:51:30', 'raw_title': '群聯(8299) 日線圖', 'screen_name': '群聯',
+             'screen_code': '8299', 'screen_price': '1825', 'scene': 'chart', 'confidence': '清楚'}], ensure_ascii=False)
+        tail = json.dumps([
+            {'from': '0:51:12', 'to': '0:51:30', 'raw_title': '聯發科(2454) 日線圖', 'screen_name': '聯發科',
+             'screen_code': '2454', 'screen_price': '4000', 'scene': 'chart', 'confidence': '清楚', 'note': '列尾'}],
+            ensure_ascii=False)
+
+        class FakeReader:
+            used = []
+
+            def read_shown(self, url, start, end, fps=None):
+                return listed if start == 2820 else '[]'
+
+            def read_shown_verify(self, url, start, end, candidates=()):
+                self.used.append('gemini-3.5-flash-lite')
+                return tail
+        video = SimpleNamespace(id='cdu532UMCjk', duration_sec=4105)
+        prices = {'8299': {'prev': 1850, 'low': 1790, 'high': 1860, 'last': 1815},
+                  '2454': {'prev': 4050, 'low': 3950, 'high': 4080, 'last': 4000}}
+        names = dict(CODES_1207, **{'8299': '群聯'})
+        buf = io.StringIO()
+        os.environ['SCREEN_SHOWN_CHUNK'] = '450'
+        try:
+            with contextlib.redirect_stdout(buf):
+                res, errors = si.read_timeline_video(FakeReader(), video, [(2820, 3270)], names, market_prices=prices,
+                                                     day='2026/12/02')
+        finally:
+            os.environ.pop('SCREEN_SHOWN_CHUNK', None)
+        log = buf.getvalue()
+        self.assertIn('高解析度覆核 0:51:12–0:51:31（列尾） 模型 gemini-3.5-flash-lite：1 筆', log)
+        self.assertIn('0:51:12–0:51:30 2454 聯發科 價=4000.0 清楚 chart 標題=聯發科(2454) 日線圖', log)
+        self.assertEqual([(r['code'], r['confidence']) for r in res], [('8299', '清楚'), ('2454', '清楚')])
+
+    def test_prompts_forbid_side_window_numbers(self):
+        for text in (s.SHOWN_SYSTEM, s.shown_prompt(2820, 3270), s.shown_verify_prompt(3072, 3091)):
+            self.assertIn('不可抄畫面旁邊其他子視窗', text)
+            self.assertIn('VIX', text)
 
 
 class MarketRefs(unittest.TestCase):

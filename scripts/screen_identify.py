@@ -379,16 +379,26 @@ def read_timeline_video(reader, video, plan, code_names, market_prices=None, tag
               f'其中股價對不上 {len(bad_price & {i for w in wins for i in w["idx"]})} 處）')
     for w in wins:
         cands = [merged[i] for i in w['idx']]
+        tails = set(w.get('tail') or ())
+        kind = '列尾' if tails and tails >= set(w['idx']) else ('基本＋列尾' if tails else '基本')
+        head = f'    高解析度覆核 {hms(w["start"])}–{hms(w["end"])}（{kind}）'
         try:
             got_v, _ = parse_shown(reader.read_shown_verify(url, w['start'], w['end'], candidates=cands), w['start'], w['end'])
         except RuntimeError as exc:
-            print(f'    高解析度覆核 {hms(w["start"])}–{hms(w["end"])} 失敗：{exc}')
+            print(f'{head} 失敗：{exc}')
             failed_wins.append(w)
             continue
+        model = (getattr(reader, 'used', None) or ['?'])[-1]
         if got_v is None:
-            print(f'    高解析度覆核 {hms(w["start"])}–{hms(w["end"])} 回覆不是 JSON 陣列')
+            print(f'{head} 模型 {model} 回覆不是 JSON 陣列')
             failed_wins.append(w)
             continue
+        # 2026/12/07 管理者：每個覆核窗的原始讀數都印出來（不多花請求），事後才能比對列尾切分與改判
+        print(f'{head} 模型 {model}：{len(got_v)} 筆' + ('（回 []）' if not got_v else ''))
+        for r in got_v:
+            print(f"      {hms(r['start'])}–{hms(r['end'])} {r.get('code') or '空'} {r.get('name') or ''} "
+                  f"價={r.get('screen_price')} {r.get('confidence') or ''} {r.get('scene') or ''} "
+                  f"標題={str(r.get('raw_title') or '')[:25]} {str(r.get('note') or '')[:10]}")
         completed_wins.append(w)
         verified_obs += got_v
     extra = sorted({r.get('code') for r in verified_obs if r.get('code')} - set(market_prices))

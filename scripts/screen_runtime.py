@@ -77,6 +77,7 @@ class Reader:
             raise RuntimeError('不合法的解析度')
         frame_tok = {'default': 70, 'low': 70, 'medium': 140, 'high': 280}[res_mode]
         last, prev_use = '未執行', None
+        self.last_statuses = []          # 本次呼叫每次嘗試的結果（HTTP 狀態或 'ok'），清單退避重試用
         for n in range(2):
             # 實測 12/07：聲音約 30 tok/s，影片預設/low 約 70 tok/幀、medium 約 140、high 約 280
             est = int((end - start) * (30 + frame_tok * fps)) + 2000
@@ -127,6 +128,7 @@ class Reader:
                               error_type=type(exc).__name__, input_tokens=None, output_tokens=None)
                 last = f'{type(exc).__name__} HTTP {status if isinstance(status, int) else "unknown"}'
                 self._record(record, began)
+                self.last_statuses.append(status if isinstance(status, int) else type(exc).__name__)
                 if status == 503:
                     c = getattr(self, 'consec_503', None)
                     if c is None:
@@ -156,6 +158,7 @@ class Reader:
                     continue
                 raise RuntimeError(last) from None
             self.effective = getattr(self, 'effective', 0) + 1
+            self.last_statuses.append('ok')
             if getattr(self, 'consec_503', None) is not None:
                 self.consec_503[use] = 0
             usage = getattr(res, 'usage_metadata', None)
@@ -191,8 +194,22 @@ class Reader:
         res = os.environ.get('SCREEN_SHOWN_RESOLUTION', '').strip() or resolution
         shown_schema = {'type': 'array', 'items': {'type': 'object', 'properties': {
             k: {'type': 'string'} for k in ('from', 'to', 'raw_title', 'screen_name', 'screen_code', 'screen_price', 'anchor', 'scene', 'confidence', 'note')}}}
-        return self.request(url, start, end, SHOWN_SYSTEM, shown_prompt(start, end), shown_schema, fps=fps, resolution=res,
-                            model=shown_model())
+        ask = lambda: self.request(url, start, end, SHOWN_SYSTEM, shown_prompt(start, end), shown_schema, fps=fps,
+                                   resolution=res, model=shown_model())
+        try:
+            return ask()
+        except RuntimeError:
+            # 2026/12/07 管理者：清單片段主、備援模型都 503 → 等 SCREEN_LIST_BACKOFF 秒（預設 75）再試一次（先主模型）。
+            # 只吃總嘗試次數（503 不算有效請求）；等之前先確認不超過本輪時限；每個清單片段只退避這一輪。
+            sts = list(getattr(self, 'last_statuses', []))
+            backoff = float(os.environ.get('SCREEN_LIST_BACKOFF', '75'))
+            if not (len(sts) >= 2 and all(st == 503 for st in sts)
+                    and time.monotonic() + backoff + self.timeout < self.deadline):
+                raise
+            print(f'    清單 {start}–{end} 秒：主、備援模型都 503，等 {backoff:.0f} 秒再試一次')
+            time.sleep(backoff)
+            self.breaker_until = {}      # 等過冷卻：照原順序先試主模型
+            return ask()
 
     def read_shown_verify(self, url, start, end, candidates=()):
         """第二階段高解析度短片段覆核：預設 fps=1.0、media_resolution=high，用來把模糊／名稱不一致轉為清楚。"""

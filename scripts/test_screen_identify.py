@@ -441,6 +441,49 @@ class ReviewTools(unittest.TestCase):
             tx._LEARNED[:], tx._MISHEARD[:] = [], []
 
 
+class ShownList(unittest.TestCase):
+    """2026/12/07：畫面股票清單——不靠「這檔、它」，畫面出現過的個股都列；代號表核對、跨段合併、找出說法時刻沒抓到的。"""
+    CODES = {'1111': '甲公司', '2222': '乙電', '3333': '丙科'}
+
+    def test_parse_drops_bad_rows(self):
+        text = json.dumps([
+            {'from': '0:56:50', 'to': '0:56:58', 'screen_name': '甲公司', 'screen_code': '1111', 'scene': 'chart', 'confidence': '清楚'},
+            {'from': '0:57:05', 'to': '0:57:00', 'screen_name': '乙電', 'screen_code': '2222', 'scene': 'chart', 'confidence': '清楚'},
+            {'from': '0:10:00', 'to': '0:10:05', 'screen_name': '丙科', 'screen_code': '3333', 'scene': 'quote', 'confidence': '清楚'},
+            {'from': '0:57:10', 'to': '0:57:20', 'screen_name': '加權指數', 'screen_code': '', 'scene': 'presenter', 'confidence': '清楚'},
+            {'from': '0:57:30', 'to': '0:57:40', 'screen_name': '丙科', 'screen_code': '3333', 'scene': 'quote', 'confidence': '亂寫'},
+        ], ensure_ascii=False)
+        got, drops = s.parse_shown(text, 3300, 3600)
+        self.assertEqual([g['code'] for g in got], ['1111', '3333'])
+        self.assertEqual(got[1]['confidence'], '模糊')
+        self.assertEqual(drops, {'時間不在本段': 2, '不是個股畫面': 1})
+        self.assertEqual(s.parse_shown('不是 JSON', 0, 900), (None, {}))
+
+    def test_check_never_rewrites(self):
+        rows = s.check_shown([dict(start=1, end=5, code='1111', name='甲公司'), dict(start=6, end=9, code='2222', name='茂達'),
+                              dict(start=10, end=12, code='9999', name='丁')], self.CODES)
+        self.assertEqual([r['status'] for r in rows], ['verified', 'code_only', 'unverified'])
+        self.assertEqual((rows[1]['name'], rows[1]['official']), ('茂達', '乙電'))
+
+    def test_merge_across_segment_boundary(self):
+        rows = s.merge_shown([dict(start=895, end=899, code='1111', name='甲', status='code_only'),
+                              dict(start=900, end=930, code='1111', name='甲公司', status='verified'),
+                              dict(start=980, end=990, code='1111', name='甲公司', status='verified'),
+                              dict(start=931, end=940, code='', name='?', status='unverified')])
+        self.assertEqual([(r['start'], r['end'], r['code']) for r in rows], [(895, 930, '1111'), (931, 940, ''), (980, 990, '1111')])
+        self.assertEqual(rows[0]['status'], 'verified')
+
+    def test_missing_lists_screen_only_codes_once(self):
+        shown = s.check_shown([dict(start=1, end=20, code='1111', name='甲公司'), dict(start=30, end=40, code='2222', name='乙電'),
+                               dict(start=50, end=60, code='2222', name='乙電'), dict(start=70, end=72, code='9999', name='丁')], self.CODES)
+        self.assertEqual([m['code'] for m in s.shown_missing(shown, {'1111'})], ['2222'])
+
+    def test_prompt_has_no_real_stock_names(self):
+        text = s.SHOWN_SYSTEM + s.shown_prompt(3300, 3600)
+        self.assertIn('名稱(代號)', text)
+        self.assertFalse(re.search(r'\d{4}', text.replace('0:55:00', '').replace('1:00:00', '')))
+
+
 class WindowReread(unittest.TestCase):
     """2026/12/07：指定片段重讀（--window）只供唯讀，格式與長度要擋。"""
 

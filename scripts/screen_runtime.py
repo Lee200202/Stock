@@ -142,6 +142,14 @@ class Reader:
         return self.request(url, start, end, SYSTEM, prompt(start, end, learned) + getattr(self, 'extra_note', ''),
                             schema(start, end))
 
+    def read_shown(self, url, start, end):
+        """畫面股票清單（2026/12/07）：只讀左上角標題列，畫面張數較少（預設每 4 秒一張），一段一個請求。"""
+        from screen_contracts import SHOWN_SYSTEM, shown_prompt
+        fps = float(os.environ.get('SCREEN_SHOWN_FPS', '0.25'))
+        shown_schema = {'type': 'array', 'items': {'type': 'object', 'properties': {
+            k: {'type': 'string'} for k in ('from', 'to', 'screen_name', 'screen_code', 'scene', 'confidence', 'note')}}}
+        return self.request(url, start, end, SHOWN_SYSTEM, shown_prompt(start, end), shown_schema, fps=fps)
+
     def read_cue(self, url, start, end, learned=()):
         """前後約 10 秒的重讀（2026/12/01）：短片段用每秒一張畫面，看清左上角的代號。"""
         from screen_contracts import cue_note

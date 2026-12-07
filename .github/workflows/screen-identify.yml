@@ -35,6 +35,10 @@ on:
         description: '只印結果，不寫複核紀錄（驗收用）'
         required: false
         default: 'false'
+      shown:
+        description: '每段多讀一次畫面股票清單（只看標題列；只印出，不寫表）'
+        required: false
+        default: 'false'
       window:
         description: '只讀指定片段 h:mm:ss-h:mm:ss（須 dry_run=true；最長 15 分鐘）'
         required: false
@@ -117,6 +121,8 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           CHECK_ONLY: ${{ inputs.check_only }}
           WINDOW: ${{ inputs.window }}
+          SHOWN_FLAG: ${{ inputs.shown }}
+          SCREEN_SHOWN: ${{ vars.SCREEN_SHOWN || 'off' }}
         run: |
           ARGS=()
           if [ -n "$TARGET_DATE" ]; then ARGS+=(--date "$TARGET_DATE"); fi
@@ -124,6 +130,7 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
           if [ "$CHECK_ONLY" = "true" ]; then ARGS+=(--check-only); fi
           if [ -n "$WINDOW" ]; then ARGS+=(--window "$WINDOW"); fi
+          if [ "$SHOWN_FLAG" = "true" ]; then ARGS+=(--shown); fi
           python scripts/screen_identify.py "${ARGS[@]}"
 
       - name: 核對完成證據

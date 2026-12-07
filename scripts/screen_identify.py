@@ -37,6 +37,9 @@ PASSES = max(1, int(os.environ.get('SCREEN_PASSES', '2')))
 CUE = os.environ.get('SCREEN_CUE', 'on').strip().lower() != 'off' and PASSES >= 2
 CUE_PAD = int(os.environ.get('SCREEN_CUE_PAD', '10'))
 CUE_MAX = int(os.environ.get('SCREEN_CUE_MAX', '24'))
+# 2026/12/07 管理者：影片裡有呈現的股票都要抓出來。每段多讀一次「畫面股票清單」（只看標題列、每 4 秒一張），
+# 預設關：實測準確度與請求數經管理者同意後再開（SCREEN_SHOWN=on 或 --shown）。只印出與附在結果檔，不寫複核紀錄。
+SHOWN = os.environ.get('SCREEN_SHOWN', 'off').strip().lower() == 'on'
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。
 from screen_contracts import (hms, parse_report, check_codes, consensus, explicit, dedupe, not_listed, neighbor_check,
@@ -88,6 +91,7 @@ def main():
     ap.add_argument('--force', action='store_true', help='已經跑過也重跑（會再寫一批列）')
     ap.add_argument('--dry-run', action='store_true', help='只印結果，不寫複核紀錄')
     ap.add_argument('--check-only', action='store_true', help='只核對完成狀態，不呼叫模型、不寫試算表')
+    ap.add_argument('--shown', action='store_true', help='每段多讀一次「畫面股票清單」（只印出、附在結果檔，不寫複核紀錄）')
     ap.add_argument('--window', default='', help='只讀第一支影片的指定片段 h:mm:ss-h:mm:ss（必須搭配 --dry-run；最長 15 分鐘）')
     a = ap.parse_args()
     window = None
@@ -143,6 +147,8 @@ def main():
         videos = videos[:1]
         print(f'{day} 指定片段重讀 {hms(window[0])}–{hms(window[1])}（第一支影片；只印不寫表）')
     items, errors, foreign = [], [], []
+    shown, shown_errors = [], []
+    shown_on = SHOWN or a.shown
     if len(videos) > 1:
         print(f'{day} 同一天有 {len(videos)} 支影片，依開播先後逐支辨識，全部讀完才寫入')
     offset = 0
@@ -151,8 +157,14 @@ def main():
     for n, v in enumerate(videos, 1):
         tag = f'第 {n} 支' if len(videos) > 1 else ''
         share = cue_left if n == len(videos) else -(-cue_left * v.duration_sec // max(dur_left, 1))
-        got, bad = read_video(reader, v, [window] if window else tx.plan_segments(v.duration_sec, SEGMENT_SECONDS),
-                              learned_pairs, code_names, foreign, day, tag, cue_limit=share)
+        plan = [window] if window else tx.plan_segments(v.duration_sec, SEGMENT_SECONDS)
+        got, bad = read_video(reader, v, plan, learned_pairs, code_names, foreign, day, tag, cue_limit=share)
+        if shown_on:
+            got_shown, shown_bad = read_shown_video(reader, v, plan, code_names, tag)
+            for it in got_shown:
+                it.update(video_id=v.id, part=n)
+            shown += got_shown
+            shown_errors += [tag + e for e in shown_bad]
         cue_left -= share
         dur_left -= v.duration_sec
         for it in got:
@@ -173,13 +185,18 @@ def main():
     new_words = [w for w in new_words if (w['類型'], w['聽到'], w['股名']) not in seen]
     for w in new_words:
         print(f"  學到{w['類型']}：{w['聽到']} → {w['股名']} {w['代號']}（{w['次數']} 次，{w['時間']}）")
+    moment_codes = {it.get('code') for it in items if it.get('code')}   # 畫面股票清單比對用（含有說出名稱的時刻）
     explicit_n = sum(1 for it in items if explicit(it))
     items = [it for it in items if not explicit(it)]
     print(f'有說出名稱的 {explicit_n} 處不列；要看畫面的 {len(items)} 處')
     result_path = Path(os.environ.get('SCREEN_RESULT_PATH', f'scratch/screen-identify/results-{time.time_ns()}.json'))
     result_path.parent.mkdir(parents=True, exist_ok=True)
+    if shown_on:
+        print_shown(shown, moment_codes, shown_errors)
     result_path.write_text(json.dumps({'date': day, 'video_id': video.id, 'video_ids': [v.id for v in videos], 'complete': not errors,
-                                      'items': items, 'failed_segments': len(errors)}, ensure_ascii=False, indent=2), encoding='utf-8')
+                                      'items': items, 'failed_segments': len(errors),
+                                      'shown': shown if shown_on else None, 'shown_failed_segments': len(shown_errors)},
+                                     ensure_ascii=False, indent=2), encoding='utf-8')
 
     head = LOG_TABS[TAB]
     rows = [{'建立時間': stamp, '日期': day, '影片ID': it.get('video_id', video.id), '時間': it['time'], '講者原話': it['said'],
@@ -275,6 +292,35 @@ def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration, l
           + (f'；超過上限沒重讀 {skipped} 處' if skipped > 0 else ''))
     return merged
 
+
+def read_shown_video(reader, video, plan, code_names, tag=''):
+    """畫面股票清單（2026/12/07）：每段一個請求，只讀標題列；失敗不影響主結果（列在 shown_errors）。回 (列, errors)。"""
+    from screen_contracts import parse_shown, check_shown, merge_shown
+    url = f'https://www.youtube.com/watch?v={video.id}'
+    rows, errors = [], []
+    for start, end in plan:
+        try:
+            got, dropped = parse_shown(reader.read_shown(url, start, end), start, end)
+        except RuntimeError as exc:
+            errors.append(f'{hms(start)}–{hms(end)} 畫面股票清單失敗：{exc}')
+            continue
+        if got is None:
+            errors.append(f'{hms(start)}–{hms(end)} 畫面股票清單回覆不是 JSON 陣列')
+            continue
+        why = '、'.join(f'{k} {v} 筆' for k, v in dropped.items())
+        print(f'  {tag}{hms(start)}–{hms(end)} 畫面股票清單：{len(got)} 檔次' + (f'（丟掉：{why}）' if why else ''))
+        rows += got
+    return merge_shown(check_shown(rows, code_names)), errors
+
+
+def print_shown(shown, moment_codes, errors):
+    label = {'verified': '代號名稱一致', 'code_only': '代號對上、名稱不同', 'unverified': '代號表沒有'}
+    print(f'畫面股票清單 {len(shown)} 段' + (f'；失敗：{"；".join(errors)}' if errors else ''))
+    for it in shown:
+        extra = '' if it['status'] == 'verified' else f"（{label[it['status']]}" + (f"：代號表＝{it['official']}" if it.get('official') else '') + '）'
+        flag = '' if it.get('code') in moment_codes else '　＊說法時刻沒抓到'
+        print(f"  {hms(it['start'])}–{hms(it['end'])} {it['scene']} {it.get('code') or it.get('raw_code') or '—'} {it['name']}"
+              f" {it['confidence']}{extra}{flag}")
 
 def vocab_row(w, stamp, day):
     """新股名：只在畫面左上角清楚、代號表兩欄一致、話題相同時才會學到，直接「已採用」（2026/11/12 管理者要自動學詞；

@@ -94,6 +94,7 @@ def main():
     ap.add_argument('--dry-run', action='store_true', help='只印結果，不寫複核紀錄')
     ap.add_argument('--check-only', action='store_true', help='只核對完成狀態，不呼叫模型、不寫試算表')
     ap.add_argument('--shown', action='store_true', help='每段多讀一次「畫面股票清單」（只印出、附在結果檔，不寫複核紀錄）')
+    ap.add_argument('--shown-only', action='store_true', help='只讀畫面股票清單、不讀說法時刻（驗收用，必須搭配 --dry-run）')
     ap.add_argument('--window', default='', help='只讀第一支影片的指定片段 h:mm:ss-h:mm:ss（必須搭配 --dry-run；最長 15 分鐘）')
     a = ap.parse_args()
     window = None
@@ -102,6 +103,8 @@ def main():
         window = parse_window(a.window)
         if not a.dry_run:
             raise SystemExit('--window 只供唯讀重讀，必須搭配 --dry-run（不寫複核紀錄）')
+    if a.shown_only and not a.dry_run:
+        raise SystemExit('--shown-only 只供驗收，必須搭配 --dry-run（不寫複核紀錄）')
     expected_source = os.environ.get('SCREEN_SOURCE', '').strip()
     import transcript as tx
     from common import LOG_TABS, norm_day, now, open_log, rows_of
@@ -150,7 +153,7 @@ def main():
         print(f'{day} 指定片段重讀 {hms(window[0])}–{hms(window[1])}（第一支影片；只印不寫表）')
     items, errors, foreign = [], [], []
     shown, shown_errors = [], []
-    shown_on = SHOWN or a.shown
+    shown_on = SHOWN or a.shown or a.shown_only
     if len(videos) > 1:
         print(f'{day} 同一天有 {len(videos)} 支影片，依開播先後逐支辨識，全部讀完才寫入')
     offset = 0
@@ -160,7 +163,7 @@ def main():
         tag = f'第 {n} 支' if len(videos) > 1 else ''
         share = cue_left if n == len(videos) else -(-cue_left * v.duration_sec // max(dur_left, 1))
         plan = [window] if window else tx.plan_segments(v.duration_sec, SEGMENT_SECONDS)
-        got, bad = read_video(reader, v, plan, learned_pairs, code_names, foreign, day, tag, cue_limit=share)
+        got, bad = ([], []) if a.shown_only else read_video(reader, v, plan, learned_pairs, code_names, foreign, day, tag, cue_limit=share)
         if shown_on:
             got_shown, shown_bad = read_shown_video(reader, v, plan, code_names, tag)
             for it in got_shown:
@@ -306,10 +309,11 @@ def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration, l
 
 def read_shown_video(reader, video, plan, code_names, tag=''):
     """畫面股票清單（2026/12/07）：每段一個請求，只讀標題列；失敗不影響主結果（列在 shown_errors）。回 (列, errors)。"""
-    from screen_contracts import parse_shown, check_shown, merge_shown
+    from screen_contracts import parse_shown, check_shown, merge_shown, shown_chunks
     url = f'https://www.youtube.com/watch?v={video.id}'
     rows, errors = [], []
-    for start, end in plan:
+    chunk = int(os.environ.get('SCREEN_SHOWN_CHUNK', '0') or 0)
+    for start, end in shown_chunks(plan, chunk):
         try:
             got, dropped = parse_shown(reader.read_shown(url, start, end), start, end)
         except RuntimeError as exc:

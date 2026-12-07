@@ -569,6 +569,26 @@ class CodeAgreed(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual([(i['code'], i['name'], i['confidence']) for i in items], [('2471', '資通', '清楚')])
 
+class ShownOnly(unittest.TestCase):
+    def test_chunks_split_each_segment(self):
+        self.assertEqual(s.shown_chunks([(2640, 3540)], 450), [(2640, 3090), (3090, 3540)])
+        self.assertEqual(s.shown_chunks([(0, 900), (900, 1000)], 0), [(0, 900), (900, 1000)])
+        self.assertEqual(s.shown_chunks([(0, 1000)], 450), [(0, 450), (450, 900), (900, 1000)])
+
+    def test_shown_only_requires_dry_run(self):
+        import subprocess
+        out = subprocess.run([sys.executable, str(HERE / 'screen_identify.py'), '--date', '2026/12/07', '--shown-only'],
+                             capture_output=True, text=True, encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn('--dry-run', out.stderr + out.stdout)
+
+    def test_workflow_parses_only_value(self):
+        text = (HERE.parent / '.github' / 'workflows' / 'screen-identify.yml').read_text(encoding='utf-8')
+        self.assertIn('--shown-only', text)
+        self.assertIn('SCREEN_SHOWN_FPS', text)
+        self.assertIn('SCREEN_SHOWN_CHUNK', text)
+
+
 class WindowReread(unittest.TestCase):
     """2026/12/07：指定片段重讀（--window）只供唯讀，格式與長度要擋。"""
 

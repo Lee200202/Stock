@@ -36,7 +36,7 @@ on:
         required: false
         default: 'false'
       shown:
-        description: '每段多讀一次畫面股票清單（只看標題列；只印出，不寫表）'
+        description: 'true＝每段多讀一次畫面股票清單（只看標題列；只印出，不寫表）；only[:每秒張數[:每段秒數]]＝只讀清單（須 dry_run=true）'
         required: false
         default: 'false'
       window:
@@ -131,6 +131,11 @@ jobs:
           if [ "$CHECK_ONLY" = "true" ]; then ARGS+=(--check-only); fi
           if [ -n "$WINDOW" ]; then ARGS+=(--window "$WINDOW"); fi
           if [ "$SHOWN_FLAG" = "true" ]; then ARGS+=(--shown); fi
+          if [[ "$SHOWN_FLAG" =~ ^only(:([0-9.]+))?(:([0-9]+))?$ ]]; then
+            ARGS+=(--shown-only)
+            if [ -n "${BASH_REMATCH[2]}" ]; then export SCREEN_SHOWN_FPS="${BASH_REMATCH[2]}"; fi
+            if [ -n "${BASH_REMATCH[4]}" ]; then export SCREEN_SHOWN_CHUNK="${BASH_REMATCH[4]}"; fi
+          fi
           python scripts/screen_identify.py "${ARGS[@]}"
 
       - name: 核對完成證據

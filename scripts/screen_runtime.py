@@ -64,7 +64,7 @@ class Reader:
             raise RuntimeError('不合法的解析度')
         last = '未執行'
         for n in range(2):
-            est = int((end - start) * 60) + 2000          # 實測 15 分鐘片段約 53,400 輸入 token（每秒約 59）
+            est = int((end - start) * 120 * fps) + 2000   # 實測每秒一張半約 59 token/秒（15 分鐘 53,400）；張數加倍估計也加倍
             sent = getattr(self, 'sent', [])
             wait = max(0, 5 - (time.monotonic() - self.last_send),
                        tpm_wait(time.monotonic(), sent, est, int(os.environ.get('SCREEN_TPM', '200000'))))

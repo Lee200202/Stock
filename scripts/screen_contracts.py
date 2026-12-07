@@ -512,6 +512,19 @@ def check_shown(items, code_names):
     return out
 
 
+def shown_chunks(plan, chunk=0):
+    """純函式：清單讀取把每段再切成最長 chunk 秒的小段（0＝不切）。2026/12/07 試跑：15 分鐘一段、每 4 秒一張，模型讀不準標題列。"""
+    if not chunk or chunk <= 0:
+        return list(plan)
+    out = []
+    for start, end in plan:
+        s = start
+        while s < end:
+            out.append((s, min(end, s + chunk)))
+            s += chunk
+    return out
+
+
 def merge_shown(items, gap=20):
     """同一代號、前後相隔 gap 秒內的列併成一段（跨 15 分鐘分段時常被切開）；沒有代號的不併。依起點排序。"""
     rows = sorted((dict(it) for it in items), key=lambda x: (x['start'], x['end']))

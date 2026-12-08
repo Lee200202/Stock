@@ -1,0 +1,28 @@
+diff --git a/scripts/repairs/2026-12-01-source-review.json b/scripts/repairs/2026-12-01-source-review.json
+new file mode 100644
+index 000000000..71de01a56
+--- /dev/null
++++ b/scripts/repairs/2026-12-01-source-review.json
+@@ -0,0 +1,22 @@
++{
++  "date": "2026/12/01",
++  "video_id": "CkGvGOeWG7Q",
++  "raw_sha256": "be9f2b29a8ae5a825aac0d82199cf3189b82f9778563aeb5b011052671ea58ed",
++  "authorization": "管理者 LINE 裁示 R20261201124044484",
++  "review_basis": "華城1519分類為觀望注意",
++  "items": [
++    {
++      "code": "1519",
++      "name": "華城",
++      "category": "watch_watch",
++      "action": "insert",
++      "text": "華城被點名為這一波最強的股票：在大盤還沒有過前波高點時，它已經過了11月中的高點、直接上來，並認為這一波電機很多會變成主流。",
++      "quotes": [
++        "有哪些股票過了？大盤是不是還沒有過這個高點，有哪些股票過了？",
++        "真正這一波最強的是 1519， 你有沒有看到？",
++        "它過了 11 月中的高點，你有沒有看到？他直接上來， 所以這一波電機很多會變成主流"
++      ],
++      "rationale": "管理者 LINE 裁示 R20261201124044484 指定華城 1519 列觀望注意。原稿以代號 1519 點名本股為這一波最強、已過11月中高點，屬本股正面看法；網站原本沒有本股列，依裁示新增觀望注意。說明只用原稿講過的高點與電機主流。"
++    }
++  ]
++}

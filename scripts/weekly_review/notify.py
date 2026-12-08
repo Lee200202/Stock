@@ -39,7 +39,7 @@ def branch_changes(branch):
     return [l.split(':', 1)[-1].strip() for l in out.splitlines() if l.strip()][:8]
 
 
-def build_card(day, result, gate, replays, verify, changes, run_url='', merged_sha=''):
+def build_card(day, result, gate, replays, verify, changes, run_url='', merged_sha='', one_time=None):
     """純函式：卡片內容（Apps Script 的 lineAdminNoticeFlex_ 照這個畫）。"""
     merged = bool(result.get('merged'))
     days = []
@@ -75,6 +75,13 @@ def build_card(day, result, gate, replays, verify, changes, run_url='', merged_s
         asks.append({'question': f"{c.get('date', '')} {c.get('name', '')}（{c.get('code', '')}）網站仍不正確：{c.get('type', '')}",
                      'context': str(c.get('why', ''))[:300],
                      'options': ['照本週檢討的結論修正網站', '維持網站現在的內容', '我再看一下原稿']})
+    # 2026/12/08 管理者：只跑一次的程式跑完就刪；有一次性標記、超過 7 天還在的（標記字樣見 one_time_audit.MARK），每週列出來問
+    late = one_time or []
+    if late:
+        names = sorted({x['path'] for x in late})
+        asks.append({'question': f'有 {len(names)} 個一次性程式標記超過 7 天還沒刪，要刪除嗎？',
+                     'context': '、'.join(names[:8])[:300],
+                     'options': ['刪除這些一次性程式', '保留到下週', '我再看一下']})
     headline = ('流程修正已合併，下一次每日流程開始生效' if merged else result.get('verdict') or '未合併')
     return {
         'type': 'weekly', 'date': day, 'merged': merged, 'headline': headline,
@@ -85,6 +92,7 @@ def build_card(day, result, gate, replays, verify, changes, run_url='', merged_s
         'live': {'total': len(checks), 'ok': len(checks) - len(still),
                  'problems': [{'date': c.get('date', ''), 'name': c.get('name', ''), 'code': c.get('code', ''),
                                'type': c.get('type', ''), 'why': str(c.get('why', ''))[:120]} for c in still[:6]]},
+        'oneTime': [{'path': x['path'], 'line': x['line'], 'since': str(x['since'])} for x in late[:12]],
         'asks': asks, 'reportUrl': f"{REPO_URL}/blob/main/" + quote(f"docs/weekly-review/{day.replace('/', '-')}/報告.md"),
         'runUrl': run_url,
     }
@@ -129,8 +137,15 @@ def main():
     branch = os.environ.get('BRANCH', '')
     run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', 'Lee200202/Stock')}"
                f"/actions/runs/{os.environ['GITHUB_RUN_ID']}") if os.environ.get('GITHUB_RUN_ID') else ''
+    try:   # 一次性程式盤點失敗不影響每週卡片
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        from one_time_audit import scan
+        one_time = scan()[1]
+    except Exception as exc:  # noqa: BLE001
+        print(f'一次性程式盤點略過：{exc}')
+        one_time = []
     card = build_card(a.date, result, gate, replays, verify, branch_changes(branch) if branch else [], run_url,
-                      os.environ.get('MERGED_SHA', ''))
+                      os.environ.get('MERGED_SHA', ''), one_time)
     write(card, a.dry_run)
 
 

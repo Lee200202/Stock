@@ -61,7 +61,7 @@ class Parse(unittest.TestCase):
 class TodayPlan(unittest.TestCase):
     """2026/11/06 的章節修正計畫：①③各 6 點、每句引句都是原稿原文（原稿不在 repo，這裡只驗格式與規格）。"""
     def test_plan_shape(self):
-        plan = json.loads((ROOT / 'scripts/repairs/2026-11-06-points-review.json').read_text(encoding='utf-8'))
+        plan = json.loads((ROOT / 'scripts/fixtures/repairs/2026-11-06-points-review.json').read_text(encoding='utf-8'))
         points = plan['public_points_review']['points']
         macro = [p for p in points if p['kind'] != 'view']
         lessons = [p for p in points if p['kind'] == 'view']

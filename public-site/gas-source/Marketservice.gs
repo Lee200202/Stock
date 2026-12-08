@@ -216,18 +216,6 @@ function installMarketDataJobs() {
 }
 
 
-/** v94：舊版獨立觸發器部署前可能還存在；入口不抓資料，正式移除由 migrateV94 執行。 */
+/** v94：舊版獨立觸發器若仍存在，入口不抓資料（移除觸發器的單次函式 migrateV94 已於 2026/12/08 刪除）。 */
 function marketSnapshotJob(){return {retired:true};}
 function sectorCatchupJob(){return {retired:true};}
-function migrateV94(){
-  var removed=[];
-  ScriptApp.getProjectTriggers().forEach(function(t){
-    var n=t.getHandlerFunction();
-    if(['marketSnapshotJob','sectorCatchupJob'].indexOf(n)>=0){ScriptApp.deleteTrigger(t);removed.push(n);}
-  });
-  var p=PropertiesService.getScriptProperties();
-  ['marketSnapshotStatus','sectorCatchupStatus','sectorCatchupLease','market_live_index','sectorCatchup'].forEach(function(k){p.deleteProperty(k);});
-  auditTrackedSymbolsJob(true);
-  Logger.log('v94 市場總覽已停用，移除觸發器：'+removed.join('、')+'。歷史資料未刪除；個股五分鐘報價、日K、分K、取稿與寄送排程保留。');
-  return {ok:true,removed:removed};
-}

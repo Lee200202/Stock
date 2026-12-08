@@ -1246,9 +1246,6 @@ function repairMissingTrackerExitPrice(code) {
   return result;
 }
 
-/** Apps Script 編輯器一鍵修復本次力旺 3529 出場價。 */
-function repairLiwangExitPriceNow() { return repairMissingTrackerExitPrice('3529'); }
-
 /**
  * 在 Apps Script 編輯器執行，檢查「日K快取」的涵蓋範圍。只讀不寫，也不呼叫外部服務。
  *
@@ -1327,11 +1324,6 @@ function explainHoldingsTracker(codeOrName) {
   var stat = rebuildHoldingsTrackerJob({ dryRun: true, explain: target });
   (stat.trace || []).forEach(function (line) { Logger.log(line); });
   return stat.trace || [];
-}
-
-/** Apps Script 編輯器可直接執行：唯讀解釋聖暉的持股回合與價位。 */
-function explainShenghuiTrackerNow() {
-  return explainHoldingsTracker('5536');
 }
 
 /** 近期缺口修復後的全股票重算：只用現有日K，不順帶補抓十二個月歷史。 */

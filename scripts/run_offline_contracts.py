@@ -70,6 +70,8 @@ SUITES = [
     'test_incident_rules',
     'test_main_volumes',
     'test_mail_no_backfill_1207',
+    'test_cloud_cleanup_1112',
+    'test_one_time_audit',
 ]
 
 GUARD = r'''

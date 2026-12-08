@@ -28,7 +28,7 @@ class HypotheticalScope(unittest.TestCase):
 
 class ReviewedTrade(unittest.TestCase):
     def plan(self):
-        return json.loads((ROOT / 'scripts/repairs/2026-11-05-source-review.json').read_text(encoding='utf-8'))
+        return json.loads((ROOT / 'scripts/fixtures/repairs/2026-11-05-source-review.json').read_text(encoding='utf-8'))
 
     def test_1105_plan_is_valid(self):
         p = self.plan()
@@ -61,7 +61,7 @@ class NoticeHoldings(unittest.TestCase):
             nr.target({'sheet': '寄送帳本'})
 
     def test_1106_plan_keeps_old_text_out(self):
-        plan = json.loads((ROOT / 'scripts/repairs/2026-11-06-notice-reason.json').read_text(encoding='utf-8'))
+        plan = json.loads((ROOT / 'scripts/fixtures/repairs/2026-11-06-notice-reason.json').read_text(encoding='utf-8'))
         item = plan['items'][0]
         self.assertNotIn('previous_reason', item)
         self.assertFalse(any(b in item['text'] for b in nr.BANNED))

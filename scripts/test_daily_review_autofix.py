@@ -77,7 +77,7 @@ class NoticeReasonPlan(unittest.TestCase):
         item = {'previous_reason': '舊句', 'text': '新', 'quotes': ['x'], 'rationale': 'y'}
         with self.assertRaises(ValueError):
             notice.check_item(item, None, lambda raw, q: None, '')
-        for path in (ROOT / 'scripts/repairs').glob('*-notice-reason.json'):
+        for path in [*(ROOT / 'scripts/repairs').glob('*-notice-reason.json'), *(ROOT / 'scripts/fixtures/repairs').glob('*-notice-reason.json')]:
             for it in json.loads(path.read_text(encoding='utf-8'))['items']:
                 self.assertNotIn('previous_reason', it)
                 self.assertEqual(len(it['previous_reason_sha256']), 64)

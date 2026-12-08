@@ -1697,44 +1697,6 @@ function auditRecentTrackedDailyKNow() {
   return result;
 }
 
-/** 2026/09/24 聖暉 5536 的指定缺口；不抓 9/18 以前的歷史。 */
-function repairShenghuiDailyKGapNow() {
-  return repairDailyKGapForCode('5536', '2026/09/19', '2026/09/24');
-}
-
-/** 編輯器可直接執行的唯讀核對：近期日K、追蹤計價與人工覆寫。 */
-function inspectShenghuiRecentNow() {
-  var code = '5536';
-  var bars = getCachedDailyK(code).filter(function (r) {
-    return r.date >= '2026/09/18' && r.date <= '2026/09/24';
-  }).map(function (r) {
-    return { date: r.date, low: r.low, high: r.high, close: r.close, valid: validDailyK_(r) };
-  });
-  var tracker = readSheetObjects_('持股追蹤').filter(function (r) {
-    return String(r['代號'] || '').trim() === code;
-  }).map(function (r) {
-    return { status: r['狀態'], open: fmtDate_(r['本回合進場日']), entry: r['進場價'],
-      entrySource: r['進場價來源'], entryStated: r['進場明講'], exit: r['出場價'],
-      exitStated: r['出場明講'] };
-  });
-  var overrideSheet = getSS_().getSheetByName('持股成本覆寫');
-  var overrides = (overrideSheet ? readSheetObjects_('持股成本覆寫') : []).filter(function (r) {
-    return String(r['代號'] || '').trim() === code;
-  }).map(function (r) {
-    return { open: fmtDate_(r['回合開始日']), cost: r['成本'], note: r['備註'] };
-  });
-  var result = { code: code, bars: bars, tracker: tracker, costOverrides: overrides };
-  Logger.log(JSON.stringify(result));
-  return result;
-}
-
-/** 9/19 起的近期缺口可能影響所有持股；持股追蹤須先重算。 */
-function rebuildRecentPerformanceHistoryNow() {
-  var result = rebuildPerformanceHistoryJob('2026/09/19');
-  Logger.log(JSON.stringify(result));
-  return result;
-}
-
 /** 單月上市日K */
 function fetchTwseMonth_(code, ym) {
   var url = 'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=' +

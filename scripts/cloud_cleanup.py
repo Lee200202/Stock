@@ -6,11 +6,13 @@
 清三種東西，每一種都先留紀錄再刪：
 1. GitHub 每日分支（雲端複核修正 daily-review/apply-YYYYMMDD、claude/daily-review-apply-YYYYMMDD；
    LINE 裁示 claude/line-ruling-YYYYMMDD-HHMMSS；指示 claude/rulings-YYYYMMDD）超過 7 天：
-   已併進 main 的直接刪；沒併的先把整份差異存成 docs/雲端排程/封存/<分支>.patch、
-   scripts/repairs/ 裡 main 還沒有的修正計畫複製進 main，提交後才刪分支。
+   已併進 main 的直接刪；沒併的先把整份差異存成 docs/雲端排程/封存/<分支>.patch，提交後才刪分支。
+   （2026/12/08 起不再把沒合併分支的修正計畫搬進 main：計畫只在套用當天有用，差異檔已保存。）
    週檢討（claude/pipeline-weekly-*）與開發分支不動——要不要合併是管理者的事。
 2. GitHub Actions 產出檔（artifacts）超過 7 天的刪掉。
-3. Google 雲端硬碟：**一律不動**（管理者 2026/11/12：「雲端硬碟上的所有資料請不要更動，Excel 資料表請勿刪除」）。
+3. scripts/repairs/ 的單日修正計畫：日期超過 7 天、而且進 main 也超過 7 天的刪掉（2026/12/08 管理者：
+   「只跑一次的東西，跑完、測試完成就刪除」）。計畫只在套用那一天讀，套用後試算表有收據；要找舊的看 git 歷史。
+4. Google 雲端硬碟：**一律不動**（管理者 2026/11/12：「雲端硬碟上的所有資料請不要更動，Excel 資料表請勿刪除」）。
    clean_backups 留著只為紀錄，main() 不呼叫。
 
 --dry-run：全部只列出來，不刪、不提交。
@@ -51,6 +53,48 @@ def old_branches(names, today: date, keep_days=7):
     cutoff = today - timedelta(days=keep_days)
     picked = [(branch_day(n), n) for n in names]
     return [n for d, n in sorted(p for p in picked if p[0] and p[0] < cutoff)]
+
+
+PLAN_RX = re.compile(r'^(\d{4})-(\d{2})-(\d{2})-[a-z-]+\.json$')
+
+
+def old_plans(files, today: date, keep_days=7, added=None):
+    """純函式：scripts/repairs/ 裡要刪的計畫檔名。日期與進 main 的日期（added：{檔名: date}）都要超過保留天數。"""
+    cutoff = today - timedelta(days=keep_days)
+    out = []
+    for name in sorted(files):
+        m = PLAN_RX.match(name)
+        if not m:
+            continue
+        try:
+            day = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            continue
+        since = (added or {}).get(name, day)
+        if day < cutoff and since < cutoff:
+            out.append(name)
+    return out
+
+
+def clean_plans(today, keep, dry):
+    folder = ROOT / 'scripts' / 'repairs'
+    names = [p.name for p in folder.glob('*.json')] if folder.exists() else []
+    added = {}
+    for n in names:
+        stamp = git('log', '-1', '--format=%cs', '--', f'scripts/repairs/{n}').strip()
+        if stamp:
+            added[n] = date.fromisoformat(stamp)
+    targets = old_plans(names, today, keep, added)
+    print(f'修正計畫：共 {len(names)} 份，超過 {keep} 天的 {len(targets)} 份')
+    if not targets or dry:
+        return targets
+    git('rm', '-q', *[f'scripts/repairs/{n}' for n in targets])
+    git('-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+        'commit', '-q', '-m', f'chore(cleanup): remove {len(targets)} repair plans older than {keep} days')
+    git('pull', '-q', '--rebase', 'origin', 'main')
+    git('push', '-q', 'origin', 'HEAD:main')
+    print(f'  已刪除 {len(targets)} 份並推到 main')
+    return targets
 
 
 def old_artifacts(items, now: datetime, keep_days=7):
@@ -120,15 +164,9 @@ def clean_branches(gh, today, keep, dry):
         out = ROOT / ARCHIVE_DIR / patch_name(b)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(diff, encoding='utf-8')
-        for f in files:
-            if f.startswith('scripts/repairs/') and not (ROOT / f).exists():
-                content = subprocess.run(['git', 'show', f'origin/{b}:{f}'], cwd=ROOT, capture_output=True, check=False).stdout
-                if content:
-                    (ROOT / f).write_bytes(content)
-                    print(f'    修正計畫存進 main：{f}')
         archived.append(b)
     if archived and not dry:
-        git('add', str(ARCHIVE_DIR), 'scripts/repairs')
+        git('add', str(ARCHIVE_DIR))
         if git('diff', '--cached', '--name-only').strip():
             git('-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
                 'commit', '-q', '-m', f'chore(cleanup): archive {len(archived)} daily cloud branches older than {keep} days')
@@ -196,6 +234,7 @@ def main():
     gh = GitHub()
     clean_branches(gh, today, keep, a.dry_run)
     clean_artifacts(gh, keep, a.dry_run)
+    clean_plans(today, keep, a.dry_run)
     # 2026/11/12 管理者：「雲端硬碟上的資料一律不要動，Excel 資料表請勿刪除」——只清 GitHub，不呼叫備份清理。
     return 0
 

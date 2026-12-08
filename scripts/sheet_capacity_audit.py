@@ -27,6 +27,25 @@ def forecast(current, previous):
     return result
 
 
+TRANSIENT_STATUS = {429, 500, 502, 503, 504}
+
+
+def with_retry(call, *args, sleep=time.sleep, waits=(15, 45, 90), **kwargs):
+    """2026/12/08：開主表遇 Google「[500]: Internal error encountered」整個工作失敗。
+    伺服器端 5xx、429 與連線錯誤是暫時的：等 15／45／90 秒重試，最多 4 次；其他錯誤照舊直接拋出。"""
+    import requests
+    for i in range(len(waits) + 1):
+        try:
+            return call(*args, **kwargs)
+        except Exception as e:  # gspread.APIError 或 requests 連線錯誤
+            code = getattr(getattr(e, 'response', None), 'status_code', None)
+            transient = code in TRANSIENT_STATUS or isinstance(e, (requests.ConnectionError, requests.Timeout))
+            if not transient or i == len(waits):
+                raise
+            print(f'Google 暫時錯誤（{code or type(e).__name__}），{waits[i]} 秒後第 {i + 2} 次嘗試', flush=True)
+            sleep(waits[i])
+
+
 def inventory(book):
     meta = book.fetch_sheet_metadata()
     tabs = []
@@ -53,12 +72,12 @@ def main():
     # 2026/11/25 分卷：盤點目前使用中的一卷（查不到就是 SPREADSHEET_ID）
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from pipeline import main_volumes
-    book = client.open_by_key(main_volumes.active_id(os.environ['SPREADSHEET_ID'], json.loads(raw).get('client_email', '')))
-    report = {'at': datetime.now(timezone.utc).isoformat(), 'main': inventory(book)}
+    book = with_retry(client.open_by_key, main_volumes.active_id(os.environ['SPREADSHEET_ID'], json.loads(raw).get('client_email', '')))
+    report = {'at': datetime.now(timezone.utc).isoformat(), 'main': with_retry(inventory, book)}
     # One batch, date columns only. No visitor identifiers, messages or contact fields are read.
     ranges = ["'日K快取'!B2:B", "'小時K'!A2:A", "'盤中快照'!A2:A", "'使用紀錄'!A2:A"]
     started = time.perf_counter()
-    batch = book.values_batch_get(ranges)
+    batch = with_retry(book.values_batch_get, ranges)
     histograms = []
     for name, values in zip(['日K快取','小時K','盤中快照','使用紀錄'], batch.get('valueRanges', [])):
         counts = {}

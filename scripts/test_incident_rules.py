@@ -34,6 +34,11 @@ cases = {
     '部署後重新開 APPS_SCRIPT_URL?action=ping，確認 features 含 dailyk-safe-chunks。': 'version_lag',
     'SystemExit: 缺少環境變數 SPREADSHEET_ID，請到 GitHub Secrets 或 Variables 補上。': 'config',
     'requests.exceptions.ConnectionError: Max retries exceeded with url': 'network',
+    # 2026/12/08 sheet-capacity-audit 48054130627：Google 伺服器端 500，被誤判程式錯誤交雲端
+    '  File "/opt/x/gspread/http_client.py", line 128, in request\n    raise APIError(response)\n'
+    'gspread.exceptions.APIError: APIError: [500]: Internal error encountered.\n##[error]Process completed with exit code 1.': 'network',
+    'gspread.exceptions.APIError: APIError: [502]: Bad Gateway': 'network',
+    'googleapiclient.errors.HttpError: <HttpError 500 ... "Backend Error" reason: backendError>': 'network',
     'Error: Found 0 artifact(s)': 'github_infra',
     'Traceback (most recent call last):\n  File "pipeline.py", line 10\nKeyError: \'代號\'': 'code',
 }
@@ -173,4 +178,40 @@ cfg = (ROOT / 'public-site/gas-source/Config.gs').read_text(encoding='utf-8')
 trg = (ROOT / 'scripts/incident/triage.py').read_text(encoding='utf-8')
 feat = trg.split("NOTICE_FEATURE = '")[1].split("'")[0]
 check(f"'{feat}'" in cfg, 'Apps Script features 要有事故卡旗標，GitHub 端才知道可以推送')
+# ---------- 2026/12/08 容量稽核遇 Google 5xx 自動重試 ----------
+import importlib.util as _iu
+_spec = _iu.spec_from_file_location('sheet_capacity_audit', ROOT / 'scripts/sheet_capacity_audit.py')
+audit = _iu.module_from_spec(_spec); _spec.loader.exec_module(audit)
+
+
+class _GErr(Exception):
+    def __init__(self, code):
+        super().__init__(f'APIError: [{code}]')
+        self.response = type('R', (), {'status_code': code})()
+
+
+def _flaky(codes):
+    seq = list(codes)
+    def call(x):
+        if seq:
+            raise _GErr(seq.pop(0))
+        return x * 2
+    return call
+
+
+naps = []
+check(audit.with_retry(_flaky([500, 503]), 21, sleep=naps.append) == 42 and naps == [15, 45], f'5xx 兩次後成功：{naps}')
+naps = []
+try:
+    audit.with_retry(_flaky([500] * 9), 1, sleep=naps.append); check(False, '一直 500 要拋出')
+except _GErr:
+    check(naps == [15, 45, 90], '最多 4 次，之後照舊失敗交事故處理（歸暫時錯誤）')
+naps = []
+try:
+    audit.with_retry(_flaky([403]), 1, sleep=naps.append); check(False, '403 要直接拋出')
+except _GErr:
+    check(naps == [], '權限錯誤不重試')
+src = (ROOT / 'scripts/sheet_capacity_audit.py').read_text(encoding='utf-8')
+check('with_retry(client.open_by_key' in src and 'with_retry(book.values_batch_get' in src and 'with_retry(inventory' in src,
+      '開主表、讀分頁資訊、讀日期欄都有重試')
 print(f'自主事故處理：分類、決策、上限、守門、事故卡 {ok} 項通過')

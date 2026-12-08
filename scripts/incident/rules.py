@@ -60,7 +60,8 @@ PATTERNS = [
     ('gemini_daily_quota', r'每日配額用盡|PerDay|per day|QuotaExhausted|額度都已用完'),
     ('sheets_quota', r"Quota exceeded for quota metric '(?:Write|Read) requests|Sheets 回傳 429|Google Sheets 連續重試失敗，最後狀態 429"),
     ('gemini_overload', r'HTTP 503|UNAVAILABLE|overloaded|high demand|Gemini 連續重試失敗|ModelOverloaded'),
-    ('network', r'Service \w+ timed out|Exceeded maximum execution time|Service invoked too many times|ConnectionError|ReadTimeout|ConnectTimeout|RemoteDisconnected|ECONNRESET|HTTP 50[024]\b|Max retries exceeded|Temporary failure in name resolution'),
+    # 2026/12/08：容量稽核開主表遇 Google「APIError: [500]: Internal error encountered.」被當程式錯誤交雲端；伺服器端 5xx 一律暫時
+    ('network', r'APIError: \[50[0234]\]|Internal error encountered|backendError|Service \w+ timed out|Exceeded maximum execution time|Service invoked too many times|ConnectionError|ReadTimeout|ConnectTimeout|RemoteDisconnected|ECONNRESET|HTTP 50[024]\b|Max retries exceeded|Temporary failure in name resolution'),
     ('github_infra', r'The runner has received a shutdown signal|The operation was canceled|startup_failure|Found 0 artifact|No space left on device|Process completed with exit code 143|lost communication with the server'),
 ]
 TRANSIENT = {'sheets_quota', 'gemini_overload', 'network', 'github_infra'}

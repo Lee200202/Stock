@@ -866,3 +866,88 @@ console.log('11/11 四段紅綠漸層、白字對比通過');
   assert.ok(big.contents.contents.length <= 12);
 })();
 console.log('11/12 畫面辨識卡：顏色依狀態、摘要一句、裁示鈕、無／失敗、12 張上限通過');
+
+// ---- 2026/12/09 管理者暫停通知 ----
+(() => {
+  const intent = ctx.lineAdminMuteIntent_;
+  for (const s of ['暫停通知', '關閉管理者通知', '我想關閉管理者的通知', '通知先關掉', '不要再推播給我', '訊息太多了先暫停通知', '停止通知', '靜音']) {
+    assert.equal(intent(s), 'mute', s);
+  }
+  for (const s of ['開啟通知', '恢復通知', '把管理者通知打開', '繼續通知我', '取消暫停通知', '解除靜音', '重新開啟推播']) {
+    assert.equal(intent(s), 'unmute', s);
+  }
+  for (const s of ['關閉盤中通知', '停止每日總覽', '取消訂閱', '台積電', '取消管理者', '今日稽核', '開啟盤中通知']) {
+    assert.equal(intent(s), '', s);
+  }
+  assert.equal(ctx.lineParseText_('暫停通知', 'U1').a, 'adminmute');
+  assert.equal(ctx.lineParseText_('開啟通知', 'U1').on, false);
+  assert.equal(ctx.lineParseText_('關閉盤中通知', 'U1').a, 'secretsms');           // 使用者端指令不受影響
+  assert.equal(ctx.lineParseText_('停止通知', 'U1', true).a, 'unsub');             // 不是管理者時改回一般解析
+
+  const people = [{ uid: 'Ua', channel: 'bot', friend: 'follow', tester: true, adminMode: true, daily: true, adminMute: false },
+                  { uid: 'Ub', channel: 'bot', friend: 'follow', tester: true, adminMode: true, daily: true, adminMute: false },
+                  { uid: 'Uu', channel: 'bot', friend: 'follow', tester: false, adminMode: false, daily: true }];
+  const saved = { read: ctx.lineSubsRead_, find: ctx.lineFindSub_, upsert: ctx.lineUpsertSub_, pending: ctx.lineAdminPendingReply_, uids: ctx.lineAdminUids_ };
+  ctx.lineSubsRead_ = () => ({ rows: people });
+  ctx.lineFindSub_ = uid => people.find(s => s.uid === uid) || { uid, tester: false };
+  ctx.lineUpsertSub_ = (uid, ch, fn) => { const s = people.find(x => x.uid === uid); fn(s, false); return { sub: s }; };
+  ctx.lineAdminUids_ = () => people.filter(s => s.tester && s.adminMode).map(s => s.uid);
+  const savedActive = ctx.lineAdminActive_; ctx.lineAdminActive_ = uid => ['Ua', 'Ub'].includes(uid);
+  ctx.lineAdminPendingReply_ = () => [{ type: 'flex', altText: '待裁示' }, { type: 'text', text: '沒有' }];
+  cacheStore.clear();
+
+  // 暫停：身分仍是管理者、回覆寫「管理者暫停通知」
+  const off = ctx.lineRoute_('Ua', 'bot', ctx.lineParseText_('我想關閉管理者的通知', 'Ua'), true);
+  assert.match(off[0].text, /管理者暫停通知/);
+  assert.match(off[0].text, /每日整理照常/);
+  assert.equal(people[0].adminMute, true);
+  assert.equal(people[0].tester && people[0].adminMode, true);
+  assert.equal(ctx.lineSubRowValues_(people[0]).slice(-1)[0], '暫停');
+  // 收件人：一般管理者通知不送暫停的人；事故通知也不送（12/09 晚管理者）；每日整理照送
+  assert.deepEqual([...ctx.lineRecipients_('admin', 'on', { id: 'admin|2026/12/09' }).map(s => s.uid)], ['Ub']);
+  assert.deepEqual([...ctx.lineRecipients_('admin', 'on', { id: 'admin-incident|N1' }).map(s => s.uid)], ['Ub']);   // 12/09 晚：事故通知也不送暫停的管理者
+  assert.deepEqual(ctx.lineRecipients_('daily', 'on').map(s => s.uid), ['Ua', 'Ub', 'Uu']);
+  assert.deepEqual([...ctx.lineAdminPushUids_()], ['Ub']);
+  assert.match(ctx.lineBreakdownText_('admin', 'on', ctx.lineRecipientBreakdown_('admin', 'on')), /暫停通知 2/);
+  // 暫停時不能裁示，查詢照常
+  for (const a of ['adminrule', 'adminfree', 'ruleok', 'rulepick', 'qpick', 'chatsend']) {
+    assert.match(ctx.lineRoute_('Ua', 'bot', { a, rule: {}, free: {}, k: 'R1' }, true)[0].text, /先開啟通知|開啟通知/, a);
+  }
+  assert.equal(ctx.lineAdminMutedBlock_('Ua', 'bot', { a: 'adminpending' }), null);
+  assert.equal(ctx.lineAdminMutedBlock_('Ub', 'bot', { a: 'adminrule' }), null);
+  // 非管理者說「停止通知」照舊是退訂，不會變成管理者暫停
+  ctx.lineFindSub_ = uid => people.find(s => s.uid === uid) || { uid, tester: false };
+  assert.equal(people[2].adminMute, undefined);
+
+  // 兩位都暫停：推播前看沒有暫停的管理者 → 不推、不標記；誰先開啟就在回覆裡補送待裁示
+  ctx.lineRoute_('Ub', 'bot', ctx.lineParseText_('暫停通知', 'Ub'), true);
+  assert.deepEqual([...ctx.lineAdminPushUids_()], []);
+  const on = ctx.lineRoute_('Ub', 'bot', ctx.lineParseText_('開啟通知', 'Ub'), true);
+  assert.match(on[0].text, /已開啟管理者通知/);
+  assert.deepEqual([...on.slice(1).map(m => m.type)], ['flex']);
+  assert.equal(people[1].adminMute, false);
+  assert.deepEqual([...ctx.lineAdminPushUids_()], ['Ub']);
+
+  Object.assign(ctx, { lineSubsRead_: saved.read, lineFindSub_: saved.find, lineUpsertSub_: saved.upsert, lineAdminPendingReply_: saved.pending, lineAdminUids_: saved.uids, lineAdminActive_: savedActive });
+  cacheStore.clear();
+})();
+console.log('12/09 管理者暫停通知：各種說法、暫停／開啟、收件人（事故也不送）、暫停不能裁示、全部暫停時補送通過');
+
+// ---- 2026/12/09 晚：換卷通知也不送暫停的管理者 ----
+(() => {
+  vm.runInContext(fs.readFileSync(path.join(dir, 'Mainvolume.gs'), 'utf8'), ctx, { filename: 'Mainvolume.gs' });
+  const people = [{ uid: 'Ua', channel: 'bot', friend: 'follow', tester: true, adminMode: true, adminMute: true },
+                  { uid: 'Ub', channel: 'bot', friend: 'follow', tester: true, adminMode: true, adminMute: false }];
+  const saved = { read: ctx.lineSubsRead_, uids: ctx.lineAdminUids_, api: ctx.lineApi_ };
+  const sentTo = [];
+  ctx.lineSubsRead_ = () => ({ rows: people });
+  ctx.lineAdminUids_ = () => people.map(s => s.uid);
+  ctx.lineApi_ = (m, p, body) => { sentTo.push(body.to); return { code: 200 }; };
+  cacheStore.clear();
+  const savedU = ctx.Utilities; ctx.Utilities = Object.assign({}, savedU, { getUuid: () => 'u' });
+  ctx.mainVolumeAlert_('測試換卷');
+  assert.deepEqual(sentTo, ['Ub']);
+  Object.assign(ctx, { lineSubsRead_: saved.read, lineAdminUids_: saved.uids, lineApi_: saved.api, Utilities: savedU });
+  cacheStore.clear();
+})();
+console.log('12/09 晚 換卷通知不送暫停的管理者通過');

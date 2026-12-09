@@ -204,7 +204,7 @@ function apiAdminSubscribers(key) {
   var names = {};
   try { names = lineDisplayNames_(subs.map(function (s) { return s.uid; }), 25); } catch (e) { names = {}; }
   out.line = subs.map(function (s) {
-    return { uid: s.uid, id: lineMask_(s.uid), name: names[s.uid] || '', admin: !!s.tester, adminMode: !!s.adminMode,
+    return { uid: s.uid, id: lineMask_(s.uid), name: names[s.uid] || '', admin: !!s.tester, adminMode: !!s.adminMode, adminMute: !!(s.tester && s.adminMute),
       friend: s.friend, daily: !!s.daily, sms: !!s.sms, since: subYmd_(s.createdAt), lastSeen: subYmd_(s.lastSeen),
       stats: stats[s.uid] || { push: 0, received: 0, replied: 0, years: {} } };
   });

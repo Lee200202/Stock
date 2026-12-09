@@ -14154,6 +14154,106 @@ def _prev_trading_day(ss, date_str: str) -> str:
 
 
 # ---------------------------------------------------------------- #
+# 畫面辨識比對（2026/12/09 管理者）
+#
+# 逐字稿只有聲音：「這檔」「你看這個」或聽錯的股名，要看當時畫面才知道是哪一檔。畫面辨識（screen-identify.yml）
+# 在回放就緒時和聽打同時開跑，結果寫在複核紀錄「畫面辨識」（每一處：時間、講者原話、畫面股名、代號、把握）。
+# 分類定案後在這裡把畫面時間點和原稿判讀的結果放在一起比：
+#   一致　　畫面清楚顯示的那一檔，今天已列在公開分類 → 只寫處理說明（列在哪一類），狀態維持「待核對」：
+#           畫面上的股票網站已有，不代表那一刻主持人講的就是它（12/04 世芯、12/07 台達電、12/09 台積電），
+#           仍由 11:40 雲端複核核對畫面與原話（2026/12/09 管理者）。
+#   不一致　畫面清楚顯示、原稿判讀卻沒有列入公開分類 → 不自動加，狀態「待你決定」並寫出疑問
+#           「這檔是否需要納入？」；LINE 管理者卡片可以直接「裁示這一檔」，11:40 雲端複核也會看到。
+# 只動狀態還是「待核對」的列（雲端複核或管理者處理過的不碰）；模糊、沒有顯示、整天一列的「無／失敗」不動。
+# 等候：只有今天、而且還沒到 11:30 才等畫面辨識，最多 8 分鐘，等不到就照常往下，不和 11:40 的雲端複核撞期。
+# ---------------------------------------------------------------- #
+SCREEN_TAB = '畫面辨識'
+SCREEN_WAIT_SECONDS = int(os.environ.get('SCREEN_WAIT_SECONDS', '480') or 480)
+SCREEN_WAIT_UNTIL = os.environ.get('SCREEN_WAIT_UNTIL', '11:30') or '11:30'
+SCREEN_POLL_SECONDS = 30
+
+
+def screen_crosscheck_plan(screen_rows, signals, date_str):
+    """純函式：畫面辨識列 × 定案後的分類 → [(列號, 新狀態, 處理說明)]。不改 signals。"""
+    public, hidden = {}, {}
+    for cat in SIGNAL_CATEGORIES:
+        for r in signals.get(cat) or []:
+            if isinstance(r, dict) and str(r.get('code') or '') and (r.get('_date') or date_str) == date_str:
+                public.setdefault(str(r['code']), cat)
+    for cat in ('uncertain', 'history', 'ignored'):
+        for r in signals.get(cat) or []:
+            if isinstance(r, dict) and str(r.get('code') or ''):
+                hidden.setdefault(str(r['code']), cat)
+    out = []
+    for r in screen_rows:
+        if norm_date(r.get('日期')) != date_str or str(r.get('狀態') or '').strip() not in ('', '待核對'):
+            continue
+        code, at = str(r.get('代號') or '').strip(), str(r.get('時間') or '').strip()
+        if not re.fullmatch(r'\d{4,6}', code) or not at or str(r.get('把握') or '').strip() != '清楚':
+            continue
+        who = f"{str(r.get('畫面股名') or '').strip()} {code}".strip()
+        part = re.match(r'^影片=第(\d+)支', str(r.get('說明') or ''))
+        at = (f'第{part.group(1)}支 ' if part else '') + at
+        if code in public:
+            out.append((r['_row'], '待核對', f"分類裁決比對：一致——畫面 {at} 的 {who}，今天已列{_VERDICT_LABEL.get(public[code], public[code])}"
+                        "；畫面和原話是不是同一檔，待雲端複核核對"))
+        else:
+            where = (f"目前在{_VERDICT_LABEL.get(hidden[code], hidden[code])}（不公開）" if code in hidden
+                     else '原稿判讀沒有列這一檔')
+            said = str(r.get('講者原話') or '').strip()
+            out.append((r['_row'], '待你決定',
+                        f"分類裁決比對：不一致——畫面 {at} 清楚顯示 {who}"
+                        + (f"（主持人：「{said[:60]}」）" if said else '')
+                        + f"，{where}。這檔是否需要納入？"))
+    return out
+
+
+def _screen_wait_over(date_str, started, now=None):
+    """純函式：要不要停止等畫面辨識（不是今天、已到 11:30、或已等滿 8 分鐘）。"""
+    now = now or datetime.now(TAIPEI)
+    return (date_str != now.strftime('%Y/%m/%d') or now.strftime('%H:%M') >= SCREEN_WAIT_UNTIL
+            or time.time() - started >= SCREEN_WAIT_SECONDS)
+
+
+def screen_crosscheck(ss, signals, date_str, sleep=time.sleep):
+    """讀（必要時等）今天的畫面辨識，寫回比對結果。任何失敗只印一行，不影響分類與發布。"""
+    log_id = os.environ.get('REVIEW_LOG_ID', '').strip()
+    if not log_id:
+        print('  畫面辨識比對　沒有複核紀錄設定，略過')
+        return []
+    try:
+        ws = ss.client.open_by_key(log_id).worksheet(SCREEN_TAB)
+        started = time.time()
+        while True:
+            values = sheets_retry(ws.get_all_values)
+            head = [str(h).strip() for h in (values[0] if values else [])]
+            rows = [dict(zip(head, v), _row=i) for i, v in enumerate(values[1:], 2)]
+            today = [r for r in rows if norm_date(r.get('日期')) == date_str]
+            if today or _screen_wait_over(date_str, started):
+                break
+            print(f'  畫面辨識比對　畫面辨識還沒寫入，{SCREEN_POLL_SECONDS} 秒後再看（最多等到 {SCREEN_WAIT_UNTIL}、{SCREEN_WAIT_SECONDS // 60} 分鐘）', flush=True)
+            sleep(SCREEN_POLL_SECONDS)
+        if not today:
+            print('  畫面辨識比對　畫面辨識還沒有結果，不再等，照常往下（11:40 雲端複核會再核對）')
+            note_decision('畫面辨識比對', '沒有結果，略過', date_str)
+            return []
+        plan = screen_crosscheck_plan(today, signals, date_str)
+        if not plan:
+            print(f'  畫面辨識比對　{len(today)} 列裡沒有需要比對的清楚時刻')
+            return []
+        cells = []
+        for row, state, note in plan:
+            cells += [gspread.Cell(row, head.index('狀態') + 1, state), gspread.Cell(row, head.index('處理說明') + 1, note)]
+            print(f'  畫面辨識比對　{state}　{note}')
+            note_decision('畫面辨識比對', state, date_str, note)
+        sheets_retry(ws.update_cells, cells, value_input_option='RAW')
+        return plan
+    except Exception as e:
+        print(f'  畫面辨識比對　沒有完成（{type(e).__name__}: {str(e)[:80]}），不影響分類')
+        return []
+
+
+# ---------------------------------------------------------------- #
 # 分類裁決
 #
 # 2026/10/08 同一份逐字稿跑了 33 輪，只有 13 輪通過人工答案。不是十幾個各自獨立的錯：
@@ -20164,6 +20264,8 @@ def _stage_extract_impl(ss, video, date_str, v2, done_trades, done_holds, on_ste
     signals = align_watch_with_plain_refusal(signals, TX['audit'], final=True)
     # 原稿名稱邊界與同日持股優先；買賣通知之後仍由通知優先流程處理。
     signals = finalize_name_and_owned_watch(signals, str(v1 or ''), date_str)
+    # 2026/12/09：分類定案後和畫面辨識的時間點比對；不一致只提出疑問，不自動加列（見 screen_crosscheck 上方說明）
+    screen_crosscheck(ss, signals, date_str)
     affected = source_record_dates(ss, signals['_source_ids']) | {date_str}
     for k in SIGNAL_CATEGORIES:                      # 後段才列回公開分類的列補上日期與順序，不讓缺欄位停掉整輪
         for i, r in enumerate(signals.get(k, []) or []):

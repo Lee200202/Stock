@@ -31,6 +31,13 @@ jobs:
           APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
         run: python scripts/sheet_capacity_audit.py
+      # 2026/12/09 管理者：備份檔接近上限（950 萬格或 60MB）就自動新增備份檔接手，舊檔保留不刪；沒到不動
+      - name: Backup book capacity check (rotate when near the limit)
+        env:
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: python scripts/backup_archive.py --maintain
       - name: Save aggregate capacity history without cell contents
         run: |
           if git show-ref --verify --quiet refs/remotes/origin/capacity-history; then

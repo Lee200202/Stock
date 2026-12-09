@@ -54,7 +54,7 @@ LABEL = {
 }
 # 依序比對，先中先贏。只看失敗步驟的錯誤紀錄（GitHub 已遮蔽金鑰）。
 PATTERNS = [
-    ('capacity', r'too large to continue editing|above the limit of [\d,]+ cells|檔案太大'),
+    ('capacity', r'too large to continue editing|Document is too large|above the limit of [\d,]+ cells|檔案太大'),  # 12/09 備份檔
     ('config', r'缺少環境變數|缺少 [A-Z_]{4,}|不是服務帳戶金鑰|雲端環境變數未設定|SpreadsheetNotFound|HTTP 40[34]\)|PermissionError|bridge-not-configured|admin-unauthorized|未授權'),
     ('version_lag', r'features 含|確認 features|method-not-allowed|後台 API 還沒更新|部署後重新開 APPS_SCRIPT_URL|build 不符|版本不符'),
     ('gemini_daily_quota', r'每日配額用盡|PerDay|per day|QuotaExhausted|額度都已用完'),

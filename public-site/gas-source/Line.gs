@@ -27,7 +27,7 @@ var LINE_EVENTS_SHEET_ = 'LINE 事件帳本';
 var LINE_OUTBOX_SHEET_ = 'LINE 待送訊息';
 var LINE_LEDGER_SHEET_ = 'LINE 寄送帳本';
 // 欄位與 Setup.gs 的 SHEET_SCHEMA 相同（測試會核對）。內容JSON 放最後一欄：列清單時不讀它。
-var LINE_SUBS_COLS_ = ['使用者ID', '頻道', '好友狀態', '每日總覽', '盤中通知', '同意時間', '同意版本', '建立時間', '更新時間', '最後互動', '測試身分', '管理者模式'];
+var LINE_SUBS_COLS_ = ['使用者ID', '頻道', '好友狀態', '每日總覽', '盤中通知', '同意時間', '同意版本', '建立時間', '更新時間', '最後互動', '測試身分', '管理者模式', '管理者通知狀態'];
 var LINE_EVENTS_COLS_ = ['事件ID', '類型', '使用者', '收到時間', '重送', '處理結果'];
 var LINE_OUTBOX_COLS_ = ['訊息ID', '種類', '日期', '內容版本', '來源', '建立時間', '到期時間', '狀態', '收件人數', '已接受', '失敗', '待送', '備註', '更新時間', '內容JSON'];
 var LINE_LEDGER_COLS_ = ['訊息ID', '日期', '收件者', '狀態', '嘗試次數', '重試金鑰', '最後錯誤', '更新時間', '接受時間', '請求ID'];
@@ -392,6 +392,9 @@ function lineParseText_(raw, uid, noRule) {
   var m;
   if ((m = t.match(/^(?:管理者)?綁定(\d{6})$/))) { return { a: 'bind', code: m[1] }; }
   if (/^(?:說明|使用說明|幫助|help|功能|選單|怎麼用|\?|？)$/i.test(t)) { return { a: 'help' }; }
+  // 2026/12/09 管理者：「暫停通知」「開啟通知」等各種說法；不是管理者時 lineRoute_ 改回一般解析（noRule）
+  var mute = !noRule && typeof lineAdminMuteIntent_ === 'function' ? lineAdminMuteIntent_(t) : '';
+  if (mute) { return { a: 'adminmute', on: mute === 'mute', raw: t, src: String(raw || '') }; }
   // 管理者模式（LineAdmin.gs）：登入只對綁定過的帳號生效
   if (/^(?:管理者|管理員)(?:登入|模式|登錄)$|^(?:登入|進入|切換)(?:管理者|管理員)(?:模式)?$/.test(t)) { return { a: 'adminon' }; }
   if (/^(?:取消|退出|離開|關閉|結束)(?:管理者|管理員)(?:模式)?$|^(?:管理者|管理員)(?:登出|退出)$|^回到使用者(?:模式)?$/.test(t)) { return { a: 'adminoff' }; }
@@ -546,6 +549,16 @@ function lineRoute_(uid, ch, act, deferTouch) {
   // 管理者模式：快速回覆按鈕換成管理者的那一組；管理者指令只對開著管理者模式的綁定帳號生效
   LINE_ADMIN_CTX_ = typeof lineAdminActive_ === 'function' && lineAdminActive_(uid);
   if (LINE_ADMIN_CTX_ && typeof lineAdminMenuEnsure_ === 'function') { lineAdminMenuEnsure_(uid); }
+  if (act.a === 'adminmute') {
+    var me = lineFindSub_(uid, ch);
+    if (!(me && me.tester) || typeof lineAdminMuteReply_ !== 'function') { return lineRoute_(uid, ch, lineParseText_(act.src || act.raw, uid, true), true); }
+    return lineAdminMuteReply_(uid, ch, !!act.on);
+  }
+  // 2026/12/09：管理者暫停通知時不能裁示（裁示的進度與結果都靠通知回報）；要先「開啟通知」
+  if (LINE_ADMIN_CTX_ && typeof lineAdminMutedBlock_ === 'function') {
+    var blocked = lineAdminMutedBlock_(uid, ch, act);
+    if (blocked) { return blocked; }
+  }
   if (LINE_ADMIN_CTX_ && typeof lineAdminQAnswerTyped_ === 'function' && /^(?:outofscope|stock|adminquery|adminfree|adminrule|greeting|thanks)$/.test(act.a || '')) {
     var typedAnswer = lineAdminQAnswerTyped_(uid, act.src || act.raw || act.q || '') ||
       lineAdminQAnswerByText_(uid, act.src || act.raw || act.q || '');   // 2026/11/11：打「1」「維持觀望不碰」也算選了選項
@@ -651,6 +664,11 @@ function lineSubsRead_() {
   var sh = getSheet_(LINE_SUBS_SHEET_), vals = sh.getDataRange().getValues();
   var head = (vals[0] || []).map(function (h) { return String(h).trim(); }), ci = {};
   LINE_SUBS_COLS_.forEach(function (k) { ci[k] = head.indexOf(k); });
+  // 2026/12/09：新欄「管理者通知狀態」（暫停／空白）。舊表沒有這一欄就補表頭（寫入一律照 LINE_SUBS_COLS_ 的位置）
+  var muteAt = LINE_SUBS_COLS_.length - 1;
+  if (ci['管理者通知狀態'] < 0 && !String(head[muteAt] || '').trim() && vals.length) {
+    sh.getRange(1, muteAt + 1).setValue('管理者通知狀態'); ci['管理者通知狀態'] = muteAt;
+  }
   var rows = [];
   for (var i = 1; i < vals.length; i++) {
     var r = vals[i], uid = String(r[ci['使用者ID']] || '').trim();
@@ -659,14 +677,16 @@ function lineSubsRead_() {
     rows.push({ row: i + 1, uid: uid, channel: String(g('頻道') || '').trim(), friend: String(g('好友狀態') || '').trim() || 'follow',
       daily: lineOn_(g('每日總覽')), sms: lineOn_(g('盤中通知')), consentAt: String(g('同意時間') || ''), consentVer: String(g('同意版本') || ''),
       createdAt: String(g('建立時間') || ''), updatedAt: String(g('更新時間') || ''), lastSeen: String(g('最後互動') || ''),
-      tester: String(g('測試身分') || '').trim() === '管理者', adminMode: lineOn_(g('管理者模式')) });
+      tester: String(g('測試身分') || '').trim() === '管理者', adminMode: lineOn_(g('管理者模式')),
+      adminMute: String(g('管理者通知狀態') || '').trim() === '暫停' });
   }
   return { sh: sh, ci: ci, rows: rows };
 }
 function lineSubRowValues_(s) {
   var by = { '使用者ID': s.uid, '頻道': s.channel, '好友狀態': s.friend, '每日總覽': s.daily ? '開啟' : '關閉', '盤中通知': s.sms ? '開啟' : '關閉',
     '同意時間': s.consentAt || '', '同意版本': s.consentVer || '', '建立時間': s.createdAt || '', '更新時間': s.updatedAt || '',
-    '最後互動': s.lastSeen || '', '測試身分': s.tester ? '管理者' : '', '管理者模式': s.tester && s.adminMode ? '開啟' : '' };
+    '最後互動': s.lastSeen || '', '測試身分': s.tester ? '管理者' : '', '管理者模式': s.tester && s.adminMode ? '開啟' : '',
+    '管理者通知狀態': s.tester && s.adminMute ? '暫停' : '' };
   return LINE_SUBS_COLS_.map(function (k) { return by[k]; });
 }
 function lineFindSub_(uid, ch) {
@@ -1660,13 +1680,15 @@ function lineLedgerCreate_(msg, subs) {
 }
 
 /** 收件人快照：好友、這個頻道、這一項開啟；測試模式只送綁定的測試帳號。 */
-function lineRecipients_(kind, mode) {
+function lineRecipients_(kind, mode, msg) {
   var bot = lineBotId_();
   // 測試與正式頻道共用一份試算表時，尚未確認 botUserId 絕不可跨頻道發送。
   if (!bot) { return []; }
   return lineSubsRead_().rows.filter(function (s) {
     // 2026/11/08：admin＝綁定的管理者且開著管理者模式（LineAdmin.gs）
-    return s.friend !== 'blocked' && s.channel === bot && (kind === 'admin' ? s.tester && s.adminMode : kind === 'daily' ? s.daily : lineSmsActive_(s)) && (mode !== 'test' || s.tester);
+    // 2026/12/09 晚（管理者）：暫停通知的管理者不收任何主動推送的管理者訊息，事故通知也不收；只剩使用者端的推送
+    var adminOk = s.tester && s.adminMode && !s.adminMute;
+    return s.friend !== 'blocked' && s.channel === bot && (kind === 'admin' ? adminOk : kind === 'daily' ? s.daily : lineSmsActive_(s)) && (mode !== 'test' || s.tester);
   });
 }
 
@@ -1683,7 +1705,7 @@ function lineRecipientBreakdown_(kind, mode) {
     n.total++;
     if (!bot || s.channel !== bot) { n.otherChannel++; return; }
     if (s.friend === 'blocked') { n.blocked++; return; }
-    if (kind === 'admin' ? !(s.tester && s.adminMode) : kind === 'daily' ? !s.daily : !s.sms) { n.off++; return; }
+    if (kind === 'admin' ? !(s.tester && s.adminMode && !s.adminMute) : kind === 'daily' ? !s.daily : !s.sms) { n.off++; return; }
     if (kind === 'sms' && !lineSmsActive_(s)) { n.needKeyword++; return; }
     if (mode === 'test' && !s.tester) { n.notTester++; return; }
     n.eligible++;
@@ -1697,7 +1719,7 @@ function lineBreakdownText_(kind, mode, n) {
   if (mode === 'off') { parts.push('推送模式是「關閉」'); }
   if (n.otherChannel && !n.noBot) { parts.push('屬於其他 LINE 頻道 ' + n.otherChannel); }
   if (n.blocked) { parts.push('封鎖 ' + n.blocked); }
-  if (n.off) { parts.push('沒開' + (kind === 'admin' ? '管理者模式 ' : kind === 'daily' ? '每日總覽 ' : '盤中通知 ') + n.off); }
+  if (n.off) { parts.push('沒開' + (kind === 'admin' ? '管理者模式或暫停通知 ' : kind === 'daily' ? '每日總覽 ' : '盤中通知 ') + n.off); }
   if (n.needKeyword) { parts.push('用按鈕開啟、還沒輸入「開啟盤中通知」確認 ' + n.needKeyword); }
   if (n.notTester) { parts.push('只送測試帳號，非測試帳號 ' + n.notTester); }
   return '會收到 ' + n.eligible + '／' + n.total + ' 位' + (parts.length ? '；' + parts.join('、') : '');
@@ -1799,7 +1821,7 @@ function lineDeliverOne_(t, msg, mode, ctx) {
     // 若上一棒在「建立逐人帳本」之後被 Apps Script 強制中止，先沿用那份快照。
     // 再建一次會複製收件者與 retry key，造成同一人收到兩則。
     led = lineLedgerFor_(msg.id);
-    var subs = led.rows.length ? [] : lineRecipients_(msg.kind, mode);
+    var subs = led.rows.length ? [] : lineRecipients_(msg.kind, mode, msg);
     if (!led.rows.length && !subs.length) {
       // v87：收件人為零不能只安靜標完成——寫明每一類各幾位，後台推送紀錄與系統狀態都看得到。
       var why = lineBreakdownText_(msg.kind, mode, lineRecipientBreakdown_(msg.kind, mode));

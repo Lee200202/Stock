@@ -46,6 +46,36 @@ def with_retry(call, *args, sleep=time.sleep, waits=(15, 45, 90), **kwargs):
             sleep(waits[i])
 
 
+# 2026/12/09：套用前的獨立備份每次整張複製這幾張表；備份檔被「Document is too large」擋下時，格數只有 466 萬，
+# 卡住的是內容量。這裡只讀、只回報數字（列數、非空格數、字元數、最大一格），不輸出任何內容。
+BACKUP_SOURCES = ('操作紀錄', '會員持股', '每日推播內容', '會員簡訊', '持股追蹤', '逐字稿判讀稽核', '影片清單')
+
+
+def content_weight(rows):
+    """純函式：一張表的值（二維陣列）→ 數字摘要。"""
+    cells = [str(v) for row in rows for v in row if str(v) != '']
+    sizes = [len(c) for c in cells]
+    by_col = {}
+    for row in rows[1:]:
+        for i, v in enumerate(row):
+            by_col[i] = by_col.get(i, 0) + len(str(v))
+    head = rows[0] if rows else []
+    top = sorted(by_col.items(), key=lambda x: -x[1])[:3]
+    return {'rows': len(rows), 'nonEmptyCells': len(cells), 'chars': sum(sizes), 'maxCellChars': max(sizes) if sizes else 0,
+            'utf8Bytes': sum(len(c.encode('utf-8')) for c in cells),
+            'heaviestColumns': [{'column': str(head[i]) if i < len(head) else str(i), 'chars': n} for i, n in top]}
+
+
+def backup_copies(plan):
+    """純函式：備份清理預覽的分頁名稱（備份_<時間>_<原分頁>）→ 每張原分頁有幾份可清的複本。"""
+    import re as _re
+    out = {}
+    for d in plan or []:
+        name = _re.sub(r'^(?:備份|持股備份)_[0-9T:_-]+_', '', str(d.get('name', '')))
+        out[name] = out.get(name, 0) + 1
+    return dict(sorted(out.items(), key=lambda x: -x[1]))
+
+
 def inventory(book):
     meta = book.fetch_sheet_metadata()
     tabs = []
@@ -89,6 +119,10 @@ def main():
         histograms.append({'name': name, 'rowsByDate': dict(sorted(counts.items())[-7:])})
     report['main']['dateColumnReadSeconds'] = round(time.perf_counter() - started, 3)
     report['main']['recentRowCounts'] = histograms
+    present = [t['name'] for t in report['main']['tabs'] if t['name'] in BACKUP_SOURCES]
+    if present:
+        full = with_retry(book.values_batch_get, ["'%s'" % n for n in present])
+        report['main']['backupSourceWeight'] = {n: content_weight(v.get('values', [])) for n, v in zip(present, full.get('valueRanges', []))}
     from google.auth.transport.requests import AuthorizedSession
     drive = AuthorizedSession(client.http_client.auth)
     meta = drive.get('https://www.googleapis.com/drive/v3/files/' + os.environ['SPREADSHEET_ID'],
@@ -108,6 +142,14 @@ def main():
             data = response.json()
             report['backup'] = {k: data.get(k) for k in
                                 ('ok','configured','archived','cells','cellLimit','prunable','prunableCells','oldest')}
+            # 唯讀：清理預覽只列出會清哪些（不刪），用來數每張原分頁在備份檔裡有幾份
+            preview = requests.get(endpoint, params={'action': 'backup-archive', 'key': key, 'op': 'prune-preview',
+                                   'source': os.environ['SPREADSHEET_ID']}, timeout=230)
+            try:
+                plan = preview.json().get('plan') or []
+                report['backup']['prunableCopiesBySource'] = backup_copies(plan)
+            except ValueError:
+                report['backup']['prunableCopiesBySource'] = 'non-json-response'
         except ValueError:
             report['backup'] = {'ok': False, 'reason': 'non-json-response', 'httpStatus': response.status_code}
     report['forecast'] = {'status': 'requires-two-timestamped-inventories',

@@ -214,4 +214,9 @@ except _GErr:
 src = (ROOT / 'scripts/sheet_capacity_audit.py').read_text(encoding='utf-8')
 check('with_retry(client.open_by_key' in src and 'with_retry(book.values_batch_get' in src and 'with_retry(inventory' in src,
       '開主表、讀分頁資訊、讀日期欄都有重試')
+w = audit.content_weight([['日期', '內容'], ['2026/12/09', '甲' * 10], ['2026/12/08', '']])
+check(w['rows'] == 3 and w['chars'] == 2 + 2 + 10 + 10 + 10 and w['maxCellChars'] == 10 and w['utf8Bytes'] == 6 + 6 + 10 + 30 + 10, f'內容量摘要：{w}')
+check(w['heaviestColumns'][:2] == [{'column': '日期', 'chars': 20}, {'column': '內容', 'chars': 10}], '最重的欄')
+check(audit.backup_copies([{'name': '備份_20261201T120000_每日推播內容'}, {'name': '備份_20261202T120000_每日推播內容'},
+                           {'name': '持股備份_20261203_操作紀錄'}]) == {'每日推播內容': 2, '操作紀錄': 1}, '依原分頁數複本')
 print(f'自主事故處理：分類、決策、上限、守門、事故卡 {ok} 項通過')

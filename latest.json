@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-09T09:21:02.841968+00:00",
+  "at": "2026-12-09T09:29:49.151511+00:00",
   "main": {
     "allocatedCells": 6831584,
     "publishedCellLimit": 20000000,
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.192,
+    "dateColumnReadSeconds": 1.096,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -484,31 +484,31 @@
   "backup": {
     "ok": true,
     "configured": true,
-    "archived": 9,
-    "cells": 308384,
+    "archived": 0,
+    "cells": 26000,
     "cellLimit": 10000000,
-    "bytes": 59025209,
+    "bytes": 0,
     "byteLimit": 100000000,
     "rotateBytes": 60000000,
     "rotateCells": 9500000,
     "prunable": 0,
     "prunableCells": 0,
-    "oldest": "2026/12/09",
+    "oldest": "",
     "prunableCopiesBySource": {}
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.9779,
+      "sampleDays": 1.9839,
       "netGrowthCells": 48860,
-      "cellsPerDay": 24703.57,
-      "daysToProjectRotationThreshold": 128.26,
-      "daysToPublishedCellLimit": 533.06,
+      "cellsPerDay": 24627.72,
+      "daysToProjectRotationThreshold": 128.65,
+      "daysToPublishedCellLimit": 534.7,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.9779,
-      "netGrowthCells": -4189462,
-      "cellsPerDay": -2118187.7,
+      "sampleDays": 1.9839,
+      "netGrowthCells": -4471846,
+      "cellsPerDay": -2254018.65,
       "daysToProjectRotationThreshold": null,
       "daysToPublishedCellLimit": null,
       "status": "insufficient-positive-daily-history"

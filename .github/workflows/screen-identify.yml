@@ -59,7 +59,7 @@ permissions:
 jobs:
   identify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 50   # 2026/12/09：和聽打同時開跑時最多先等回放 30 分鐘
     steps:
       - uses: actions/checkout@v5
       - name: 工作日期
@@ -93,6 +93,8 @@ jobs:
         env:
           WORK_COMPLETION_KIND: screen
           SCREEN_SOURCE: ${{ inputs.source }}
+          # 2026/12/09：自動派發但沒帶來源＝和聽打同時開跑，回放還沒就緒就每 2 分鐘再看，最多 30 分鐘
+          SCREEN_WAIT_READY: ${{ inputs.automatic && inputs.source == '' && '1800' || '0' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
@@ -165,7 +167,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: 失敗後延遲接續，成功不再派發
-        if: failure() && !cancelled() && inputs.automatic && !inputs.check_only && inputs.dry_run != 'true'
+        if: failure() && !cancelled() && inputs.automatic && inputs.source != '' && !inputs.check_only && inputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_DATE: ${{ inputs.date }}

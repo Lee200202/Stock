@@ -98,6 +98,30 @@ def dispatch_screen(kind, day):
     print('Dispatched screen identification for ready source')
 
 
+def early_screen_plan(runs, day):
+    """純函式（2026/12/09 管理者：畫面辨識和聽打同時開跑）：今天要不要提早派發畫面辨識。
+    已有排隊或執行中的畫面辨識、或今天已有一次成功的，就不派。"""
+    prefix = f"直播畫面辨識 {day_key(day).replace('-', '/')} "
+    if any(r.get('status') != 'completed' for r in runs):
+        return 'Screen work already queued or running'
+    if any(str(r.get('display_title') or '').startswith(prefix) and r.get('conclusion') == 'success' for r in runs):
+        return 'Screen work already ran today'
+    return ''
+
+
+def dispatch_screen_early(day):
+    """聽打一開跑就派發畫面辨識（不帶來源）；畫面辨識自己等回放就緒（最多 30 分鐘），原稿完成後的派發仍是後備。"""
+    skip = early_screen_plan(screen_runs(), day)
+    if skip:
+        print(skip)
+        return
+    repo = os.environ['GITHUB_REPOSITORY']
+    body = {'ref': 'main', 'inputs': {'date': day_key(day).replace('-', '/'), 'source': '', 'automatic': 'true', 'attempt': '1'}}
+    subprocess.run(['gh', 'api', f'repos/{repo}/actions/workflows/screen-identify.yml/dispatches',
+                    '--method', 'POST', '--input', '-'], input=json.dumps(body).encode(), check=True)
+    print('Dispatched screen identification alongside the transcript (waits for the replay itself)')
+
+
 def retry_screen(day, source, attempt):
     if not source or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', source):
         raise ValueError('Retry needs the original ready source')
@@ -126,7 +150,7 @@ def retry_screen(day, source, attempt):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('mode', choices=('date', 'check', 'dispatch-screen', 'retry-screen'))
+    p.add_argument('mode', choices=('date', 'check', 'dispatch-screen', 'dispatch-screen-early', 'retry-screen'))
     p.add_argument('kind', nargs='?', choices=KINDS)
     p.add_argument('--date', default='')
     p.add_argument('--source', default='')
@@ -140,6 +164,8 @@ def main():
         output(complete=bool(done), source=(done or {}).get('source', ''))
         print('Already complete; initialization and model steps can be skipped' if done
               else 'No valid completion receipt; check the authoritative source')
+    elif a.mode == 'dispatch-screen-early':
+        dispatch_screen_early(day)
     elif a.mode == 'dispatch-screen':
         dispatch_screen(a.kind, day)
     else:

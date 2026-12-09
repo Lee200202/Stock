@@ -361,6 +361,8 @@ jobs:
           SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
           YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID || vars.YOUTUBE_CHANNEL_ID }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          # 2026/12/09：分類定案後和畫面辨識（複核紀錄「畫面辨識」）比對；只讀那一分頁並寫回比對狀態
+          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID }}
           BACKFILL: ${{ github.event.inputs.backfill }}
           FINAL_ATTEMPT: ${{ github.event.inputs.final }}
           REPAIR_CODES: ${{ github.event.inputs.repair_codes }}

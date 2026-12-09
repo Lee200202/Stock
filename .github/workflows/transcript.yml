@@ -160,6 +160,15 @@ jobs:
           key: transcript-segments-v45-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: transcript-segments-v45-
 
+      # 2026/12/09 管理者：畫面辨識和聽打同時開跑（以前要等原稿完成才派發，分類裁決常常等不到）。
+      # 畫面辨識自己等回放就緒；這一步失敗不影響聽打，原稿完成後的派發仍是後備。
+      - name: 畫面辨識同時開跑
+        if: (github.event_name == 'schedule' || inputs.mode == 'auto' || inputs.mode == '') && (github.event_name != 'schedule' || steps.calendar.outputs.run == 'true') && steps.completion.outputs.complete != 'true' && inputs.date == ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python pipeline/work_completion.py dispatch-screen-early
+
       - name: 執行
         if: (github.event_name != 'schedule' || steps.calendar.outputs.run == 'true') && steps.completion.outputs.complete != 'true'
         env:

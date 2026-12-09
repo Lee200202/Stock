@@ -59,6 +59,28 @@ class Completion(unittest.TestCase):
         body=json.loads(run.call_args.kwargs['input'])
         self.assertEqual(body,{'ref':'main','inputs':{'date':'2026/11/26','source':'PUBLIC_VIDEO','automatic':'true','attempt':'1'}})
 
+    def test_early_dispatch_alongside_transcript_once_per_day(self):
+        # 2026/12/09 管理者：畫面辨識和聽打同時開跑；不帶來源，畫面辨識自己等回放
+        day = '2026/12/09'
+        self.assertEqual(c.early_screen_plan([], day), '')
+        self.assertIn('running', c.early_screen_plan([{'status': 'queued'}], day))
+        done = {'status': 'completed', 'conclusion': 'success', 'display_title': '直播畫面辨識 2026/12/09  第1次'}
+        self.assertIn('already ran', c.early_screen_plan([done], day))
+        failed = dict(done, conclusion='failure')
+        other = dict(done, display_title='直播畫面辨識 2026/12/08 X 第1次')
+        self.assertEqual(c.early_screen_plan([failed, other], day), '')
+        with patch.object(c.subprocess, 'run', side_effect=[SimpleNamespace(stdout=b'{"workflow_runs":[]}'), SimpleNamespace()]) as run:
+            c.dispatch_screen_early(day)
+        body = json.loads(run.call_args.kwargs['input'])
+        self.assertEqual(body, {'ref': 'main', 'inputs': {'date': day, 'source': '', 'automatic': 'true', 'attempt': '1'}})
+
+    def test_early_dispatch_wired_into_transcript_and_screen_waits(self):
+        tx = (ROOT/'.github/workflows/transcript.yml').read_text(encoding='utf-8')
+        self.assertLess(tx.index('dispatch-screen-early'), tx.index('      - name: 執行\n'))
+        wf = (ROOT/'.github/workflows/screen-identify.yml').read_text(encoding='utf-8')
+        self.assertIn("SCREEN_WAIT_READY: ${{ inputs.automatic && inputs.source == '' && '1800' || '0' }}", wf)
+        self.assertIn("inputs.automatic && inputs.source != ''", wf)
+
     def test_failure_waits_then_retries_without_restarting_completed_work(self):
         with patch.object(c.time,'sleep') as sleep,patch.object(c,'screen_runs',return_value=[]), \
              patch.object(c.subprocess,'run') as run:

@@ -129,7 +129,16 @@ def main():
         return 0
     # 2026/12/03 管理者：直播中斷重開會有兩支以上影片。逐字稿要每一支都聽打完才接成一份寫入（取稿流程），
     # 畫面辨識也等每一支都回放就緒才開始，逐支讀完後一次寫入；每一列記是哪一支影片、那一支影片從頭算的時間。
-    videos = tx.find_videos(target, require_details=True)
+    # 2026/12/09 管理者：和聽打同時開跑。回放還沒就緒（或還找不到影片）就每 2 分鐘再看，最多 SCREEN_WAIT_READY 秒；
+    # 期限到了照原本的規則結束，原稿完成後的派發仍會再叫一次。
+    wait_ready, waited_from = int(os.environ.get('SCREEN_WAIT_READY', '0') or 0), time.time()
+    while True:
+        videos = tx.find_videos(target, require_details=True)
+        now_tp = datetime.now(tx.TAIPEI)
+        if (videos and all(v.is_ready(now_tp) for v in videos)) or time.time() - waited_from + 120 > wait_ready:
+            break
+        print(f'{day} 回放還沒就緒（和聽打同時開跑），2 分鐘後再看；最多再等 {int(wait_ready - (time.time() - waited_from)) // 60} 分鐘', flush=True)
+        time.sleep(120)
     if not videos:
         print(f'{day} 找不到當天的直播影片；不辨識')
         return 75 if expected_source else 0

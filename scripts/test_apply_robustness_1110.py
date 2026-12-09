@@ -226,6 +226,40 @@ class ReceiptsAndMarks(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, '權限不足'):
                 backup_archive.archive_request(pl, 'snapshot', ['a'])
 
+    def test_backup_retries_when_google_says_too_large(self):
+        # 2026/12/09：舊備份檔被 Google 以檔案太大擋下；Apps Script 會換新檔重做，這裡只要再試一次
+        answers = iter([{'ok': False, 'error': "Couldn't save document with id X: Document is too large."},
+                        {'ok': True, 'sourceId': 'B', 'verified': ['a']}])
+        resp = mock.Mock()
+        resp.json.side_effect = lambda: next(answers)
+        pl = mock.Mock(APPS_SCRIPT_URL='u', ADMIN_KEY='k', SPREADSHEET_ID='B')
+        with mock.patch.object(backup_archive.requests, 'get', return_value=resp),                 mock.patch.object(backup_archive, 'sleep'):
+            self.assertTrue(backup_archive.archive_request(pl, 'snapshot', ['a'])['ok'])
+
+    def test_big_tables_back_up_only_that_day(self):
+        req = backup_archive.snapshot_request(('逐字稿判讀稽核', '每日推播內容'), '2026/12/09')
+        self.assertEqual(req, [{'name': '逐字稿判讀稽核', 'day': '2026/12/09'}, '每日推播內容'])
+        with self.assertRaisesRegex(RuntimeError, '帶日期'):
+            backup_archive.snapshot_request(['影片清單'])
+        self.assertEqual(backup_archive.snapshot_request(['操作紀錄']), ['操作紀錄'])
+
+    def test_old_exec_falls_back_to_full_copy_and_skips_maintain(self):
+        sent = []
+
+        def fake(pl, op, names=()):
+            sent.append((op, names))
+            if op == 'maintain':
+                raise RuntimeError('不支援的備份操作')
+            if any(isinstance(n, dict) for n in names):
+                raise RuntimeError('備份分頁不在允許範圍')
+            return {'sourceId': 'B', 'verified': [{'name': n} for n in names]}
+        pl = mock.Mock()
+        book = mock.Mock(id='B')
+        with mock.patch.object(backup_archive, 'archive_request', side_effect=fake):
+            backup_archive.backup_tables(pl, book, ['影片清單'], day='2026/12/09')
+            self.assertIsNone(backup_archive.maintain(pl))
+        self.assertEqual(sent[1], ('snapshot', ['影片清單']))
+
 
 class WorkflowSkipUsesReceipts(unittest.TestCase):
     """11/10：第三輪通知理由計畫失敗，第四、五輪卻因「這次沒改到」而跳過。現在有收據才跳過。"""

@@ -24,7 +24,7 @@ def main():
     ledgers=[w for w in ss.worksheets() if w.title in ('寄送帳本','LINE 寄送帳本')]
     digest=lambda v:hashlib.sha256(json.dumps(v,ensure_ascii=False).encode()).hexdigest()
     before=delivery_snapshot(ss,day,pl._daily_article_status)  # 2026/11/13：只核對當天整理信有沒有重寄
-    backup_tables(pl,ss,['影片清單'])
+    backup_tables(pl,ss,['影片清單'],day=day)
     _,current=pl.select_transcript_row(pl.sheets_retry(ws.get_all_records),'',day)
     if str(current.get('原始逐字稿內容') or '')!=str(row.get('原始逐字稿內容') or '') or str(current.get('修飾後逐字稿內容') or '')!=str(row.get('修飾後逐字稿內容') or ''):
         raise SystemExit('校對期間來源或修飾稿改變；沒有寫入')

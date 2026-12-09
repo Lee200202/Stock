@@ -31,6 +31,7 @@ cases = {
     'assess-json-1 連續 HTTP 503\nRuntimeError: Gemini 連續重試失敗（assess-json-1）：HTTP 503': 'gemini_overload',
     'RateLimited: Gemini 每日配額用盡（polish）：HTTP 429 PerDay': 'gemini_daily_quota',
     'APIError: [400]: This document is too large to continue editing.': 'capacity',
+    "RuntimeError: Couldn't save document with id X: Document is too large.": 'capacity',
     '部署後重新開 APPS_SCRIPT_URL?action=ping，確認 features 含 dailyk-safe-chunks。': 'version_lag',
     'SystemExit: 缺少環境變數 SPREADSHEET_ID，請到 GitHub Secrets 或 Variables 補上。': 'config',
     'requests.exceptions.ConnectionError: Max retries exceeded with url': 'network',

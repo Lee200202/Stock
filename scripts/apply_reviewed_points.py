@@ -78,7 +78,7 @@ def main():
     rows_before = {n: book.worksheet(n).get_all_values() for n in ('操作紀錄', '會員持股')}
     sent = pl._daily_article_status(book, day)
     stamp = datetime.now(pl.TAIPEI).strftime('%m%d_%H%M%S')
-    backup_tables(pl,book,('逐字稿判讀稽核','每日推播內容'))
+    backup_tables(pl,book,('逐字稿判讀稽核','每日推播內容'),day=day)
     fresh = {}
     latest, _ = pl.existing_transcript(book, source['video_id'], day, snapshot=fresh)
     if hashlib.sha256(latest.encode()).hexdigest() != reviewed['sha256']:

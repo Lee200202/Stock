@@ -141,7 +141,7 @@ def main():
         try:
             data = response.json()
             report['backup'] = {k: data.get(k) for k in
-                                ('ok','configured','archived','cells','cellLimit','prunable','prunableCells','oldest')}
+                                ('ok','configured','archived','cells','cellLimit','bytes','byteLimit','rotateBytes','rotateCells','prunable','prunableCells','oldest')}
             # 唯讀：清理預覽只列出會清哪些（不刪），用來數每張原分頁在備份檔裡有幾份
             preview = requests.get(endpoint, params={'action': 'backup-archive', 'key': key, 'op': 'prune-preview',
                                    'source': os.environ['SPREADSHEET_ID']}, timeout=230)

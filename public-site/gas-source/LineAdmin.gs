@@ -35,6 +35,65 @@ function lineAdminUids_(force) {
   cache.put('line_admin_uids', uids.join(','), 600);
   return uids;
 }
+/** 2026/12/09：會收管理者通知的管理者（開著管理者模式、沒有暫停通知）。推播前的「有沒有管理者」都看這一支。 */
+function lineAdminPushUids_() {
+  var all = lineAdminUids_();
+  if (!all.length) { return all; }
+  var cache = CacheService.getScriptCache(), hit = cache.get('line_admin_muted'), muted;
+  if (hit !== null) { muted = hit ? hit.split(',') : []; }
+  else {
+    try { muted = lineSubsRead_().rows.filter(function (s) { return s.tester && s.adminMute; }).map(function (s) { return s.uid; }); } catch (e) { muted = []; }
+    cache.put('line_admin_muted', muted.join(','), 600);
+  }
+  return all.filter(function (u) { return muted.indexOf(u) < 0; });
+}
+/* ---------------- 管理者暫停通知（2026/12/09 管理者） ----------------
+   兩位管理者時，每日稽核卡、待裁示、問題、裁示進度兩人都收，訊息量很快到 LINE 月額度。管理者可以說「暫停通知」：
+   身分仍是管理者（可以查今日稽核、待裁示），但不收管理者通知；事故通知照常。使用者端的每日整理照常收。
+   暫停時不能裁示（進度與結果靠通知回報），要先「開啟通知」。兩位都暫停時，待裁示與問題留在複核紀錄，
+   誰先開啟通知就在回覆裡一起送出。後台訂閱者與這裡的回覆都寫「管理者暫停通知」。 */
+var LINE_ADMIN_MUTE_LABEL_ = '管理者暫停通知';
+/** 純函式：一句話是不是要暫停（mute）或開啟（unmute）管理者通知；講到每日、盤中、訂閱的是使用者端設定，不算。 */
+function lineAdminMuteIntent_(text) {
+  var t = String(text || '').replace(/\s+/g, '');
+  if (!t || t.length > 30 || /盤中|每日|總覽|整理|簡訊|訂閱|退訂/.test(t)) { return ''; }
+  if (!/通知|推播|推送|提醒|訊息|靜音/.test(t)) { return ''; }
+  if (/(?:取消|解除|不要|別)(?:暫停|靜音)/.test(t)) { return 'unmute'; }
+  var off = /關閉|關掉|關了|暫停|停止|停掉|先停|不要|別再|不用|不想|取消|靜音|安靜|太多|少傳|先不/.test(t);
+  var on = /開啟|打開|開回|恢復|重新開|繼續|重啟|再開|要收|收回來/.test(t);
+  if (off && !on) { return 'mute'; }
+  if (on && !off) { return 'unmute'; }
+  return '';
+}
+function lineAdminMuted_(uid, ch) {
+  var s = lineFindSub_(uid, ch);
+  return !!(s && s.tester && s.adminMute);
+}
+function lineAdminMuteReply_(uid, ch, mute) {
+  var s = lineUpsertSub_(uid, ch, function (x) { if (x.tester) { x.adminMute = !!mute; } x.lastSeen = lineNow_(); }).sub;
+  CacheService.getScriptCache().remove('line_admin_muted');
+  lineAdminUids_(true);
+  if (mute) {
+    return [lineText_('已改為「' + LINE_ADMIN_MUTE_LABEL_ + '」。你仍是管理者，可以查今日稽核、待裁示；' +
+      '不會再收到每日稽核卡、待裁示、管理者問題與裁示進度，事故通知照常。使用者端的每日整理照常收到。' +
+      '要裁示或恢復，輸入「開啟通知」。')];
+  }
+  var out = [lineText_('已開啟管理者通知，之後的每日稽核卡、待裁示與問題會照常推給你，也可以裁示了。' +
+    (s.adminMode ? '' : '（目前是使用者模式；輸入「管理者登入」才會收到。）'))];
+  // 暫停期間（尤其兩位都暫停時）留下的待裁示與問題，在這則回覆裡一起送（回覆不佔推播額度）
+  try {
+    // 待回答的問題＋最近一次複核的待裁示（今天沒有複核就看最近一次）
+    var pending = typeof lineAdminPendingReply_ === 'function' ? lineAdminPendingReply_('') : [];
+    (pending || []).forEach(function (m) { if (m && m.type === 'flex') { out.push(m); } });
+  } catch (e) { Logger.log('開啟通知後補送待處理失敗：' + e); }
+  return out.slice(0, 5);
+}
+/** 暫停通知時擋下裁示類的動作（查詢照常）；沒擋回 null。 */
+function lineAdminMutedBlock_(uid, ch, act) {
+  if (!/^(?:adminrule|adminfree|rulepick|ruleok|qpick|qcustom|chatok|chatsend)$/.test(String(act && act.a || ''))) { return null; }
+  if (!lineAdminMuted_(uid, ch)) { return null; }
+  return [lineText_('你目前是「' + LINE_ADMIN_MUTE_LABEL_ + '」，裁示要先開啟通知（進度與結果靠通知回報）。輸入「開啟通知」後再送一次。')];
+}
 function lineAdminActive_(uid) {
   try { return !!uid && lineAdminUids_().indexOf(uid) >= 0; } catch (e) { return false; }
 }
@@ -969,7 +1028,7 @@ function lineAdminVerifyTick_() {
   if (props.getProperty('LINE_ADMIN_VERIFY_SENT') === LINE_ADMIN_VERIFY_BUILD_) { return 'sent'; }
   var hhmm = Number(Utilities.formatDate(new Date(), 'Asia/Taipei', 'HHmm'));
   if (hhmm < 800 || hhmm > 2330) { return 'window'; }
-  if (!lineAdminUids_().length) { return 'no-admin'; }
+  if (!lineAdminPushUids_().length) { return 'no-admin'; }
   var q = lineQueue_({ id: 'admin-verify|' + LINE_ADMIN_VERIFY_BUILD_, kind: 'admin', date: todayStr_(), source: '管理者裁示驗收卡',
     expiresAt: Date.now() + 12 * 3600 * 1000, messages: [lineAdminVerifyFlex_()] });
   props.setProperty('LINE_ADMIN_VERIFY_SENT', LINE_ADMIN_VERIFY_BUILD_);
@@ -1108,7 +1167,7 @@ function lineAdminQuestionMark_(qid, answer, rulingId) {
 function lineAdminQuestionTick_() {
   var hhmm = Number(Utilities.formatDate(new Date(), 'Asia/Taipei', 'HHmm'));
   if (hhmm < 800 || hhmm > 2330) { return 'window'; }
-  if (!lineAdminUids_().length) { return 'no-admin'; }
+  if (!lineAdminPushUids_().length) { return 'no-admin'; }   // 全部暫停：題目維持未推送，誰先開啟通知就補送
   var book = lineAdminBook_(), sh = book && book.getSheetByName(LINE_ADMIN_Q_TAB_);
   if (!sh) { return 'no-tab'; }
   var fresh = lineAdminReadTab_(book, LINE_ADMIN_Q_TAB_, '').filter(function (r) { return r['問題ID'] && r['狀態'] === '待回答' && !String(r['LINE推送'] || '').trim(); });
@@ -1451,7 +1510,7 @@ function lineAdminIncidentFlex_(c) {
 
 /** 五分鐘排程：「管理者通知」待推送的列推到管理者 LINE（每列一次）。 */
 function lineAdminNoticeTick_() {
-  if (!lineAdminUids_().length) { return 'no-admin'; }
+  if (!lineAdminUids_().length) { return 'no-admin'; }   // 事故通知暫停的管理者也收，所以這裡看全部管理者
   var book = lineAdminBook_(), sh = book && book.getSheetByName(LINE_ADMIN_NOTICE_TAB_);
   if (!sh) { return 'no-tab'; }
   var fresh = lineAdminReadTab_(book, LINE_ADMIN_NOTICE_TAB_, '').filter(function (r) {
@@ -1464,7 +1523,7 @@ function lineAdminNoticeTick_() {
     var card = null;
     try { card = JSON.parse(String(r['內容'] || '{}')); } catch (e) { card = null; }
     if (!card || (card.type !== 'weekly' && card.type !== 'incident')) { sh.getRange(r._row, colState).setValue('格式不明'); return; }
-    var q = lineQueue_({ id: 'admin-notice|' + r['通知ID'], kind: 'admin', date: todayStr_(), source: '管理者通知 ' + r['通知ID'],
+    var q = lineQueue_({ id: (card.type === 'incident' ? 'admin-incident|' : 'admin-notice|') + r['通知ID'], kind: 'admin', date: todayStr_(), source: '管理者通知 ' + r['通知ID'],
       expiresAt: Date.now() + 48 * 3600 * 1000, messages: [card.type === 'incident' ? lineAdminIncidentFlex_(card) : lineAdminWeeklyFlex_(card)] });
     sh.getRange(r._row, colPush).setValue(lineNow_());
     sh.getRange(r._row, colState).setValue('已推送');
@@ -1493,7 +1552,7 @@ function lineAdminReviewTick_() {
   if (typeof whyClosed_ === 'function' && whyClosed_(new Date())) { return 'closed'; }
   var hhmm = Number(Utilities.formatDate(new Date(), 'Asia/Taipei', 'HHmm'));
   if (hhmm < 1130 || hhmm > 1800) { return 'window'; }
-  if (!lineAdminUids_().length) { return 'no-admin'; }
+  if (!lineAdminPushUids_().length) { return 'no-admin'; }   // 全部暫停：不記今天已送；開啟通知的回覆會帶待裁示
   var data = lineAdminReviewData_(today, false);
   if (!data) { return 'no-review'; }
   var st = String(data.summary['狀態'] || '').trim();

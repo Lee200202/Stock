@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-09T09:29:49.151511+00:00",
+  "at": "2026-12-09T12:50:32.039465+00:00",
   "main": {
-    "allocatedCells": 6831584,
+    "allocatedCells": 6831532,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 3168416,
-    "publishedCellUtilization": 0.341579,
+    "remainingCellsToProjectThreshold": 3168468,
+    "publishedCellUtilization": 0.341577,
     "tabs": [
       {
         "name": "小時K",
@@ -27,9 +27,9 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 22204,
+        "rows": 22210,
         "columns": 26,
-        "cells": 577304
+        "cells": 577460
       },
       {
         "name": "股票對照表",
@@ -249,9 +249,9 @@
       },
       {
         "name": "LINE 事件帳本",
-        "rows": 803,
+        "rows": 795,
         "columns": 26,
-        "cells": 20878
+        "cells": 20670
       },
       {
         "name": "個股產業",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.096,
+    "dateColumnReadSeconds": 1.228,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -323,7 +323,7 @@
           "2026-12-06": 165,
           "2026-12-07": 76,
           "2026-12-08": 32,
-          "2026-12-09": 56
+          "2026-12-09": 62
         }
       }
     ],
@@ -498,17 +498,17 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.9839,
-      "netGrowthCells": 48860,
-      "cellsPerDay": 24627.72,
-      "daysToProjectRotationThreshold": 128.65,
-      "daysToPublishedCellLimit": 534.7,
+      "sampleDays": 2.1233,
+      "netGrowthCells": 48808,
+      "cellsPerDay": 22986.55,
+      "daysToProjectRotationThreshold": 137.84,
+      "daysToPublishedCellLimit": 572.88,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.9839,
+      "sampleDays": 2.1233,
       "netGrowthCells": -4471846,
-      "cellsPerDay": -2254018.65,
+      "cellsPerDay": -2106054.29,
       "daysToProjectRotationThreshold": null,
       "daysToPublishedCellLimit": null,
       "status": "insufficient-positive-daily-history"

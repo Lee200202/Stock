@@ -49,7 +49,8 @@ function lineAdminPushUids_() {
 }
 /* ---------------- 管理者暫停通知（2026/12/09 管理者） ----------------
    兩位管理者時，每日稽核卡、待裁示、問題、裁示進度兩人都收，訊息量很快到 LINE 月額度。管理者可以說「暫停通知」：
-   身分仍是管理者（可以查今日稽核、待裁示），但不收管理者通知；事故通知照常。使用者端的每日整理照常收。
+   身分仍是管理者（選單六個功能按了照常回覆），但不收任何主動推送的管理者訊息（事故通知、換卷通知也不收，12/09 晚管理者），
+   和一般使用者一樣只收使用者端的每日整理。
    暫停時不能裁示（進度與結果靠通知回報），要先「開啟通知」。兩位都暫停時，待裁示與問題留在複核紀錄，
    誰先開啟通知就在回覆裡一起送出。後台訂閱者與這裡的回覆都寫「管理者暫停通知」。 */
 var LINE_ADMIN_MUTE_LABEL_ = '管理者暫停通知';
@@ -75,7 +76,7 @@ function lineAdminMuteReply_(uid, ch, mute) {
   lineAdminUids_(true);
   if (mute) {
     return [lineText_('已改為「' + LINE_ADMIN_MUTE_LABEL_ + '」。你仍是管理者，可以查今日稽核、待裁示；' +
-      '不會再收到每日稽核卡、待裁示、管理者問題與裁示進度，事故通知照常。使用者端的每日整理照常收到。' +
+      '不會再收到任何主動推送的管理者訊息（每日稽核卡、待裁示、管理者問題、裁示進度、事故通知）；選單功能按了照常回覆。使用者端的每日整理照常收到。' +
       '要裁示或恢復，輸入「開啟通知」。')];
   }
   var out = [lineText_('已開啟管理者通知，之後的每日稽核卡、待裁示與問題會照常推給你，也可以裁示了。' +
@@ -1510,7 +1511,7 @@ function lineAdminIncidentFlex_(c) {
 
 /** 五分鐘排程：「管理者通知」待推送的列推到管理者 LINE（每列一次）。 */
 function lineAdminNoticeTick_() {
-  if (!lineAdminUids_().length) { return 'no-admin'; }   // 事故通知暫停的管理者也收，所以這裡看全部管理者
+  if (!lineAdminPushUids_().length) { return 'no-admin'; }   // 全部暫停：通知維持待推送，誰先開啟通知就補送
   var book = lineAdminBook_(), sh = book && book.getSheetByName(LINE_ADMIN_NOTICE_TAB_);
   if (!sh) { return 'no-tab'; }
   var fresh = lineAdminReadTab_(book, LINE_ADMIN_NOTICE_TAB_, '').filter(function (r) {

@@ -331,7 +331,9 @@ function mainVolumeDigest_(rows) {
 function mainVolumeAlert_(text) {
   try {
     if (typeof lineAdminUids_ !== 'function' || typeof lineApi_ !== 'function') { return; }
-    lineAdminUids_(true).forEach(function (uid) {
+    lineAdminUids_(true);
+    // 2026/12/09：暫停通知的管理者不收（系統狀態分頁照樣留紀錄）
+    (typeof lineAdminPushUids_ === 'function' ? lineAdminPushUids_() : lineAdminUids_()).forEach(function (uid) {
       lineApi_('post', '/v2/bot/message/push', { to: uid, messages: [{ type: 'text', text: text }] }, { retryKey: Utilities.getUuid() });
     });
   } catch (e) { Logger.log('分卷通知送不出去：' + e); }

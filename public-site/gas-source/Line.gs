@@ -1686,8 +1686,8 @@ function lineRecipients_(kind, mode, msg) {
   if (!bot) { return []; }
   return lineSubsRead_().rows.filter(function (s) {
     // 2026/11/08：admin＝綁定的管理者且開著管理者模式（LineAdmin.gs）
-    // 2026/12/09：管理者暫停通知 → 不收管理者通知；事故通知（admin-incident|）照常
-    var adminOk = s.tester && s.adminMode && (!s.adminMute || /^admin-incident\|/.test(String(msg && msg.id || '')));
+    // 2026/12/09 晚（管理者）：暫停通知的管理者不收任何主動推送的管理者訊息，事故通知也不收；只剩使用者端的推送
+    var adminOk = s.tester && s.adminMode && !s.adminMute;
     return s.friend !== 'blocked' && s.channel === bot && (kind === 'admin' ? adminOk : kind === 'daily' ? s.daily : lineSmsActive_(s)) && (mode !== 'test' || s.tester);
   });
 }

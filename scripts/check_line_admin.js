@@ -903,9 +903,9 @@ console.log('11/12 畫面辨識卡：顏色依狀態、摘要一句、裁示鈕�
   assert.equal(people[0].adminMute, true);
   assert.equal(people[0].tester && people[0].adminMode, true);
   assert.equal(ctx.lineSubRowValues_(people[0]).slice(-1)[0], '暫停');
-  // 收件人：一般管理者通知不送暫停的人；事故通知照送；每日整理照送
+  // 收件人：一般管理者通知不送暫停的人；事故通知也不送（12/09 晚管理者）；每日整理照送
   assert.deepEqual([...ctx.lineRecipients_('admin', 'on', { id: 'admin|2026/12/09' }).map(s => s.uid)], ['Ub']);
-  assert.deepEqual(ctx.lineRecipients_('admin', 'on', { id: 'admin-incident|N1' }).map(s => s.uid), ['Ua', 'Ub']);
+  assert.deepEqual([...ctx.lineRecipients_('admin', 'on', { id: 'admin-incident|N1' }).map(s => s.uid)], ['Ub']);   // 12/09 晚：事故通知也不送暫停的管理者
   assert.deepEqual(ctx.lineRecipients_('daily', 'on').map(s => s.uid), ['Ua', 'Ub', 'Uu']);
   assert.deepEqual([...ctx.lineAdminPushUids_()], ['Ub']);
   assert.match(ctx.lineBreakdownText_('admin', 'on', ctx.lineRecipientBreakdown_('admin', 'on')), /暫停通知 2/);
@@ -931,4 +931,23 @@ console.log('11/12 畫面辨識卡：顏色依狀態、摘要一句、裁示鈕�
   Object.assign(ctx, { lineSubsRead_: saved.read, lineFindSub_: saved.find, lineUpsertSub_: saved.upsert, lineAdminPendingReply_: saved.pending, lineAdminUids_: saved.uids, lineAdminActive_: savedActive });
   cacheStore.clear();
 })();
-console.log('12/09 管理者暫停通知：各種說法、暫停／開啟、收件人（事故照送）、暫停不能裁示、全部暫停時補送通過');
+console.log('12/09 管理者暫停通知：各種說法、暫停／開啟、收件人（事故也不送）、暫停不能裁示、全部暫停時補送通過');
+
+// ---- 2026/12/09 晚：換卷通知也不送暫停的管理者 ----
+(() => {
+  vm.runInContext(fs.readFileSync(path.join(dir, 'Mainvolume.gs'), 'utf8'), ctx, { filename: 'Mainvolume.gs' });
+  const people = [{ uid: 'Ua', channel: 'bot', friend: 'follow', tester: true, adminMode: true, adminMute: true },
+                  { uid: 'Ub', channel: 'bot', friend: 'follow', tester: true, adminMode: true, adminMute: false }];
+  const saved = { read: ctx.lineSubsRead_, uids: ctx.lineAdminUids_, api: ctx.lineApi_ };
+  const sentTo = [];
+  ctx.lineSubsRead_ = () => ({ rows: people });
+  ctx.lineAdminUids_ = () => people.map(s => s.uid);
+  ctx.lineApi_ = (m, p, body) => { sentTo.push(body.to); return { code: 200 }; };
+  cacheStore.clear();
+  const savedU = ctx.Utilities; ctx.Utilities = Object.assign({}, savedU, { getUuid: () => 'u' });
+  ctx.mainVolumeAlert_('測試換卷');
+  assert.deepEqual(sentTo, ['Ub']);
+  Object.assign(ctx, { lineSubsRead_: saved.read, lineAdminUids_: saved.uids, lineApi_: saved.api, Utilities: savedU });
+  cacheStore.clear();
+})();
+console.log('12/09 晚 換卷通知不送暫停的管理者通過');

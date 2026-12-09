@@ -1,0 +1,23 @@
+name: scratch-screen-replay（暫時，驗收後刪除）
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 唯讀重播畫面辨識比對
+        env:
+          GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          REVIEW_LOG_ID: ${{ secrets.REVIEW_LOG_ID }}
+          GEMINI_API_KEY: offline
+        run: python scripts/scratch_screen_replay_1209.py

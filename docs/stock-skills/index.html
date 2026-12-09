@@ -2004,7 +2004,7 @@ document.querySelectorAll('.ss-rise').forEach(el =&gt; io.observe(el));
 </li>
 <li><p><strong>額度與時間</strong>：只用一把金鑰（三把同專案輪替不會多額度）；每次最多 12 個請求、540 秒；單次逾時 150 秒，逾時、網路錯與 5xx 換備援模型重試一次，遇 429 本輪停止；每次請求的 token 用量寫進 Actions 附件 <code>screen-metrics-&lt;run id&gt;</code>。實測 15 分鐘一段約 53,400 輸入 token、輸出 350–1,700 token、3–83 秒；整支 1:09:36 影片 5 個請求、約 24.8 萬輸入 token。</p>
 </li>
-<li><p><strong>和聽打同時開跑、分類定案後比對</strong>（2026/12/09 管理者）：<code>transcript.yml</code> 一開跑就 <code>work_completion.py dispatch-screen-early</code>（不帶來源；今天已有成功或排隊中的就不派），畫面辨識以 <code>SCREEN_WAIT_READY</code>（1800 秒）每 2 分鐘等回放；原稿完成後的派發仍是後備。pipeline 在分類定案後跑 <code>screen_crosscheck</code>：只在今天、11:30 前、最多 8 分鐘等「畫面辨識」寫入，等不到照常往下。把握清楚、有代號、狀態「待核對」的列：今天已列公開分類 →「網站已有」；沒有（或只在待確認／回顧／排除）→「待你決定」並寫「這檔是否需要納入？」。<strong>不自動加列、不改分類</strong>，判斷交給 11:40 雲端複核與管理者（LINE 卡片可直接裁示）。</p>
+<li><p><strong>和聽打同時開跑、分類定案後比對</strong>（2026/12/09 管理者）：<code>transcript.yml</code> 一開跑就 <code>work_completion.py dispatch-screen-early</code>（不帶來源；今天已有成功或排隊中的就不派），畫面辨識以 <code>SCREEN_WAIT_READY</code>（1800 秒）每 2 分鐘等回放；原稿完成後的派發仍是後備。pipeline 在分類定案後跑 <code>screen_crosscheck</code>：只在今天、11:30 前、最多 8 分鐘等「畫面辨識」寫入，等不到照常往下。把握清楚、有代號、狀態「待核對」的列：今天已列公開分類 → 只寫處理說明、狀態留「待核對」（畫面和原話是否同一檔由雲端複核核對）；沒有（或只在待確認／回顧／排除）→「待你決定」並寫「這檔是否需要納入？」。<strong>不自動加列、不改分類</strong>，判斷交給 11:40 雲端複核與管理者（LINE 卡片可直接裁示）。</p>
 </li>
 </ul>
 <h2>4. 自動學詞</h2>

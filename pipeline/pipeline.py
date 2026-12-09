@@ -14159,7 +14159,9 @@ def _prev_trading_day(ss, date_str: str) -> str:
 # 逐字稿只有聲音：「這檔」「你看這個」或聽錯的股名，要看當時畫面才知道是哪一檔。畫面辨識（screen-identify.yml）
 # 在回放就緒時和聽打同時開跑，結果寫在複核紀錄「畫面辨識」（每一處：時間、講者原話、畫面股名、代號、把握）。
 # 分類定案後在這裡把畫面時間點和原稿判讀的結果放在一起比：
-#   一致　　畫面清楚顯示的那一檔，今天已列在公開分類 → 狀態「網站已有」，處理說明寫列在哪一類。
+#   一致　　畫面清楚顯示的那一檔，今天已列在公開分類 → 只寫處理說明（列在哪一類），狀態維持「待核對」：
+#           畫面上的股票網站已有，不代表那一刻主持人講的就是它（12/04 世芯、12/07 台達電、12/09 台積電），
+#           仍由 11:40 雲端複核核對畫面與原話（2026/12/09 管理者）。
 #   不一致　畫面清楚顯示、原稿判讀卻沒有列入公開分類 → 不自動加，狀態「待你決定」並寫出疑問
 #           「這檔是否需要納入？」；LINE 管理者卡片可以直接「裁示這一檔」，11:40 雲端複核也會看到。
 # 只動狀態還是「待核對」的列（雲端複核或管理者處理過的不碰）；模糊、沒有顯示、整天一列的「無／失敗」不動。
@@ -14193,7 +14195,8 @@ def screen_crosscheck_plan(screen_rows, signals, date_str):
         part = re.match(r'^影片=第(\d+)支', str(r.get('說明') or ''))
         at = (f'第{part.group(1)}支 ' if part else '') + at
         if code in public:
-            out.append((r['_row'], '網站已有', f"分類裁決比對：一致——畫面 {at} 的 {who}，今天已列{_VERDICT_LABEL.get(public[code], public[code])}"))
+            out.append((r['_row'], '待核對', f"分類裁決比對：一致——畫面 {at} 的 {who}，今天已列{_VERDICT_LABEL.get(public[code], public[code])}"
+                        "；畫面和原話是不是同一檔，待雲端複核核對"))
         else:
             where = (f"目前在{_VERDICT_LABEL.get(hidden[code], hidden[code])}（不公開）" if code in hidden
                      else '原稿判讀沒有列這一檔')

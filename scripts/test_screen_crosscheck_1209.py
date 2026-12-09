@@ -1,6 +1,6 @@
 """2026/12/09 管理者：畫面辨識和聽打同時開跑，結果納入 pipeline 分類裁決後的比對。
 
-一致（畫面清楚顯示的那一檔今天已列公開分類）→「網站已有」；不一致 → 不自動加，「待你決定」並提出「是否需要納入」。
+一致（畫面清楚顯示的那一檔今天已列公開分類）→ 只寫說明、狀態留「待核對」；不一致 → 不自動加，「待你決定」並提出「是否需要納入」。
 等畫面辨識：只有今天、還沒到 11:30、最多 8 分鐘；等不到照常往下，不和 11:40 雲端複核撞期。
 """
 import os
@@ -44,7 +44,8 @@ class Plan(unittest.TestCase):
                 row(9, '0:10:00', '新代', '7750', day='2026/12/08')]   # 別天不動
         plan = {r: (s, n) for r, s, n in pl.screen_crosscheck_plan(rows, signals(), DAY)}
         self.assertEqual(sorted(plan), [2, 3, 4, 5])
-        self.assertEqual(plan[2][0], '網站已有')
+        self.assertEqual(plan[2][0], '待核對')   # 2026/12/09 管理者：一致只寫說明，畫面和原話是否同一檔由雲端複核核對
+        self.assertIn('待雲端複核核對', plan[2][1])
         self.assertIn('今天已列觀望注意', plan[2][1])
         self.assertEqual(plan[3][0], '待你決定')
         self.assertIn('目前在待確認（不公開）', plan[3][1])

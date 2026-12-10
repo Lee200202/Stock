@@ -14275,7 +14275,7 @@ def screen_crosscheck(ss, signals, date_str, sleep=time.sleep):
 # ---------------------------------------------------------------- #
 VERDICT_SHEET = "分類裁決"
 VERDICT_HEADERS = ["日期", "影片ID", "代號", "名稱", "分類", "判定方式", "依據", "問卷答案", "段落指紋", "基準版本", "時間", "人工裁決"]
-VERDICT_VERSION = "v51-20261209-one-line-direction-sector"    # v51：一句帶過但有方向的本股判斷、族群結論的被點名成員都是本股判斷；並列股名共用裁決（2026/12/09 管理者，對照一六八張震專欄）；v50：示範形態時講了本股該怎麼做（等它下來這邊買、不要亂接）是本股判斷，不是只示範（2026/12/07 管理者：台達電 2308、南電）；v49：持有者反問勿賣＝勿殺低、ADR推論明天有高點＝向前偏多、ETF低點出清不是本股風險、追高教材引句要有追高字樣、紀錄上持有被點名＝會員持股（2026/11/24 管理者）；v48：持有者勿殺低與明講不買並存時新進場以明講不買為準；追高名單的共同教訓可在下一段或為反事實句（2026/11/20 週檢討）；v47：依據答「只是示範方法」而沒有本股自己的指示原句，不列（2026/11/18 管理者：華新科、和生堂是方法示範）；v46：依據題加 chase_lesson（追高反面教材→觀望不碰，管理者取消 E1）；v45：問卷加「講者對本股今天之後的說法」事實題，有向前說法的股票不因過去買賣列回顧（2026/11/18 管理者：判斷標準寫進流程、明天同樣穩定）；v44：問卷加「本股看法的依據」事實題，沒有進場看法而依據只是行情或示範時由程式列不公開（2026/11/18）；v43： 執行時自動接上提示詞與答案格式指紋（見 verdict_response_schema 之後）；提示詞界線不含股名與預期分類；問卷的持有要有紀錄上的部位；問卷的持有要有紀錄上的部位；等待條件要附可核對的條件原句；重提昨天的持有者建議是今天的建議；相鄰連續引句、背景角色與獨立主張證明分開核對
+VERDICT_VERSION = "v52-20261210-subject-binding"    # v52：名稱比對去掉-KY／*尾綴、引句屬於後面才報名的別檔不計票、並列股名方向相反待確認（2026/12/09 重播：亞德客-KY、日月光、國巨）；v51：一句帶過但有方向的本股判斷、族群結論的被點名成員都是本股判斷；並列股名共用裁決（2026/12/09 管理者，對照一六八張震專欄）；v50：示範形態時講了本股該怎麼做（等它下來這邊買、不要亂接）是本股判斷，不是只示範（2026/12/07 管理者：台達電 2308、南電）；v49：持有者反問勿賣＝勿殺低、ADR推論明天有高點＝向前偏多、ETF低點出清不是本股風險、追高教材引句要有追高字樣、紀錄上持有被點名＝會員持股（2026/11/24 管理者）；v48：持有者勿殺低與明講不買並存時新進場以明講不買為準；追高名單的共同教訓可在下一段或為反事實句（2026/11/20 週檢討）；v47：依據答「只是示範方法」而沒有本股自己的指示原句，不列（2026/11/18 管理者：華新科、和生堂是方法示範）；v46：依據題加 chase_lesson（追高反面教材→觀望不碰，管理者取消 E1）；v45：問卷加「講者對本股今天之後的說法」事實題，有向前說法的股票不因過去買賣列回顧（2026/11/18 管理者：判斷標準寫進流程、明天同樣穩定）；v44：問卷加「本股看法的依據」事實題，沒有進場看法而依據只是行情或示範時由程式列不公開（2026/11/18）；v43： 執行時自動接上提示詞與答案格式指紋（見 verdict_response_schema 之後）；提示詞界線不含股名與預期分類；問卷的持有要有紀錄上的部位；問卷的持有要有紀錄上的部位；等待條件要附可核對的條件原句；重提昨天的持有者建議是今天的建議；相鄰連續引句、背景角色與獨立主張證明分開核對
 VERDICT_VOTES = 3
 VERDICT_MAX_ROUNDS = 3                   # 一輪一個請求；額度是每分鐘 15 次、每天 500 次，不為了補不能用的答案多問
 VERDICT_DEFAULT_MODE = 'on'              # shadow＝只記錄不改分類；off＝不做
@@ -15528,6 +15528,82 @@ def share_parallel_verdicts(verdicts, transcript):
     return shared
 
 
+def hold_parallel_conflicts(verdicts, transcript):
+    """原本不公開、靠問卷才要公開的觀望列，若它的依據就是與別檔並列的那一句，而並列的那一檔已定案成相反方向，先待確認。
+
+    2026/12/09 重播：「緊碩星星，南電，國具，這改裝…他就要把你搖出去」南電定案觀望不碰，國具卻兩票觀望注意。
+    同一句並列共用一個裁決（管理者裁示），方向相反至少有一檔讀錯；不替它改方向，只是不公開、交人工。
+    """
+    opposite = {'watch_watch': 'watch_avoid', 'watch_avoid': 'watch_watch'}
+    sentences = [_ev_norm(s) for s in _plain_sentences(transcript)]
+
+    def pattern(entry):
+        forms = {_ev_norm(_spoken_name(n)) for n in {str(entry.get('name') or '')} | set(entry.get('_names') or [])
+                 if n and not str(n).isdigit()}
+        return '|'.join(re.escape(x) for x in sorted((f for f in forms if len(f) >= 2), key=len, reverse=True))
+
+    held = []
+    for code, entry in verdicts.items():
+        if (entry.get('tier') != '裁決' or entry.get('cls') not in opposite
+                or not (entry.get('late') or entry.get('current') in _VERDICT_HIDDEN)):
+            continue
+        answer = ((entry.get('answer') or {}).get(entry['cls']) or {}).get('answer') or {}
+        cited = [_ev_norm(q) for q in (answer.get('quotes') or {}).get('stance') or [] if isinstance(q, str)]
+        mine = pattern(entry)
+        for other_code, other in verdicts.items():
+            theirs = pattern(other)
+            if (other_code == code or not mine or not theirs or other.get('cls') != opposite[entry['cls']]
+                    or other.get('tier') not in ('裁決', '沿用裁決', '人工裁決')):
+                continue
+            pat = re.compile(f'(?:{mine}){_PARALLEL_JOIN}(?:{theirs})|(?:{theirs}){_PARALLEL_JOIN}(?:{mine})')
+            # 引句可能只從本股名稱開始抄（「國具，這改裝…」），也可能多抄後面幾句：兩者有一段 8 字以上相同就是引這一句
+            if any(pat.search(s) and any(
+                    difflib.SequenceMatcher(None, s, q, autojunk=False).find_longest_match(0, len(s), 0, len(q)).size >= 8
+                    for q in cited) for s in sentences):
+                held.append((entry, other))
+                break
+    for entry, other in held:
+        why = f"與同一句並列的「{other.get('name')}」（{_VERDICT_LABEL.get(other['cls'], other['cls'])}）方向相反，待確認不公開"
+        entry.update(cls='uncertain', tier='未定', enforce=True, hidden_base=True,
+                     basis='｜'.join(x for x in (entry.get('basis'), why) if x))
+        note_decision('分類裁決', '並列股名方向相反，待人工確認', entry.get('name'), why)
+        print(f"  分類裁決　{entry.get('name')}：{why}")
+    return len(held)
+
+
+_REVEAL_LEAD = r'(?:就是|叫做|叫作|名叫|這叫|買的是|講的是|說的是)'
+
+
+def stance_revealed_as_other(answer, names, transcript, other_names):
+    """立場引句與它所在的原稿段都沒有本股名稱，而往後第一個報出的股名是別檔（「唯一買的就是乙」）：那一段講的是乙，回傳乙。
+
+    2026/12/09 重播：日月光只在「我台積電、鴻海、聯發科、台達電、日月光我都分析了」被點到，兩份問卷卻引下一段
+    「我最近一個月只叫會員買這一支股票…」當它的看法，而那一段幾句後報出的是亞德客。
+    """
+    own = {_ev_norm(_spoken_name(n)) for n in names if n}
+    own = {n for n in own if len(n) >= 2}
+    others = {_ev_norm(_spoken_name(n)) for n in other_names if n and not str(n).isdigit()}
+    others = {n for n in others if len(n) >= 2 and not any(n in o or o in n for o in own)}
+    quotes = [_ev_norm(re.sub(r'[【】]', '', q)) for q in ((answer or {}).get('quotes') or {}).get('stance') or [] if isinstance(q, str)]
+    sources = [_ev_norm(x) for x in ((answer or {}).get('_verified_quote_sources') or {}).get('stance') or []]
+    quotes = [q for q in quotes if q]
+    if not own or not others or not quotes or any(o in t for o in own for t in quotes + sources):
+        return ''
+    hay = _ev_norm(transcript)
+    reveal = re.compile(_REVEAL_LEAD + '(' + '|'.join(re.escape(x) for x in sorted(others, key=len, reverse=True)) + ')')
+    found = ''
+    for q in quotes:
+        at = hay.find(q)
+        if at < 0:
+            return ''
+        after = hay[at:at + len(q) + 400]
+        m = reveal.search(after)
+        if not m or any(o in after[:m.start()] for o in own):
+            return ''
+        found = m.group(1)
+    return found
+
+
 def verdict_settle(current, votes, last=False, open_position=False):
     """有效語意票採兩票多數；缺答不當反對，買賣仍須獨立成交事實核對。
     既有部位、有效續抱票與正向觀察共識可採持股主列；歷史部位不替缺失的當日主體作答。
@@ -15959,6 +16035,7 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
         current = _verdict_primary(pairs)
         row = next(r for c, r in pairs if c == current)
         names = set().union(*[_signal_names(r) | {str(r.get('name') or '')} for _, r in pairs]) - {''}
+        names |= {_spoken_name(n) for n in names}            # 「亞德客-KY」原稿只會念「亞德客」，不補就整檔找不到段落
         ownership_denial = _explicitly_not_held(names, transcript)
         entry = {'name': _display_name(row.get('name')), 'current': current, 'cls': current, 'tier': '', 'basis': '', 'votes': [],
                  'answer': {}, 'fp': '', 'enforce': False, 'new': False, 'open': code in open_positions,
@@ -16120,6 +16197,12 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
             zones = [s['text'] for s in item['passages']]
             leads = _lead_zones(item['passages'], item['_names'], transcript)
             cls, basis = verdict_class(answers.get(code), item['_norm'] + ''.join(map(_ev_norm, leads)), item['_names'], zones, leads)
+            borrowed = ''
+            if entry['current'] in _VERDICT_HIDDEN and cls in ('holdings', 'watch_watch', 'watch_avoid') and not entry.get('open'):
+                borrowed = stance_revealed_as_other(
+                    answers.get(code), item['_names'], transcript,
+                    {n for c, e in verdicts.items() if c != code for n in {e.get('name')} | set(e.get('_names') or [])}
+                    | {n for c, n in open_positions.items() if c != code})
             if item.get('_trade_check'):
                 sides=item.get('_trade_sides') or [item['_trade_check']]
                 answer=answers.get(code) if isinstance(answers.get(code),dict) else {}
@@ -16166,6 +16249,9 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
                     # 讀不到紀錄：持有不能確認，「讀不到」也不是看多的依據；這一票不計，要有本股自己的立場票才定案（審閱指出）
                     cls, basis = '', '這一輪讀不到操作紀錄或會員持股，持有無法確認，這一票不計：' + basis
             # 2026/10/27：不再以「不適合再買」等字詞推翻問卷答案（方向由模型讀原文判定）。
+            if borrowed:
+                cls, basis = '', f'立場引句那一段後面報出的是「{borrowed}」，不是本股，這一票不計'
+                note_decision('分類裁決', '引句屬於後面才報名的別檔，不計票', entry['name'], basis)
             entry['votes'].append(cls)
             entry.setdefault('round_answers', []).append({'round': round_no + 1, 'class': cls,
                 'basis': basis, 'answer': answers.get(code)})
@@ -16253,6 +16339,7 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
                               why + '；各票：' + '、'.join(_VERDICT_LABEL.get(v, v) or '不能用' for v in entry['votes']))
         pending = still
     share_parallel_verdicts(verdicts, transcript)
+    hold_parallel_conflicts(verdicts, transcript)
     for code, entry in verdicts.items():
         denial = _explicitly_not_held(direct_ctx[code][1], transcript) if code in direct_ctx else ''
         # 原先由字詞或缺答直接定類的路徑停用，交語意問卷與未完成隔離。
@@ -16830,9 +16917,17 @@ def history_to_watch(signals, date_str, ss=None, transcript=''):
     return signals
 
 
+def _spoken_name(name) -> str:
+    """官方簡稱去掉講者不會念的尾綴（「-KY」「*」）。
+    2026/12/09 重播：原稿明講「唯一買的就是亞德客」，列名「亞德客-KY」字面與讀音都對不上，會員持股整筆被當成幻覺剔除。"""
+    n = re.sub(r"\s", "", str(name or ""))
+    bare = re.sub(r"(?:-KY|[＊*])$", "", n, flags=re.I)
+    return bare if len(bare) >= 2 else n
+
+
 def _in_transcript(needle: str, hay: str) -> bool:
-    """字串有沒有出現在逐字稿裡。比對前把空白拿掉，標點不影響。"""
-    n = re.sub(r"\s", "", str(needle or ""))
+    """字串有沒有出現在逐字稿裡。比對前把空白與官方尾綴拿掉，標點不影響。"""
+    n = _spoken_name(needle)
     if len(n) < 2:
         return False
     return n in hay
@@ -16904,7 +16999,7 @@ def _sounds_in_transcript(needle: str, hay: str) -> bool:
     比的是正規化後的拼音（前後鼻音、捲舌音都當成同一個音），
     這正是代號比對那邊用來抓同音錯字的同一套規則。
     """
-    n = re.sub(r"\s", "", str(needle or ""))
+    n = _spoken_name(needle)
     if len(n) < 2 or not _has_cjk(n):
         return False
     # 以音節為單位比：整串拼音接起來找子字串沒有音節邊界，「正基」（zen ji）會對到原文的「增加」（zen jia），

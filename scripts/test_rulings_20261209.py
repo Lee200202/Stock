@@ -92,6 +92,61 @@ class TwoCharIdentity(unittest.TestCase):
         self.assertFalse(p._weak_name_explicitly_stock('華城', '1519', '我們去華城那邊走走，天氣很好。'))
 
 
+class SubjectBinding(unittest.TestCase):
+    """2026/12/09 唯讀重播找到的三個主體錯誤；句子都是當天原稿。"""
+    LIST = '奧穩力呀，我台積電、鴻海、聯發科、台達電、日月光我都分析了。那你這五隻不就要全買。我們的會員有什麼？來，我最近一個月，好來，先看我。'
+    REVEAL = ('我最近一個月是不是只叫會員買這一支股票？會員都知道嘛。對不對？昨天是不是漲 31 塊？兩天漲 60，是不是連兩紅？'
+              '股票這邊打底一個半月，所以你看它是不是漲？你最近一個月唯一買它的就是它，唯一買的就是亞德客。')
+    QUOTE = '我最近一個月是不是只叫會員買這一支股票？會員都知道嘛。對不對？昨天是不是漲31塊？'
+    PARALLEL = '籌碼很安定。啊緊碩星星，南電，國具，這改裝波龍五，啊裝波龍五，他就要把你搖出去。所以你的股票到底籌碼有沒有沉澱，這個東西是最重點。'
+
+    def answer(self, quote, source=''):
+        return {'quotes': {'stance': [quote]}, '_verified_quote_sources': {'stance': [source or quote]}}
+
+    def test_official_suffix_is_not_spoken(self):
+        hay = '唯一買的就是亞德客。' * 60
+        self.assertTrue(p._in_transcript('亞德客-KY', hay))
+        self.assertTrue(p._sounds_in_transcript('亞德客-KY', '連漲兩天的雅德克，這個東西為什麼'))
+        self.assertFalse(p._in_transcript('位速-KY', hay))
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = p.verify_names({'holdings': [{'name': '亞德客-KY', 'code': '1590'}, {'name': '位速', 'code': '3508'}]}, hay)
+        self.assertEqual([r['name'] for r in out['holdings']], ['亞德客-KY'])
+
+    def test_quote_revealed_as_another_stock_is_not_a_vote(self):
+        got = p.stance_revealed_as_other(self.answer(self.QUOTE), {'日月光', '3711'}, self.LIST + self.REVEAL, {'亞德客-KY', '台積電'})
+        self.assertEqual(got, '亞德客')
+
+    def test_the_revealed_stock_keeps_its_own_lead(self):
+        self.assertEqual(p.stance_revealed_as_other(self.answer(self.QUOTE), {'亞德客-KY', '1590'}, self.LIST + self.REVEAL, {'日月光'}), '')
+
+    def test_quote_or_source_naming_the_stock_is_kept(self):
+        quote = '日月光底部差不多了，出去了。'
+        self.assertEqual(p.stance_revealed_as_other(self.answer(quote), {'日月光'}, quote + self.REVEAL, {'亞德客'}), '')
+        self.assertEqual(p.stance_revealed_as_other(self.answer('底部差不多了，出去了。', quote), {'日月光'}, quote + self.REVEAL, {'亞德客'}), '')
+
+    def test_no_reveal_means_no_judgement(self):
+        text = '日月光看一下。這個底部差不多了，可以留意。再來大盤。'
+        self.assertEqual(p.stance_revealed_as_other(self.answer('這個底部差不多了，可以留意。'), {'日月光'}, text, {'亞德客'}), '')
+
+    def conflict(self, current='ignored', other='watch_avoid', quote='國具，這改裝波龍五，啊裝波龍五，他就要把你搖出去。'):
+        mine = dict(entry('國具', '裁決', 'watch_watch', ['watch_watch', 'watch_watch']), current=current,
+                    answer={'watch_watch': {'answer': self.answer(quote)}})
+        v = {'8046': entry('南電', '裁決', other, [other, other]), '2327': mine}
+        with contextlib.redirect_stdout(io.StringIO()):
+            p.hold_parallel_conflicts(v, self.PARALLEL)
+        return v
+
+    def test_parallel_opposite_direction_is_held(self):
+        v = self.conflict()
+        self.assertEqual((v['2327']['cls'], v['2327']['tier'], v['2327']['hidden_base']), ('uncertain', '未定', True))
+        self.assertEqual(v['8046']['cls'], 'watch_avoid')
+
+    def test_same_direction_listed_row_or_other_evidence_is_untouched(self):
+        self.assertEqual(self.conflict(other='watch_watch')['2327']['cls'], 'watch_watch')
+        self.assertEqual(self.conflict(current='watch_watch')['2327']['cls'], 'watch_watch')
+        self.assertEqual(self.conflict(quote='另一段講到它回到年線可以開始注意了')['2327']['cls'], 'watch_watch')
+
+
 class PromptClauses(unittest.TestCase):
     def test_market_prompt_has_sector_rotation(self):
         self.assertIn('族群輪動也是盤勢', p.POLICY + getattr(p, 'EXTRACT_SYSTEM', ''))
@@ -110,7 +165,7 @@ class PromptClauses(unittest.TestCase):
             self.assertNotIn(name, clause)
 
     def test_verdict_version_bumped(self):
-        self.assertTrue(p.VERDICT_VERSION.startswith('v51-'))
+        self.assertTrue(p.VERDICT_VERSION.startswith('v52-'))
 
 
 if __name__ == '__main__':

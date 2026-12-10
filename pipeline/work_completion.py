@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo
 
 KINDS = ('transcript', 'daily', 'screen')
 SCREEN_MAX_ATTEMPTS = 3
+# 提早派發畫面辨識的時段（台北）：GitHub 排程常延後到半夜才跑，那時沒有當天回放，只會空等 30 分鐘
+EARLY_SCREEN_FROM, EARLY_SCREEN_UNTIL = '11:00', '15:30'
 
 
 def screen_title(day, source, attempt):
@@ -98,20 +100,33 @@ def dispatch_screen(kind, day):
     print('Dispatched screen identification for ready source')
 
 
+def early_screen_window(day, now=None):
+    """純函式：不是今天、或不在取稿時段，回不派發的原因；可以派發回空字串。"""
+    now = now or datetime.now(ZoneInfo('Asia/Taipei'))
+    if day_key(day) != now.strftime('%Y-%m-%d'):
+        return 'Not today; no early screen work'
+    if not EARLY_SCREEN_FROM <= now.strftime('%H:%M') <= EARLY_SCREEN_UNTIL:
+        return 'Outside the transcript hours; no early screen work'
+    return ''
+
+
 def early_screen_plan(runs, day):
     """純函式（2026/12/09 管理者：畫面辨識和聽打同時開跑）：今天要不要提早派發畫面辨識。
-    已有排隊或執行中的畫面辨識、或今天已有一次成功的，就不派。"""
+    已有排隊或執行中的畫面辨識、或今天已有一次帶影片來源的成功，就不派。
+    不帶來源的成功不算：等不到回放也會正常結束（2026/12/10 00:22 空跑）；真的辨識過的，再派一次會查到已有列、直接結束。"""
     prefix = f"直播畫面辨識 {day_key(day).replace('-', '/')} "
+    empty = screen_title(day, '', 1)
     if any(r.get('status') != 'completed' for r in runs):
         return 'Screen work already queued or running'
-    if any(str(r.get('display_title') or '').startswith(prefix) and r.get('conclusion') == 'success' for r in runs):
+    if any(str(r.get('display_title') or '').startswith(prefix) and r['display_title'].split() != empty.split()
+           and r.get('conclusion') == 'success' for r in runs):
         return 'Screen work already ran today'
     return ''
 
 
 def dispatch_screen_early(day):
     """聽打一開跑就派發畫面辨識（不帶來源）；畫面辨識自己等回放就緒（最多 30 分鐘），原稿完成後的派發仍是後備。"""
-    skip = early_screen_plan(screen_runs(), day)
+    skip = early_screen_window(day) or early_screen_plan(screen_runs(), day)
     if skip:
         print(skip)
         return

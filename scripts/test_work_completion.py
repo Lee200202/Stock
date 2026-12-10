@@ -1,4 +1,5 @@
 """Completion is durable per day, never inferred from exit 0, and failed screen batches retry."""
+from datetime import datetime
 import importlib.util
 import json
 import os
@@ -64,18 +65,41 @@ class Completion(unittest.TestCase):
         day = '2026/12/09'
         self.assertEqual(c.early_screen_plan([], day), '')
         self.assertIn('running', c.early_screen_plan([{'status': 'queued'}], day))
-        done = {'status': 'completed', 'conclusion': 'success', 'display_title': '直播畫面辨識 2026/12/09  第1次'}
+        done = {'status': 'completed', 'conclusion': 'success', 'display_title': '直播畫面辨識 2026/12/09 PUBLIC_VIDEO 第1次'}
         self.assertIn('already ran', c.early_screen_plan([done], day))
         failed = dict(done, conclusion='failure')
         other = dict(done, display_title='直播畫面辨識 2026/12/08 X 第1次')
         self.assertEqual(c.early_screen_plan([failed, other], day), '')
-        with patch.object(c.subprocess, 'run', side_effect=[SimpleNamespace(stdout=b'{"workflow_runs":[]}'), SimpleNamespace()]) as run:
+        with patch.object(c, 'early_screen_window', return_value=''), \
+             patch.object(c.subprocess, 'run', side_effect=[SimpleNamespace(stdout=b'{"workflow_runs":[]}'), SimpleNamespace()]) as run:
             c.dispatch_screen_early(day)
         body = json.loads(run.call_args.kwargs['input'])
         self.assertEqual(body, {'ref': 'main', 'inputs': {'date': day, 'source': '', 'automatic': 'true', 'attempt': '1'}})
 
+    def test_early_dispatch_only_today_in_transcript_hours(self):
+        # 2026/12/10：00:22 才跑到的延遲排程派了一次空等；11:09 準時那次帶當天日期卻被略過
+        at = lambda hm: datetime.strptime('2026/12/10 ' + hm, '%Y/%m/%d %H:%M')
+        for day in ('2026/12/10', '2026-12-10'):
+            self.assertEqual(c.early_screen_window(day, at('11:09')), '')
+        self.assertTrue(c.early_screen_window('2026/12/10', at('00:22')))
+        self.assertTrue(c.early_screen_window('2026/12/10', at('22:30')))
+        self.assertTrue(c.early_screen_window('2026/12/09', at('11:09')))
+        with patch.object(c, 'early_screen_window', return_value='no'), patch.object(c.subprocess, 'run') as run:
+            c.dispatch_screen_early('2026/12/10')
+        run.assert_not_called()
+
+    def test_empty_early_run_does_not_count_as_done(self):
+        day = '2026/12/10'
+        for title in ('直播畫面辨識 2026/12/10  第1次', '直播畫面辨識 2026/12/10 第1次'):
+            run = {'status': 'completed', 'conclusion': 'success', 'display_title': title}
+            self.assertEqual(c.early_screen_plan([run], day), '')
+
     def test_early_dispatch_wired_into_transcript_and_screen_waits(self):
         tx = (ROOT/'.github/workflows/transcript.yml').read_text(encoding='utf-8')
+        step = tx[tx.index('      - name: 畫面辨識同時開跑'):tx.index('      - name: 執行\n')]
+        self.assertNotIn("inputs.date == ''", step)      # Apps Script 派發會帶當天日期
+        self.assertIn('TARGET_DATE: ${{ inputs.date }}', step)
+        self.assertIn('dispatch-screen-early --date "$TARGET_DATE"', step)
         self.assertLess(tx.index('dispatch-screen-early'), tx.index('      - name: 執行\n'))
         wf = (ROOT/'.github/workflows/screen-identify.yml').read_text(encoding='utf-8')
         self.assertIn("SCREEN_WAIT_READY: ${{ inputs.automatic && inputs.source == '' && '1800' || '0' }}", wf)

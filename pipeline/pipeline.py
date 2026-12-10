@@ -14269,7 +14269,7 @@ def screen_crosscheck(ss, signals, date_str, sleep=time.sleep):
         print('  畫面辨識比對　沒有複核紀錄設定，略過')
         return []
     try:
-        ws = ss.client.open_by_key(log_id).worksheet(SCREEN_TAB)
+        ws = sheets_retry(main_volumes.client().open_by_key, log_id).worksheet(SCREEN_TAB)
         started = time.time()
         while True:
             values = sheets_retry(ws.get_all_values)

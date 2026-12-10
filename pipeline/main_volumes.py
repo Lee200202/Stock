@@ -87,6 +87,14 @@ def remember(client, service_email: str = ''):
         _STATE['email'] = service_email
 
 
+def client():
+    """open_sheets 記下的 gspread Client。要開主表以外的試算表用這個：
+    gspread 6 的 Spreadsheet.client 是 HTTPClient，沒有 open_by_key（2026/12/10 畫面辨識比對因此沒做成）。"""
+    if _STATE['client'] is None:
+        raise RuntimeError('還沒有開過主試算表，沒有可用的連線')
+    return _STATE['client']
+
+
 def _open(book_id):
     if book_id not in _STATE['books']:
         _STATE['books'][book_id] = _STATE['client'].open_by_key(book_id)

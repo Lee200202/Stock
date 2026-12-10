@@ -9,7 +9,9 @@ import time
 import unittest
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
+
+import gspread
 
 ROOT = Path(__file__).resolve().parents[1]
 os.environ.setdefault('SPREADSHEET_ID', 'test')
@@ -75,8 +77,17 @@ class Wait(unittest.TestCase):
         ws.get_all_values.side_effect = batches
         book = MagicMock()
         book.worksheet.return_value = ws
-        ss = MagicMock()
-        ss.client.open_by_key.return_value = book
+        # 2026/12/10：以前整個用 MagicMock，ss.client.open_by_key 在真的 gspread 不存在也會過。
+        # 這裡用真的 gspread 型別：ss.client 是 HTTPClient，開別本試算表要用記下的 Client。
+        http = gspread.http_client.HTTPClient(auth=None, session=MagicMock())
+        ss = gspread.Spreadsheet.__new__(gspread.Spreadsheet)
+        ss.client, ss._properties = http, {'id': 'main'}
+        client = create_autospec(gspread.Client, instance=True)
+        client.open_by_key.return_value = book
+        old = pl.main_volumes._STATE['client']
+        self.addCleanup(pl.main_volumes._STATE.__setitem__, 'client', old)
+        pl.main_volumes.remember(client)
+        self.client = client
         return ss, ws
 
     def test_waits_until_rows_then_writes_status_and_note(self):
@@ -92,6 +103,7 @@ class Wait(unittest.TestCase):
         finally:
             pl._screen_wait_over = old
             os.environ.pop('REVIEW_LOG_ID')
+        self.client.open_by_key.assert_called_once_with('log')
         self.assertEqual(naps, [pl.SCREEN_POLL_SECONDS])
         self.assertEqual(plan[0][1], '待你決定')
         cells = ws.update_cells.call_args[0][0]
@@ -105,7 +117,7 @@ class Wait(unittest.TestCase):
         os.environ['REVIEW_LOG_ID'] = 'log'
         try:
             self.assertEqual(pl.screen_crosscheck(ss, signals(), DAY, sleep=lambda s: None), [])
-            ss.client.open_by_key.side_effect = RuntimeError('boom')
+            self.client.open_by_key.side_effect = RuntimeError('boom')
             self.assertEqual(pl.screen_crosscheck(ss, signals(), DAY), [])
         finally:
             pl._screen_wait_over = old

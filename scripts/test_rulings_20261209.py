@@ -88,6 +88,10 @@ class TwoCharIdentity(unittest.TestCase):
     def test_biggest_mover_context_confirms_stock(self):
         self.assertTrue(p._weak_name_explicitly_stock('華城', '1519', self.HUACHENG_1204))
 
+    def test_called_a_strong_or_hot_stock_confirms_stock(self):
+        self.assertTrue(p._weak_name_explicitly_stock('富喬', '1815', '有沒有跌停？前陣子，富喬是不是強勢股？絕對沒錯吧。'))
+        self.assertFalse(p._weak_name_explicitly_stock('世界', '5347', '全世界是不是都在等利率？這個才是重點。'))
+
     def test_plain_mention_still_needs_context(self):
         self.assertFalse(p._weak_name_explicitly_stock('華城', '1519', '我們去華城那邊走走，天氣很好。'))
 

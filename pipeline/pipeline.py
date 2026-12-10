@@ -7549,6 +7549,9 @@ def _weak_name_explicitly_stock(heard, code, transcript):
         # 「漲／跌得最兇／最多／最重的是X」比較的是股價，X 只能是股票（2026/12/09 管理者：審核不要過嚴）。
         if re.search(r'(?:這是|叫做|名叫|股票是|這一?[支檔隻]是|我有|你有|我們有|會員有|買進|買入|買|持有|續抱|抱著|驅動IC的|電源管理IC的|(?:漲|跌)得?最(?:兇|多|猛|重)的(?:就是|是))$', flat[:i]):
             return True
+        # 2026/12/07 富喬：「前陣子，富喬是不是強勢股？」兩票觀望不碰卻被擋；「X是（不是）強勢股／熱門股」的 X 就是股票。
+        if re.match(r'(?:是不是|不是|也是|就是|是)(?:一[檔支隻])?(?:強勢|弱勢|熱門|飆)股', flat[j:j + 12]):
+            return True
         stop = min([a for a, _ in spans if a >= j] + [len(flat)])
         window = flat[j:min(stop, j + 24)]
         window = re.split(r'[。！？!?]', window, 1)[0]

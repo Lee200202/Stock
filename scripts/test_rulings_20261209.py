@@ -147,6 +147,57 @@ class SubjectBinding(unittest.TestCase):
         self.assertEqual(self.conflict(quote='另一段講到它回到年線可以開始注意了')['2327']['cls'], 'watch_watch')
 
 
+class ChartState(unittest.TestCase):
+    """語氣欄答中性時，由事實題決定方向；原句與答案型態取自 2026/12/09 唯讀重播。"""
+    BASE = '台達電看完就想到光寶科嘛。啊光寶科不是也是在頭肩底？所以，有沒有發現每一隻股票都在都在打底等待。'
+    CAP = '世芯-KY有沒有被壓在4,400塊？我就說它一定會在4,400塊被壓住，因為是前高壓力區'
+    SOLD = '世芯-KY我們上上次賣的賣點是4,400塊。'
+
+    def vote(self, name, raw, **kw):
+        a = dict(about_itself=True, independent_analysis=True, content_role='independent_analysis', buy_today=False,
+                 sell_today=False, holding_now=False, past_trade=False, entry_for_new='none', now='none', tone='neutral',
+                 holder_advice='none', selection_intent='neutral', forward_view='none', view_basis='speaker_judgment',
+                 quotes={'stance': [], 'analysis': [raw], 'past_trade': []})
+        a.update(kw)
+        return p.verdict_class(a, p._ev_norm(raw + self.SOLD), [name])[0]
+
+    def test_neutral_tone_follows_the_stated_position(self):
+        self.assertEqual(self.vote('光寶科', self.BASE, chart_state='basing'), 'watch_watch')
+        self.assertEqual(self.vote('光寶科', self.BASE, chart_state='basing', content_role='comparison_only',
+                                   view_basis='example_only', independent_analysis=False), 'watch_watch')
+
+    def test_capped_stock_is_not_only_a_recap(self):
+        kw = dict(past_trade=True, content_role='historical_only',
+                  quotes={'stance': [self.CAP], 'analysis': [], 'past_trade': [self.SOLD]})
+        self.assertEqual(self.vote('世芯-KY', self.CAP, chart_state='capped', **kw), 'watch_avoid')
+        self.assertEqual(self.vote('世芯-KY', self.CAP, chart_state='none', **kw), 'history')
+
+    def test_without_the_fact_or_a_matching_own_quote_nothing_changes(self):
+        self.assertEqual(self.vote('光寶科', self.BASE), 'ignored')
+        self.assertEqual(self.vote('光寶科', self.BASE, chart_state='none'), 'ignored')
+        self.assertEqual(self.vote('光寶科', '光寶科今天漲了三塊，外資也有買。', chart_state='basing'), 'ignored')
+        self.assertEqual(p.chart_state_direction({'chart_state': 'basing'}, ['每一隻股票都在打底等待。'], ['光寶科']), '')
+
+    def test_schema_asks_the_fact(self):
+        props = p.verdict_response_schema()['properties']['verdicts']['items']['properties']
+        self.assertEqual(props['chart_state']['enum'], ['none', 'basing', 'capped', 'overdone'])
+        self.assertIn('chart_state是講者說本股現在走到哪裡，只答事實', p.ADJUDICATE_SYSTEM)
+
+
+class NoteDisclosure(unittest.TestCase):
+    def tidy(self, name, text, cat='watch_avoid'):
+        field = 'note' if cat == 'holdings' else 'reason'
+        return p.tidy_public_notes(None, {cat: [{'name': name, 'code': '1', field: text}]}, '2026/12/09')[cat][0][field]
+
+    def test_own_lack_of_position_is_not_written(self):
+        self.assertEqual(self.tidy('台化', '金融股跌完後下一個換塑化股。我也沒有台化了。'), '金融股跌完後下一個換塑化股。')
+        self.assertEqual(self.tidy('台塑', '台塑後續需自行小心，主持人已無持有台塑。'), '台塑後續需自行小心。')
+
+    def test_judgements_and_lone_sentences_stay(self):
+        for text in ('我不會買台塑，等回穩再說。', '沒有跌破季線，可以留意。', '我也沒有台化了。', '手中沒有台化的人不要追。'):
+            self.assertEqual(self.tidy('台化', text), text)
+
+
 class PromptClauses(unittest.TestCase):
     def test_market_prompt_has_sector_rotation(self):
         self.assertIn('族群輪動也是盤勢', p.POLICY + getattr(p, 'EXTRACT_SYSTEM', ''))
@@ -165,7 +216,7 @@ class PromptClauses(unittest.TestCase):
             self.assertNotIn(name, clause)
 
     def test_verdict_version_bumped(self):
-        self.assertTrue(p.VERDICT_VERSION.startswith('v52-'))
+        self.assertTrue(p.VERDICT_VERSION.startswith('v53-'))
 
 
 if __name__ == '__main__':

@@ -9503,6 +9503,7 @@ _ENTRY_VIEW_FACTS = (('entry_for_new', ('allow', 'wait_condition', 'prohibit', '
                      ('holder_advice', ('hold', 'hold_rebound')),
                      ('selection_intent', ('positive_candidate', 'explicit_exclusion', 'authorization_pending')),
                      ('forward_view', ('rise', 'fall', 'buy_sell_rule')),
+                     ('chart_state', ('basing', 'capped', 'overdone')),
                      ('view_basis', ('chase_lesson',)))
 
 # 已裁決為觀望不碰的追高教材，不因書面化只保留先漲後跌的事實而被末關再次刪掉。
@@ -12274,6 +12275,14 @@ def drop_fragment_endings(signals: dict) -> dict:
     return signals
 
 
+def _not_held_disclosure(clause, names):
+    """整個子句只在說講者自己沒有這一檔（「我也沒有台化了」「主持人已無持有台塑」）：部位揭露，不是本股看法。"""
+    own = '|'.join(re.escape(n) for n in sorted({str(n) for n in names if n}, key=len, reverse=True))
+    return bool(re.fullmatch(r'(?:並|且|而|目前|其中)*(?:我|我們|主持人|講者|本人)(?:也|已經?|目前|現在|手中|自己)*'
+                             r'(?:沒有?|無|未)(?:再)?(?:持有|買)?(?:' + (own + '|' if own else '') + r'本股|這一?[檔支隻](?:股票)?|部位|持股)?了?',
+                             str(clause or '').strip()))
+
+
 def tidy_public_notes(ss, signals: dict, date_str: str) -> dict:
     """同一則說明裡一字不差的重複子句只留第一次（補充句接在原說明後面時，會把同一個子句再接一次）。只刪不改。
     """
@@ -12286,8 +12295,18 @@ def tidy_public_notes(ss, signals: dict, date_str: str) -> dict:
             if not text:
                 continue
             kept, seen, changed = [], set(), False
-            for clause, punct in _split_clauses(text):
+            names = _signal_names(row) | {_display_name(row.get('name')), _spoken_name(row.get('name'))}
+            parts = _split_clauses(text)
+            disclosed = [cat != 'holdings' and _not_held_disclosure(c, names) for c, _ in parts]
+            if all(d or not c.strip() for d, (c, _) in zip(disclosed, parts)):
+                disclosed = [False] * len(parts)                 # 只剩這一句時不刪成空白，交後面的結論關卡處理
+            for (clause, punct), drop in zip(parts, disclosed):
                 key = _ev_norm(clause)
+                if drop:                                         # 2026/12/09 管理者：講者自己沒有持有不寫進說明
+                    changed = True
+                    if punct == '。' and kept:
+                        kept[-1][1] = '。'
+                    continue
                 if re.search(r'會期|會費|優惠|入會|加入會員|打電話進來|名額', clause):
                     changed = True                              # 招生與優惠不是這一檔的說明（2026/10/05 勤誠「…並推出相關會期優惠」）
                     if punct == '。' and kept:
@@ -14275,7 +14294,7 @@ def screen_crosscheck(ss, signals, date_str, sleep=time.sleep):
 # ---------------------------------------------------------------- #
 VERDICT_SHEET = "分類裁決"
 VERDICT_HEADERS = ["日期", "影片ID", "代號", "名稱", "分類", "判定方式", "依據", "問卷答案", "段落指紋", "基準版本", "時間", "人工裁決"]
-VERDICT_VERSION = "v52-20261210-subject-binding"    # v52：名稱比對去掉-KY／*尾綴、引句屬於後面才報名的別檔不計票、並列股名方向相反待確認（2026/12/09 重播：亞德客-KY、日月光、國巨）；v51：一句帶過但有方向的本股判斷、族群結論的被點名成員都是本股判斷；並列股名共用裁決（2026/12/09 管理者，對照一六八張震專欄）；v50：示範形態時講了本股該怎麼做（等它下來這邊買、不要亂接）是本股判斷，不是只示範（2026/12/07 管理者：台達電 2308、南電）；v49：持有者反問勿賣＝勿殺低、ADR推論明天有高點＝向前偏多、ETF低點出清不是本股風險、追高教材引句要有追高字樣、紀錄上持有被點名＝會員持股（2026/11/24 管理者）；v48：持有者勿殺低與明講不買並存時新進場以明講不買為準；追高名單的共同教訓可在下一段或為反事實句（2026/11/20 週檢討）；v47：依據答「只是示範方法」而沒有本股自己的指示原句，不列（2026/11/18 管理者：華新科、和生堂是方法示範）；v46：依據題加 chase_lesson（追高反面教材→觀望不碰，管理者取消 E1）；v45：問卷加「講者對本股今天之後的說法」事實題，有向前說法的股票不因過去買賣列回顧（2026/11/18 管理者：判斷標準寫進流程、明天同樣穩定）；v44：問卷加「本股看法的依據」事實題，沒有進場看法而依據只是行情或示範時由程式列不公開（2026/11/18）；v43： 執行時自動接上提示詞與答案格式指紋（見 verdict_response_schema 之後）；提示詞界線不含股名與預期分類；問卷的持有要有紀錄上的部位；問卷的持有要有紀錄上的部位；等待條件要附可核對的條件原句；重提昨天的持有者建議是今天的建議；相鄰連續引句、背景角色與獨立主張證明分開核對
+VERDICT_VERSION = "v53-20261210-chart-state"    # v53：問卷加「本股現在走到哪裡」事實題（打底／被壓住／炒完），語氣欄答中性時方向由程式固定；v52：名稱比對去掉-KY／*尾綴、引句屬於後面才報名的別檔不計票、並列股名方向相反待確認（2026/12/09 重播：亞德客-KY、日月光、國巨）；v51：一句帶過但有方向的本股判斷、族群結論的被點名成員都是本股判斷；並列股名共用裁決（2026/12/09 管理者，對照一六八張震專欄）；v50：示範形態時講了本股該怎麼做（等它下來這邊買、不要亂接）是本股判斷，不是只示範（2026/12/07 管理者：台達電 2308、南電）；v49：持有者反問勿賣＝勿殺低、ADR推論明天有高點＝向前偏多、ETF低點出清不是本股風險、追高教材引句要有追高字樣、紀錄上持有被點名＝會員持股（2026/11/24 管理者）；v48：持有者勿殺低與明講不買並存時新進場以明講不買為準；追高名單的共同教訓可在下一段或為反事實句（2026/11/20 週檢討）；v47：依據答「只是示範方法」而沒有本股自己的指示原句，不列（2026/11/18 管理者：華新科、和生堂是方法示範）；v46：依據題加 chase_lesson（追高反面教材→觀望不碰，管理者取消 E1）；v45：問卷加「講者對本股今天之後的說法」事實題，有向前說法的股票不因過去買賣列回顧（2026/11/18 管理者：判斷標準寫進流程、明天同樣穩定）；v44：問卷加「本股看法的依據」事實題，沒有進場看法而依據只是行情或示範時由程式列不公開（2026/11/18）；v43： 執行時自動接上提示詞與答案格式指紋（見 verdict_response_schema 之後）；提示詞界線不含股名與預期分類；問卷的持有要有紀錄上的部位；問卷的持有要有紀錄上的部位；等待條件要附可核對的條件原句；重提昨天的持有者建議是今天的建議；相鄰連續引句、背景角色與獨立主張證明分開核對
 VERDICT_VOTES = 3
 VERDICT_MAX_ROUNDS = 3                   # 一輪一個請求；額度是每分鐘 15 次、每天 500 次，不為了補不能用的答案多問
 VERDICT_DEFAULT_MODE = 'on'              # shadow＝只記錄不改分類；off＝不做
@@ -14316,6 +14335,7 @@ now填buy_ok／conditional／not_yet／prohibit／none，與前述軸一致；to
 已經賣出的股票今天大漲，被拿來當「看到大漲別追、漲停有什麼用、一堆人套在上面」的教學例子，而沒有對本股說現在要怎麼做：這是回顧過去的那次賣出，past_trade=true、content_role=historical_only、now=none、tone=neutral；「我們賣在這邊」之類是交易紀錄，不是禁買引句。本股另有自己的當下條件或明講不能買時才另填。
 今天重提昨天給持有者的建議並接著講本股現況（「昨天有沒有跟你們講不要亂殺甲？甲現在要來回震盪打底」）：這是今天仍然有效的持有者建議，holder_advice=hold_rebound，不能因為句子裡有「昨天」就當成只回顧。
 forward_view是講者對本股今天之後的說法，只答事實，不是分類：rise＝說本股之後會漲、會再來到較高的價位、會彈回、會突破（「後面還會再來2,000」「會彈回去」）；fall＝說本股還會跌、會再來到較低的價位、會補下方缺口、會破；buy_sell_rule＝給本股的買賣價位規則（「來到800你賣、來到700你買」「幾塊以下買」）；none＝全文沒有本股今天之後的說法。只回顧過去在哪裡買、賣過幾次、會員過去照這個做過，不算向前說法；同一段既回顧過去、又說了之後會怎樣或價位規則，照向前說法填，content_role不填historical_only，past_trade照實填true，並在quotes.stance引那一句向前說法。程式依此決定：有向前說法的股票不因過去買賣列回顧，rise／fall決定偏多偏空，buy_sell_rule是等價位的進場條件（2026/11/18 管理者：判斷標準寫進流程）。
+chart_state是講者說本股現在走到哪裡，只答事實，不是分類，與tone、forward_view分開答：basing＝說本股自己正在打底或底部快完成（「本股不是也是在頭肩底？」「本股也在打底」，反問句也算）；capped＝說本股被壓力壓住、在前高壓力區過不去（「本股有沒有被壓在4,400？前高壓力區，一定壓住」，即使是驗證他前幾天講的，只要今天仍說被壓住就算）；overdone＝說本股或本股所屬、同段被點名的族群炒完了、漲太多不要追；none＝沒有說。講者說本股還沒形成底部、只示範形態怎麼認而沒說本股現在就在那個形態、只報漲跌或法人買賣，都填none。不是none時，把說到本股名稱的那一句放進quotes.stance，content_role不填historical_only或comparison_only（2026/12/09 管理者：一句帶過但有方向就列）。
 view_basis是本股看法的依據，只答事實，不是分類：speaker_judgment＝講者對本股自己下了判斷、條件、建議或風險結論（想買、不買、等某價、會再跌、不能收破某價）；price_move_only＝只報本股漲跌、跌停、跌停打開、斷頭、融資清洗、法人買賣等行情或籌碼現象，講者沒有對本股下判斷；example_only＝只拿它示範算法或看圖方法、當教學圖例或舉例（例：拿本股K線示範找最大量、算融資斷頭價，「最大量K線以上買的人全部斷頭」，講者沒有說本股該怎麼做；這是方法示範，不是chase_lesson，entry_for_new與now填none，2026/11/18 管理者）；拿本股線圖示範形態（頭肩底、雙底、缺口）時，講者同時說本股該怎麼做（「你在等它下來，這邊買」＝wait_condition；「這一種股票不要亂接」＝prohibit），就是講者對本股的判斷，填speaker_judgment，進場欄照那一句；只講形態怎麼認、沒說本股怎麼做才是example_only（2026/12/07 管理者）；chase_lesson＝拿本股昨天大漲或漲停、今天大跌或跌停，教人別追高（「你昨天買什麼意思」「為什麼昨天叫你們不要買」，不要買可在同一串名單的段尾；只拿本股K線示範找最大量、算融資斷頭價不算，那是example_only），程式列觀望不碰（2026/11/18 管理者取消 11/03 問卷 E1）；只報跌停、沒有別追的教訓才是price_move_only。追高教訓可以在名單之前（「看到漲就受不了，就會出現…」）、之後或下一段（「我昨天如果叫你買，你只有爽一天」這種反事實句也是教訓）；一句並列多檔「昨天X漲停、今天X跌停」共用同一個教訓時，每一檔都填chase_lesson，content_role不是comparison_only（2026/11/20 週檢討）。只念今天跌停的名單、沒有昨天大漲或漲停的對照與教訓，仍是price_move_only。講者描述現象（誰在這裡買、誰被斷頭、跌停、跌停打開、融資清得差不多、量最大的K線在哪）不是對本股下判斷；判斷是講者說本股該怎麼做或接下來會怎樣（想買、不買、等某價、多看幾天、還會跌、會回到某價、不能收破某價）。同一檔兩種都有時，有任何一句講者對本股的判斷就填speaker_judgment。程式依此決定：沒有進場看法而依據不是speaker_judgment的不公開，不看語氣，所以不要為了公開改填依據。
 2026/11/24 管理者裁示（通用）：①對持有者用反問或否定說不要在這裡賣（「回到起漲點你還要再賣，你在賣什麼意思」「328以下你有甲的就不用賣了」），是持有者勿殺低：holder_advice=hold_rebound、tone=bullish，講者自己沒有部位也一樣。②拿本股ADR或海外掛牌的漲幅對照台股今天的漲幅，推論本股明天還會開高、還有高點（「甲ADR漲19%，今天甲才漲10%，所以明天都有高點」）：forward_view=rise、view_basis=speaker_judgment；同一句並列幾檔，每一檔都適用。只報ADR漲跌、沒有說本股之後怎樣，仍是price_move_only。③本股被ETF或法人在跌停、低點時出清，隨後反彈漲停，講者是在批評賣方賣在低點：方向是先跌後漲，不是本股風險，也不是追高教材；一串高價股被說成「被ETF拱上去、沒人要買、自己殺到最低點」是在描述市場，不是講者對本股的禁買。這兩種若沒有其他本股判斷，view_basis=price_move_only、now=none、tone=neutral。本股昨天漲停或大漲、今天跌停或大跌（打開報紙全是利多、今天就跌）被拿來警示，仍照上面的chase_lesson（2026/11/18 取消E1），不受這一條影響。⑤名稱只出現在日常用語、疊字或技術用語裡（「安安心心抱著你的股票」「三線合一」「這一根大量」「最低點的數字」），不是在講那家公司：about_itself=false、content_role=ordinary_word，就算句子偏多也一樣。④紀錄上仍有未出場部位（open_position）的股票今天被點名，就算只說昨天講過、今天漲停，about_itself=true、content_role不填ordinary_word；分類由程式依紀錄決定。
 只輸出契約JSON verdicts陣列；每個輸入id都必須回覆，布林欄位填true或false，缺證據可填unsure，不使用語氣字詞表補造答案。
@@ -14342,6 +14362,24 @@ def _verdict_markers(text, cls):
 
 
 _CHASE_MARK = re.compile(r'追|利多|昨天[^，。！？!?]{0,6}買|(?:漲停|大漲|噴|拉上去)[^！？!?]{0,40}(?:跌|殺|套|重挫)')
+
+
+# 走到哪裡的引句要看得出那個位置；方向由模型答的事實題決定，這裡只核對引句是不是在講那件事（比照 chase_quote_ok）。
+_CHART_STATE_MARK = {'basing': re.compile(r'底'), 'capped': re.compile(r'壓'),
+                     'overdone': re.compile(r'[炒草吵]完|漲(?:完|[很太]?多|太?高)|追')}
+
+
+def chart_state_direction(answer, quotes, names):
+    """chart_state 事實題換成向前方向：打底＝rise；被壓住、炒完＝fall。引句要點到本股、也要講到那個位置；不成立回空字串。
+
+    2026/12/09 兩次重播：光寶科「不是也是在頭肩底？」、世芯-KY「被壓在4,400，前高壓力區」問卷兩次都引對原句，
+    語氣欄卻一次偏多偏空、一次中性，同一份原稿一次公開一次不列。改問事實，方向由程式固定。
+    """
+    state = (answer or {}).get('chart_state')
+    mark = _CHART_STATE_MARK.get(state)
+    if not mark or not any(mark.search(q) and any(n in _ev_norm(q) for n in names) for q in quotes):
+        return ''
+    return 'rise' if state == 'basing' else 'fall'
 
 
 def chase_quote_ok(quote):
@@ -15258,6 +15296,7 @@ def verdict_class(answer, passages_norm, names=(), quote_zones=None, lead_zones=
         stance = real('holding_now')
     # 2026/11/18 v46：向前說法與追高教材的事實題由程式決定分類；原句在分析欄也算本股立場原句（獨立分析欄答 false 時分析欄會被丟掉）
     forward = answer.get('forward_view') if answer.get('forward_view') in ('rise', 'fall', 'buy_sell_rule') else ''
+    forward = forward or chart_state_direction(answer, stance + real('analysis'), real_own or own)
     forward_quoted = bool(forward) and bool(stance or real('analysis'))
     if not stance and (chase_quoted or forward_quoted):
         stance = real('analysis')
@@ -15713,7 +15752,8 @@ def verdict_response_schema(expected_ids=None):
         'selection_intent': ['neutral', 'positive_candidate', 'explicit_exclusion', 'authorization_pending'],
         'holder_advice': ['none', 'hold', 'hold_rebound'],
         'view_basis': ['speaker_judgment', 'price_move_only', 'example_only', 'chase_lesson'],
-        'forward_view': ['none', 'rise', 'fall', 'buy_sell_rule']}.items():
+        'forward_view': ['none', 'rise', 'fall', 'buy_sell_rule'],
+        'chart_state': ['none', 'basing', 'capped', 'overdone']}.items():
         props[field] = {'type': 'string', 'enum': values}
     fields = ('buy_today', 'sell_today', 'holding_now', 'past_trade', 'stance', 'analysis', 'condition')
     props['quotes'] = {'type': 'object', 'properties': {f: {'type': 'array', 'items': {'type': 'string'}} for f in fields},
@@ -15721,7 +15761,7 @@ def verdict_response_schema(expected_ids=None):
     props['quote_source_ids'] = {'type': 'object', 'properties': {f: {'type': 'array', 'items': {'type': 'string'}} for f in fields},
                                 'required': list(fields)}
     order = ('id','quote_source_ids','quotes','buy_today','sell_today','holding_now','past_trade',
-             'independent_analysis','entry_for_new','holder_advice','selection_intent','now','tone','forward_view','view_basis','content_role','about_itself','unsure')
+             'independent_analysis','entry_for_new','holder_advice','selection_intent','now','tone','forward_view','chart_state','view_basis','content_role','about_itself','unsure')
     props = {key: props[key] for key in order}
     verdicts = {'type': 'array', 'items': {'type': 'object', 'properties': props, 'required': list(props)}}
     if expected_ids:
@@ -16356,7 +16396,7 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
                 a = kept_answer.get('answer') or {}
                 facts = [k for k in ('buy_today', 'sell_today', 'holding_now', 'past_trade', 'about_itself') if a.get(k) is True]
                 quotes = [q for qs in (a.get('quotes') or {}).values() for q in (qs or []) if isinstance(q, str)]
-                print(f"    　答成{_VERDICT_LABEL.get(cls, cls)}的那一份：{'、'.join(facts) or '全部為否'}；now={a.get('now')}、tone={a.get('tone')}、依據={a.get('view_basis')}、向前={a.get('forward_view')}；"
+                print(f"    　答成{_VERDICT_LABEL.get(cls, cls)}的那一份：{'、'.join(facts) or '全部為否'}；now={a.get('now')}、tone={a.get('tone')}、依據={a.get('view_basis')}、向前={a.get('forward_view')}、位置={a.get('chart_state')}；"
                       f"引句 {' / '.join(q[:28] for q in quotes[:3])}" + (f"；{str(a.get('unsure'))[:50]}" if a.get('unsure') else ''))
     for code, entry in verdicts.items():
         # 只用兩字名稱寫法、停在不公開的列：先記下原文有沒有這家公司的股名語境，apply_verdicts 改列公開前要看（身分與方向分開）。

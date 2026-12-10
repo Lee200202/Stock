@@ -193,6 +193,11 @@ class NoteDisclosure(unittest.TestCase):
         self.assertEqual(self.tidy('台化', '金融股跌完後下一個換塑化股。我也沒有台化了。'), '金融股跌完後下一個換塑化股。')
         self.assertEqual(self.tidy('台塑', '台塑後續需自行小心，主持人已無持有台塑。'), '台塑後續需自行小心。')
 
+    def test_subjectless_disclosure_from_the_single_recheck(self):
+        self.assertEqual(self.tidy('台塑', '台塑後續走勢需特別小心留意，目前並未持有相關標的。'), '台塑後續走勢需特別小心留意。')
+        self.assertEqual(self.tidy('台塑', '台塑炒完了。台塑目前並未持有相關標的。'), '台塑炒完了。')
+        self.assertEqual(self.tidy('台塑', '炒完了要小心，未持有者不要追。'), '炒完了要小心，未持有者不要追。')
+
     def test_judgements_and_lone_sentences_stay(self):
         for text in ('我不會買台塑，等回穩再說。', '沒有跌破季線，可以留意。', '我也沒有台化了。', '手中沒有台化的人不要追。'):
             self.assertEqual(self.tidy('台化', text), text)
@@ -204,6 +209,10 @@ class PromptClauses(unittest.TestCase):
 
     def test_extract_rule_one_line_direction_and_group_members(self):
         self.assertIn('七之一、一句帶過但有方向的本股判斷也要收', p.POLICY + getattr(p, 'EXTRACT_SYSTEM', ''))
+
+    def test_single_recheck_follows_the_same_rulings(self):
+        self.assertIn('note 先寫族群結論、再寫本股', p.EXCLUDED_REVIEW_SYSTEM)
+        self.assertIn('講者自己有沒有持有', p.EXCLUDED_REVIEW_SYSTEM)
 
     def test_questionnaire_rulings(self):
         self.assertIn('2026/12/09 管理者裁示（通用）', p.ADJUDICATE_SYSTEM)

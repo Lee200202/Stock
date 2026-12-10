@@ -207,6 +207,18 @@ class NoteDisclosure(unittest.TestCase):
             self.assertEqual(self.tidy('台化', text), text)
 
 
+class ForeignNamesake(unittest.TestCase):
+    KOREA = '那韓國股市也是一樣，ETF猛追三星海力士，追追追追到高點，哇，整個崩下來。'
+
+    def test_korean_company_is_not_the_taiwan_namesake(self):
+        self.assertTrue(p._only_ordinary_word('三星', '5007', self.KOREA))
+
+    def test_one_domestic_mention_or_one_condition_keeps_the_stock(self):
+        self.assertFalse(p._only_ordinary_word('三星', '5007', self.KOREA + '再來看5007三星，今天創新高。'))
+        self.assertFalse(p._only_ordinary_word('鴻海', '2317', '輝達、鴻海都在漲，這個你要注意。'))
+        self.assertFalse(p._only_ordinary_word('鴻海', '2317', '美股昨天大跌，鴻海今天也跌，不要追。'))
+
+
 class PromptClauses(unittest.TestCase):
     def test_market_prompt_has_sector_rotation(self):
         self.assertIn('族群輪動也是盤勢', p.POLICY + getattr(p, 'EXTRACT_SYSTEM', ''))

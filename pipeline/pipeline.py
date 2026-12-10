@@ -7450,6 +7450,24 @@ _ORDINARY_BEFORE = re.compile(r'(?:最|很|好|太|超|真|更|夠|這麼|那麼
 _ORDINARY_AFTER = re.compile(r'(?:就好|出貨|生產|買超|賣超|買盤|賣壓|換手|湧入|湧出)')
 
 
+_FOREIGN_MARKET = re.compile(r'(?:韓國|南韓|日本|美國|德國|荷蘭)(?:的)?(?:股市|股票|大盤|ETF|公司)|韓股|日股|美股')
+
+
+def _foreign_namesake_at(flat, at, size):
+    """這一次提到的是外國同名公司：同一句在講外國股市，而且名稱緊鄰外國公司（中間最多一個「、和跟」）。
+
+    2026/12/04 重播：「韓國股市也是一樣，ETF猛追三星海力士」被列成台股三星（5007）觀望不碰。
+    兩個條件都要：「輝達、鴻海」只是並列，「美股大跌，鴻海也跌」只是同句，都仍是台股。
+    """
+    left = max(flat.rfind(ch, 0, at) for ch in '。！？!?') + 1
+    right = min([i for i in (flat.find(ch, at) for ch in '。！？!?') if i >= 0] + [len(flat)])
+    if not _FOREIGN_MARKET.search(flat[left:right]):
+        return False
+    names = '|'.join(re.escape(n) for n in sorted(FOREIGN_STOCKS, key=len, reverse=True))
+    return bool(re.match(r'[、和跟與]?(?:' + names + ')', flat[at + size:right])
+                or re.search('(?:' + names + r')[、和跟與]?$', flat[left:at]))
+
+
 def _only_ordinary_word(heard, code, transcript):
     """兩個字的官方簡稱，在原文裡是不是「每一次」都只是日常用語。
 
@@ -7474,6 +7492,8 @@ def _only_ordinary_word(heard, code, transcript):
         return False
     # 2026/11/24：疊字（「安安心心」）與量的口語（「暴大量」「爆大量」「這一根大量」）也是日常用語（11/18 重播安心被列觀望注意）。
     def ordinary_at(at):
+        if _foreign_namesake_at(flat, at, len(heard)):
+            return True
         if _ORDINARY_BEFORE.search(flat[max(0, at - 3):at]) or _ORDINARY_AFTER.match(flat[at + 2:at + 8]):
             return True
         if at > 0 and flat[at - 1] == heard[0] and flat[at + 2:at + 3] == heard[1]:

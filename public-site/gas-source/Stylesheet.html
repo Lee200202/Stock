@@ -651,6 +651,9 @@ html[data-host="pages"] .access-alert .alert-gas, html:not([data-host="pages"]) 
    成交量是 K 線下方獨立的一張（見 initCharts），中間隔一條「成交量　張」標題列。
    圖表函式庫在建立當下讀容器高度，之後不會自己跟著變，所以寫固定值、手機另給一組。 */
 #chart { height: 520px; }
+/* v254：K 線缺口框疊在價格區上，不擋滑鼠 */
+#chart { position: relative; }
+#chart canvas.k-gap-layer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; }
 #volChart { height: 220px; border-top: none; }
 #macdChart, #kdChart { height: 220px; border-top: none; }
 @media (max-width: 600px) {

@@ -4418,6 +4418,10 @@ function bbSubDetect_(bars, shape, opts, flags) {
     macdChart.timeScale().subscribeVisibleLogicalRangeChange(sync(macdChart, 'macdChart'));
     kdChart.timeScale().subscribeVisibleLogicalRangeChange(sync(kdChart, 'kdChart'));
     rsiChart.timeScale().subscribeVisibleLogicalRangeChange(sync(rsiChart, 'tideRsi'));
+    /* v254：缺口框跟著捲動、縮放、拖曳價格軸與視窗大小重畫 */
+    chart.timeScale().subscribeVisibleLogicalRangeChange(scheduleKGaps_);
+    chart.subscribeCrosshairMove(scheduleKGaps_);
+    if (window.ResizeObserver) { new ResizeObserver(scheduleKGaps_).observe($('chart')); }
 
     /* 十字線同步（2026/09/17 v44，管理者要求）。
        游標停在任何一張圖上，其他顯示中的圖在同一根 K 棒畫出同一條垂直線，上方讀數也換成那一根；
@@ -4706,6 +4710,79 @@ function bbSubDetect_(bars, shape, opts, flags) {
     base.appendChild(frag);
   }
 
+  /* K-GAPS-BEGIN v254（2026/12/11 管理者）：K 線圖直接畫出跳空缺口，不需開關。
+     定義（技術分析的嚴格定義，K 線圖目前的週期就用那個週期的 K 棒）：
+       向上缺口：這一根最低 > 前一根最高，缺口區間＝前一根最高～這一根最低。
+       向下缺口：這一根最高 < 前一根最低，缺口區間＝這一根最高～前一根最低。價格相等不算缺口。
+     回補：之後的 K 棒進入區間，就從靠近現價的一端縮小（向上缺口看最低價、向下缺口看最高價）；
+       整段被穿過（向上缺口最低 <= 下緣、向下缺口最高 >= 上緣）才算補滿。
+     K 線已還原減資與面額變更、未還原除權息，所以除權息造成的缺口也會畫出（填權息即回補）。 */
+  function kGaps_(rows) {
+    var out = [];
+    for (var i = 1; i < rows.length; i++) {
+      var p = rows[i - 1], r = rows[i], g = null;
+      if (!(p && r) || !(p.high > 0 && p.low > 0 && r.high > 0 && r.low > 0)) continue;
+      if (r.low > p.high) g = { i: i, dir: 'up', lower: p.high, upper: r.low };
+      else if (r.high < p.low) g = { i: i, dir: 'down', lower: r.high, upper: p.low };
+      if (!g) continue;
+      g.remLower = g.lower; g.remUpper = g.upper; g.filledAt = -1;
+      for (var j = i + 1; j < rows.length; j++) {
+        var b = rows[j];
+        if (!(b && b.high > 0 && b.low > 0)) continue;
+        if (g.dir === 'up') {
+          if (b.low <= g.lower) { g.filledAt = j; break; }
+          if (b.low < g.remUpper) g.remUpper = b.low;
+        } else {
+          if (b.high >= g.upper) { g.filledAt = j; break; }
+          if (b.high > g.remLower) g.remLower = b.high;
+        }
+      }
+      out.push(g);
+    }
+    return out;
+  }
+  /* K-GAPS-END */
+  var kGapCache = { rows: null, gaps: [] }, kGapFrame = 0;
+  function scheduleKGaps_() {
+    if (kGapFrame) return;
+    kGapFrame = requestAnimationFrame(function () { kGapFrame = requestAnimationFrame(function () { kGapFrame = 0; drawKGaps_(); }); });
+  }
+  function drawKGaps_() {
+    var box = $('chart');
+    if (!box || !chart || !candleSeries) return;
+    var cv = box.querySelector('canvas.k-gap-layer');
+    if (!cv) { cv = document.createElement('canvas'); cv.className = 'k-gap-layer'; cv.setAttribute('aria-hidden', 'true'); box.appendChild(cv); }
+    var ts = chart.timeScale(), w = Math.max(0, ts.width()), h = Math.max(0, box.clientHeight - ts.height()), dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    if (!rawData.length) return;
+    if (kGapCache.rows !== rawData) kGapCache = { rows: rawData, gaps: kGaps_(rawData) };
+    var range = ts.getVisibleLogicalRange();
+    if (!range) return;
+    var x = function (n) { var c = ts.logicalToCoordinate(n); return c == null ? null : c; };
+    var half = Math.max(1, (x(1) - x(0)) / 2 || 1);
+    var colorOf = function (name, a) { var c = css(name) || '#888'; return 'color-mix(in srgb, ' + c + ' ' + a + '%, transparent)'; };
+    kGapCache.gaps.forEach(function (gp) {
+      var end = gp.filledAt >= 0 ? gp.filledAt : Infinity;
+      if (gp.i > range.to + 1 || end < range.from - 1) return;
+      var x0 = x(gp.i), lo = gp.filledAt >= 0 ? gp.lower : gp.remLower, hi = gp.filledAt >= 0 ? gp.upper : gp.remUpper;
+      if (x0 == null) return;
+      x0 -= half;
+      var x1 = gp.filledAt >= 0 ? (x(gp.filledAt) == null ? w : x(gp.filledAt) + half) : w;
+      var y0 = candleSeries.priceToCoordinate(hi), y1 = candleSeries.priceToCoordinate(lo);
+      if (y0 == null || y1 == null) return;
+      var top = Math.min(y0, y1), ht = Math.max(1, Math.abs(y1 - y0));
+      var tone = gp.filledAt >= 0 ? '--muted' : gp.dir === 'up' ? '--rise' : '--fall';
+      g.fillStyle = colorOf(tone, gp.filledAt >= 0 ? 10 : 18);
+      g.fillRect(Math.max(0, x0), top, Math.min(w, x1) - Math.max(0, x0), ht);
+      g.strokeStyle = colorOf(tone, gp.filledAt >= 0 ? 35 : 65);
+      g.lineWidth = 1; g.setLineDash(gp.filledAt >= 0 ? [3, 3] : []);
+      g.beginPath(); g.moveTo(Math.max(0, x0), top + .5); g.lineTo(Math.min(w, x1), top + .5);
+      g.moveTo(Math.max(0, x0), top + ht - .5); g.lineTo(Math.min(w, x1), top + ht - .5); g.stroke();
+    });
+  }
   function renderChart() {
     // 圖表元件從 CDN 載入；被擋或斷線時不丟例外，留一句說明（v54，與績效走勢同一種處理）
     if (!window.LightweightCharts) {
@@ -4793,6 +4870,7 @@ function bbSubDetect_(bars, shape, opts, flags) {
     applyTradeMarks();
     showReadout(toTime(rawData[rawData.length-1].date));
     emitTideChart();
+    scheduleKGaps_();
   }
 
   /* K 線上直接標出進出場（v67，0925 規格 3.5）：提到（灰圈）、成交（紅色上三角＋價）、出場（綠色下三角＋價），

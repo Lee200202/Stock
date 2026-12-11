@@ -42,10 +42,14 @@ CUE_MAX = int(os.environ.get('SCREEN_CUE_MAX', '24'))
 SHOWN = os.environ.get('SCREEN_SHOWN', 'off').strip().lower() == 'on'
 # 2026/12/07 管理者同意放寬模糊：同一代號兩次不同讀取一致、前後 45 秒沒有別檔 → 清楚（SCREEN_CODE_AGREED=off 關掉）。
 CODE_AGREED = os.environ.get('SCREEN_CODE_AGREED', 'on').strip().lower() != 'off'
+# 2026/12/11 管理者：快速翻圖、讀到不同股的時段用標題列重讀確認身分；每次最多 TITLE_MAX 段（每段 1 個請求）
+TITLE_REREAD = os.environ.get('SCREEN_TITLE_REREAD', 'on').strip().lower() != 'off'
+TITLE_MAX = int(os.environ.get('SCREEN_TITLE_MAX', '4') or 4)
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。
 from screen_contracts import (hms, parse_report, check_codes, consensus, explicit, dedupe, not_listed, neighbor_check,
-                              cue_windows, merge_cue, needs_cue, code_agreed, fast_flip_windows, mark_fast_flip)
+                              cue_windows, merge_cue, needs_cue, code_agreed, fast_flip_windows, mark_fast_flip,
+                              reread_windows, apply_title_reread, parse_shown, check_shown, merge_shown)
 from screen_runtime import Reader
 import importlib.util
 _completion_spec = importlib.util.spec_from_file_location('screen_completion', ROOT / 'pipeline/work_completion.py')
@@ -295,7 +299,27 @@ def read_video(reader, video, plan, learned_pairs, code_names, foreign, day, tag
     if flips:
         mark_fast_flip(items, flips)
         print('快速翻圖或讀法不一的時段（股名要逐秒核對）：' + '、'.join(f'{tag}{hms(a)}–{hms(b)} {n} 檔' for a, b, n in flips))
+    if TITLE_REREAD:
+        items = title_reread(reader, url, items, flips, code_names, video.duration_sec, tag)
     return items, errors
+
+
+def title_reread(reader, url, items, flips, code_names, duration, tag=''):
+    """2026/12/11 管理者：快速翻圖、讀到不同股的時段，用只讀左上角標題列的高取樣重讀確認身分（失敗就維持原結果）。"""
+    wins = reread_windows(items, flips, limit=TITLE_MAX, ceil=duration)
+    for a, b in wins:
+        try:
+            got, _ = parse_shown(reader.read_shown(url, a, b, fps=2.0 if b - a <= 90 else 1.0, resolution='medium'), a, b)
+        except RuntimeError as exc:
+            print(f'  {tag}標題列重讀 {hms(a)}–{hms(b)} 失敗：{exc}（維持原結果）')
+            continue
+        if got is None:
+            print(f'  {tag}標題列重讀 {hms(a)}–{hms(b)} 回覆不是 JSON 陣列（維持原結果）')
+            continue
+        segs = merge_shown(check_shown(got, code_names))
+        print(f'  {tag}標題列重讀 {hms(a)}–{hms(b)}：' + ('、'.join(f"{hms(s['start'])}–{hms(s['end'])} {s.get('official') or s.get('name')} {s.get('code')} {s.get('confidence')}" for s in segs) or '沒有個股畫面'))
+        items = apply_title_reread(items, (a, b), segs)
+    return dedupe(items) if wins else items
 
 
 def cue_pass(reader, url, items, learned_pairs, code_names, foreign, duration, limit=CUE_MAX, observations=None):

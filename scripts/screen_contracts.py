@@ -448,6 +448,74 @@ def mark_fast_flip(items, windows, pad=45):
     return items
 
 
+# 2026/12/11 管理者：快速翻圖與「讀到不同股」的時段，改用只讀左上角標題列、每秒 1–2 張的重讀確認身分。
+# 同日唯讀實測：0:59:40–1:01:00 七張圖、0:47:10–0:49:10 技嘉→力智，代號全對（名稱有錯，以代號表為準），共 2 個請求。
+TITLE_PAD = 10
+TITLE_MAX_LEN = 150
+TITLE_FLIP_AFTER = 45   # 翻圖最後幾張常停比較久（12/11 世紀鋼 19 秒、聯電 18 秒）
+CONFLICT_MARK = '讀到不同股'
+
+
+def reread_windows(items, flips, pad=TITLE_PAD, max_len=TITLE_MAX_LEN, limit=4, ceil=None):
+    """純函式：要用標題列重讀的片段 [(起, 訖)]。快速翻圖時段優先，其次是「讀到不同股」的列（前 20 秒、後 40 秒）。
+    重疊的併在一起，每段最長 max_len 秒，最多 limit 段。"""
+    cand = [(max(0, a - pad), b + TITLE_FLIP_AFTER, 0) for a, b, _ in flips]
+    for it in items:
+        if CONFLICT_MARK in str(it.get('note') or '') and isinstance(it.get('sec'), int):
+            cand.append((max(0, it['sec'] - 20), it['sec'] + 40, 1))
+    cand.sort()
+    merged = []
+    for a, b, pri in cand:
+        if ceil is not None:
+            b = min(b, ceil)
+        if merged and a <= merged[-1][1] + pad and max(b, merged[-1][1]) - merged[-1][0] <= max_len:   # 相隔 pad 秒內也併
+            m = merged[-1]
+            merged[-1] = (m[0], max(m[1], b), min(m[2], pri))
+        else:
+            merged.append((a, min(b, a + max_len), pri))
+    keep = sorted(merged, key=lambda w: (w[2], w[0]))[:max(0, limit)]
+    return [(a, b) for a, b, _ in sorted(keep)]
+
+
+def apply_title_reread(items, window, segs):
+    """純函式：一段標題列重讀的結果套回時刻列。segs 是 check_shown＋merge_shown 之後的列。
+    - 只採用「清楚」、代號在代號表（verified／code_only）的段落；名稱一律用代號表。
+    - 時間在片段內的列：代號在畫面上出現過 → 清楚；代號沒有出現 → 模糊並寫「畫面沒有這一檔」。
+    - 畫面出現、但沒有任何列對到的代號 → 補一列（主持人快速翻圖、沒開口講的那幾檔）。"""
+    a, b = window
+    good = [s for s in segs if s.get('code') and s.get('official') and s.get('confidence') == '清楚'
+            and s.get('status') in ('verified', 'code_only')]
+    tag = f'畫面標題重讀 {hms(a)}–{hms(b)}'
+    if not good:
+        return list(items)
+    codes = {s['code'] for s in good}
+    shown_txt = '、'.join(dict.fromkeys(f"{s['official']} {s['code']}" for s in good))
+    out, hit = [], set()
+    for it in items:
+        sec = it.get('sec')
+        if not (isinstance(sec, int) and a <= sec <= b and it.get('code')):
+            out.append(it)
+            continue
+        note = re.sub(r'^快速翻圖 [^；]*；', '', str(it.get('note') or ''))
+        if it['code'] in codes:
+            seg = min((s for s in good if s['code'] == it['code']), key=lambda s: 0 if s['start'] - 2 <= sec <= s['end'] + 2 else min(abs(sec - s['start']), abs(sec - s['end'])))
+            hit.add(it['code'])
+            out.append(dict(it, name=seg['official'], confidence='清楚', agreed=True,
+                            note=(f'{tag} 確認 {seg["official"]} {seg["code"]}（{hms(seg["start"])}–{hms(seg["end"])}）；' + note)[:100]))
+        else:
+            out.append(dict(it, confidence='模糊', agreed=False,
+                            note=(f'{tag}：畫面沒有 {it.get("name", "")} {it["code"]}，這段畫面是 {shown_txt}；' + note)[:100]))
+    for s in good:
+        if s['code'] in hit:
+            continue
+        hit.add(s['code'])
+        out.append({'sec': s['start'], 'time': hms(s['start']), 'code': s['code'], 'raw_code': s['code'], 'name': s['official'],
+                    'confidence': '清楚', 'agreed': True, 'said': s.get('anchor', '')[:60], 'heard': '',
+                    'scene': s.get('scene', 'chart'), 'target_match': 'same', 'speech_kind': 'deictic',
+                    'note': f'{tag} 補列：{hms(s["start"])}–{hms(s["end"])} 畫面停在這一檔（主持人沒唸股名）'[:100]})
+    return sorted(out, key=lambda x: x['sec'])
+
+
 def cue_note(start, end):
     return (f'\n這是前後約 10 秒的短片段（{hms(start)} 到 {hms(end)}），用來確認畫面上的股票：'
             '只回這段時間內主持人沒說股名、說錯股名或拿線圖講理論的時刻；'

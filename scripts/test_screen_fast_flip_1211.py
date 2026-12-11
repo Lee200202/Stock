@@ -52,5 +52,75 @@ class FastFlip(unittest.TestCase):
         self.assertIn('**快速翻圖**', doc)
 
 
+def item(t, code, name, conf='模糊', note=''):
+    return {'sec': sc.to_sec(t), 'time': t, 'code': code, 'name': name, 'confidence': conf, 'note': note, 'said': ''}
+
+
+def seg(a, b, code, official, conf='清楚', status='code_only'):
+    return {'start': sc.to_sec(a), 'end': sc.to_sec(b), 'code': code, 'official': official, 'name': '?',
+            'confidence': conf, 'status': status, 'scene': 'chart', 'anchor': '有沒有底部爆量 有'}
+
+
+# 12/11 唯讀實測（screen-identify 48710122546、48710125555）的標題列重讀結果
+FLIP_SEGS = [seg('0:59:52', '0:59:52', '7750', '新代'), seg('0:59:53', '0:59:57', '3289', '宜特'),
+             seg('0:59:58', '1:00:01', '6235', '華孚'), seg('1:00:02', '1:00:08', '8069', '元太'),
+             seg('1:00:09', '1:00:12', '1565', '精華', status='verified'), seg('1:00:13', '1:00:31', '9958', '世紀鋼', status='verified'),
+             seg('1:00:32', '1:00:50', '2303', '聯電', status='verified')]
+LIZHI_SEGS = [seg('0:47:10', '0:47:41', '2376', '技嘉', status='verified'), seg('0:47:42', '0:49:10', '6719', '力智', status='verified')]
+
+
+class TitleReread(unittest.TestCase):
+    def test_windows_flip_first_then_conflicts(self):
+        flips = sc.fast_flip_windows(FLIP)
+        items = [item('0:47:33', '3529', '力旺', note='整段與重讀讀到不同股：3529／6719，不採多數；'),
+                 item('0:48:38', '6719', '力智', note='整段與重讀讀到不同股：2409／6719，不採多數；'),
+                 item('0:30:58', '7750', '新代', '清楚')]
+        wins = sc.reread_windows(items, flips)
+        self.assertEqual(len(wins), 2)
+        self.assertLessEqual(wins[0][0], sc.to_sec('0:47:13'))
+        self.assertGreaterEqual(wins[0][1], sc.to_sec('0:49:18'))
+        self.assertLessEqual(wins[1][0], sc.to_sec('0:59:38'))
+        self.assertGreaterEqual(wins[1][1], sc.to_sec('1:00:45'))   # 涵蓋精華、世紀鋼、聯電
+        self.assertTrue(all(b - a <= sc.TITLE_MAX_LEN for a, b in wins))
+        self.assertEqual(len(sc.reread_windows(items, flips, limit=1)), 1)
+        self.assertEqual(sc.reread_windows(items, flips, limit=1)[0][0], wins[1][0])   # 快速翻圖優先
+
+    def test_flip_rows_fixed_and_missing_charts_added(self):
+        items = [item('0:59:48', '1519', '華城'), item('0:59:54', '3289', '亞特'), item('0:59:54', '3413', '京鼎'),
+                 item('0:59:59', '3231', '緯創'), item('1:00:03', '3653', '健策'), item('1:00:36', '2303', '聯電', '清楚')]
+        out = sc.apply_title_reread(items, (sc.to_sec('0:59:38'), sc.to_sec('1:00:46')), FLIP_SEGS)
+        clear = {(r['code'], r['name']) for r in out if r['confidence'] == '清楚'}
+        for want in [('3289', '宜特'), ('6235', '華孚'), ('8069', '元太'), ('1565', '精華'), ('9958', '世紀鋼'), ('2303', '聯電')]:
+            self.assertIn(want, clear)
+        wrong = {r['code'] for r in out if '畫面沒有' in r['note']}
+        self.assertEqual(wrong, {'1519', '3413', '3231', '3653'})
+        self.assertTrue(all(r['confidence'] == '模糊' for r in out if r['code'] in wrong))
+        self.assertEqual([r['sec'] for r in out], sorted(r['sec'] for r in out))
+
+    def test_lizhi_conflict_resolved(self):
+        items = [item('0:47:33', '3529', '力旺', note='整段與重讀讀到不同股：3529／6719，不採多數；'),
+                 item('0:48:38', '6719', '力智', note='整段與重讀讀到不同股：2409／6719，不採多數；')]
+        out = sc.apply_title_reread(items, (sc.to_sec('0:47:13'), sc.to_sec('0:49:18')), LIZHI_SEGS)
+        by = {r['code']: r for r in out}
+        self.assertEqual(by['6719']['confidence'], '清楚')
+        self.assertIn('確認 力智 6719', by['6719']['note'])
+        self.assertEqual(by['3529']['confidence'], '模糊')
+        self.assertIn('畫面沒有 力旺 3529', by['3529']['note'])
+        self.assertIn('2376', by)                      # 技嘉補一列（之後依原稿是否說出名稱照常處理）
+
+    def test_blurry_or_unlisted_segments_change_nothing(self):
+        items = [item('0:47:33', '3529', '力旺')]
+        same = sc.apply_title_reread(items, (2800, 2950), [seg('0:47:42', '0:49:10', '6719', '力智', conf='模糊'),
+                                                           seg('0:47:42', '0:49:10', '9999', '', status='unverified')])
+        self.assertEqual(same, items)
+
+    def test_wired_with_switch(self):
+        root = Path(__file__).resolve().parents[1]
+        src = (root / 'scripts/screen_identify.py').read_text(encoding='utf-8')
+        self.assertIn("items = title_reread(reader, url, items, flips, code_names, video.duration_sec, tag)", src)
+        self.assertIn("SCREEN_TITLE_REREAD", src)
+        self.assertIn("fps=2.0 if b - a <= 90 else 1.0, resolution='medium'", src)
+
+
 if __name__ == '__main__':
     unittest.main()

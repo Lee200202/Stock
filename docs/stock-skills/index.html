@@ -2010,6 +2010,8 @@ document.querySelectorAll('.ss-rise').forEach(el =&gt; io.observe(el));
 </li>
 <li><p><strong>額度與時間</strong>：只用一把金鑰（三把同專案輪替不會多額度）；每次最多 12 個請求、540 秒；單次逾時 150 秒，逾時、網路錯與 5xx 換備援模型重試一次，遇 429 本輪停止；每次請求的 token 用量寫進 Actions 附件 <code>screen-metrics-&lt;run id&gt;</code>。實測 15 分鐘一段約 53,400 輸入 token、輸出 350–1,700 token、3–83 秒；整支 1:09:36 影片 5 個請求、約 24.8 萬輸入 token。</p>
 </li>
+<li><p><strong>快速翻圖與讀法衝突的標題列重讀</strong>（2026/12/11 管理者）：讀完整支後，30 秒內讀到 3 檔以上代號的時段（前 10 秒、後 45 秒）與「讀到不同股」的列（前 20、後 40 秒），用 <code>read_shown</code> 只讀左上角標題列重讀（≤90 秒每秒 2 張、其餘每秒 1 張，中解析度；每段最長 150 秒、最多 <code>SCREEN_TITLE_MAX</code>=4 段，<code>SCREEN_TITLE_REREAD=off</code> 關閉）。只採用清楚、代號在代號表的段落，名稱用代號表：畫面有的代號改清楚、畫面沒有的代號標「畫面沒有」、畫面有但沒列到的補一列。12/11 唯讀實測 0:59 七張翻圖與 0:47 技嘉→力智代號全對。</p>
+</li>
 <li><p><strong>和聽打同時開跑、分類定案後比對</strong>（2026/12/09 管理者）：<code>transcript.yml</code> 一開跑就 <code>work_completion.py dispatch-screen-early</code>（不帶來源；Apps Script 派發帶當天日期也算今天；只在台北 11:00–15:30 派，半夜才跑到的延遲排程不派；今天已有帶影片來源的成功、或有排隊中的就不派，等不到回放的空跑不算完成），畫面辨識以 <code>SCREEN_WAIT_READY</code>（1800 秒）每 2 分鐘等回放；原稿完成後的派發仍是後備。pipeline 在分類定案後跑 <code>screen_crosscheck</code>：只在今天、11:30 前、最多 8 分鐘等「畫面辨識」寫入，等不到照常往下。把握清楚、有代號、狀態「待核對」的列：今天已列公開分類 → 只寫處理說明、狀態留「待核對」（畫面和原話是否同一檔由雲端複核核對）；沒有（或只在待確認／回顧／排除）→「待你決定」並寫「這檔是否需要納入？」。<strong>不自動加列、不改分類</strong>，判斷交給 11:40 雲端複核與管理者（LINE 卡片可直接裁示）。</p>
 </li>
 </ul>

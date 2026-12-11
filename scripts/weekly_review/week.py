@@ -31,6 +31,7 @@ WEEK_TAB = '每週檢討'
 WEEK_HEAD = ['週', '紀錄時間', '階段', '日期', '代號', '名稱', '項目', '結果', '說明', '執行']
 PUBLIC = ('buy', 'sell', 'holdings', 'watch_watch', 'watch_avoid')
 HIDDEN = ('history', 'ignored', 'uncertain')
+NOTE_CHECKED_MARK = '【已核原稿】'   # 每日複核核過原稿的說明疑點，寫在差異明細「修正後」開頭（2026/12/11 管理者 Q8）
 CLASS_TYPES = ('分類', '漏收', '今日買賣')
 # ①③章節（2026/11/06）：可從目前的文章機械驗收的類型；其他章節類型（幻覺、漏主題、說明不清）看處理狀態並確認那一點已不在文章
 CHAPTER_COUNTABLE = ('章節空白', '章節點數不足', '章節過短')
@@ -132,6 +133,10 @@ def judge(row, items, article=''):
         if not public:
             return '通過', '網站已不公開這一檔'
         left = [w for x in items if x['category'] in PUBLIC for w in note_suspicions(x['note'])]
+        # 2026/12/11 管理者（週檢討 Q8 選甲）：機械疑點常誤報（12/07 亞德客、宜鼎已改寫成「頭肩底右肩不想動」仍被標）。
+        # 複核核過原稿後在「修正後」寫【已核原稿】，或週檢討已標「週檢討確認已正確」，就以人工核對為準。
+        if left and (NOTE_CHECKED_MARK in str(row.get('修正後') or '') or str(row.get('處理') or '') == '週檢討確認已正確'):
+            return '通過', '說明已由複核核對原稿（機械疑點：' + '；'.join(left)[:60] + '）'
         return ('需人工' if left else '通過'), ('說明仍有疑點：' + '；'.join(left)[:80]) if left else '說明已無疑點'
     if str(row.get('處理') or '') in ('已修正', '週檢討確認已正確'):
         return '通過', f'{kind}：依處理狀態「{row.get("處理")}」（這一類沒有逐字自動驗收）'

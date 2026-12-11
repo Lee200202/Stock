@@ -12,6 +12,7 @@
 同一句並列、共用述語的股名共用一個裁決（share_parallel_verdicts）。本檔只測程式契約與提示詞條款，不呼叫模型。
 """
 import contextlib
+import re
 import io
 import os
 import sys
@@ -241,7 +242,9 @@ class PromptClauses(unittest.TestCase):
             self.assertNotIn(name, clause)
 
     def test_verdict_version_bumped(self):
-        self.assertTrue(p.VERDICT_VERSION.startswith('v53-'))
+        # 2026/12/11 管理者授權：改成「至少 v53」（同 test_rulings_20261207 的寫法），之後升版不必再改這裡
+        m = re.match(r'v(\d+)-(\d{8})', p.VERDICT_VERSION)
+        self.assertTrue(m and int(m.group(1)) >= 53 and m.group(2) >= '20261209', p.VERDICT_VERSION)
 
 
 if __name__ == '__main__':

@@ -43,7 +43,7 @@
   var root = document.documentElement;
 
   window.__onLayoutChange = function (what) {
-    if (what === 'badge') { renderQuoteBadges_(); loadAlertBoard_(); return; }
+    if (what === 'badge') { renderQuoteBadges_(); loadAlertBoard_(); if (chart) { scheduleKGaps_(); } return; }
     if (what === 'boll') { closeBollPop_(); renderQuoteBadges_(); loadAlertBoard_(); paintListAlerts_(); if (chart && showBoll) { renderChart(); } return; }
     if (what === 'boll-guide') { goBollGuide_(); return; }
     // v200r3：字體設定也要重畫圖表——座標軸、價位標籤的字是圖表函式庫畫在 canvas 上的，不吃 CSS
@@ -3198,7 +3198,7 @@ function restatesEarlier_(key, earlier) {
   function badgePrefs_() {
     var p = window.__badgePrefs || {};
     var num = function (v, d) { var n = Number(v); return v === undefined || v === '' || !isFinite(n) ? d : n; };
-    return { show: p.show === 'on', mult: Number(p.mult) || 2, days: Number(p.days) || 5, filled: p.filled !== 'hide',
+    return { show: p.show === 'on', mult: Number(p.mult) || 2, days: Number(p.days) || 5, filled: p.filled === 'show',
              vol: p.vol !== 'off', gap: p.gap !== 'off', both: p.both === 'on', gapPct: num(p.gapPct, 2), minLots: num(p.minLots, 500) };
   }
   function quoteBadgeView_(q, dayRows, prefs) {
@@ -4716,7 +4716,8 @@ function bbSubDetect_(bars, shape, opts, flags) {
        向下缺口：這一根最高 < 前一根最低，缺口區間＝這一根最高～前一根最低。價格相等不算缺口。
      回補：之後的 K 棒進入區間，就從靠近現價的一端縮小（向上缺口看最低價、向下缺口看最高價）；
        整段被穿過（向上缺口最低 <= 下緣、向下缺口最高 >= 上緣）才算補滿。
-     K 線已還原減資與面額變更、未還原除權息，所以除權息造成的缺口也會畫出（填權息即回補）。 */
+     K 線已還原減資與面額變更、未還原除權息，所以除權息造成的缺口也會畫出（填權息即回補）。
+     已補滿的缺口跟設定「跳空回補後」走，預設不標示（2026/12/11 管理者）；未補與部分回補一律顯示。 */
   function kGaps_(rows) {
     var out = [];
     for (var i = 1; i < rows.length; i++) {
@@ -4752,7 +4753,10 @@ function bbSubDetect_(bars, shape, opts, flags) {
     if (!box || !chart || !candleSeries) return;
     var cv = box.querySelector('canvas.k-gap-layer');
     if (!cv) { cv = document.createElement('canvas'); cv.className = 'k-gap-layer'; cv.setAttribute('aria-hidden', 'true'); box.appendChild(cv); }
-    var ts = chart.timeScale(), w = Math.max(0, ts.width()), h = Math.max(0, box.clientHeight - ts.height()), dpr = window.devicePixelRatio || 1;
+    /* K 線這張圖的時間軸是隱藏的（只有最下面一張顯示），timeScale().width() 會是 0：寬度改用整張圖扣掉右側價格軸。 */
+    var ts = chart.timeScale(), axisW = 0;
+    try { axisW = chart.priceScale('right').width() || 0; } catch (e) {}
+    var w = Math.max(0, box.clientWidth - axisW), h = Math.max(0, box.clientHeight - (ts.height() || 0)), dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     cv.style.width = w + 'px'; cv.style.height = h + 'px';
     var g = cv.getContext('2d');
@@ -4764,7 +4768,9 @@ function bbSubDetect_(bars, shape, opts, flags) {
     var x = function (n) { var c = ts.logicalToCoordinate(n); return c == null ? null : c; };
     var half = Math.max(1, (x(1) - x(0)) / 2 || 1);
     var colorOf = function (name, a) { var c = css(name) || '#888'; return 'color-mix(in srgb, ' + c + ' ' + a + '%, transparent)'; };
+    var showFilled = badgePrefs_().filled;
     kGapCache.gaps.forEach(function (gp) {
+      if (gp.filledAt >= 0 && !showFilled) return;
       var end = gp.filledAt >= 0 ? gp.filledAt : Infinity;
       if (gp.i > range.to + 1 || end < range.from - 1) return;
       var x0 = x(gp.i), lo = gp.filledAt >= 0 ? gp.lower : gp.remLower, hi = gp.filledAt >= 0 ? gp.upper : gp.remUpper;

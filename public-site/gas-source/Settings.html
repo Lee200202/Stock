@@ -67,7 +67,7 @@
   var THEME_KEY = 'theme';
   var VIEW_KEY = 'view';
   var AXES = ['fs', 'w', 'ls', 'lh'];
-  var BADGE_KEY = 'zzBadge', BADGE_DEF = { show: 'off', mult: '2', days: '5', filled: 'show', vol: 'on', gap: 'on', both: 'off', gapPct: '2', minLots: '500' };
+  var BADGE_KEY = 'zzBadge', BADGE_DEF = { show: 'off', mult: '2', days: '5', filled: 'hide', vol: 'on', gap: 'on', both: 'off', gapPct: '2', minLots: '500' };
   /* 自訂數字的範圍：倍數 1～20（小數一位）、均量天數 2～60（整數）。超出就夾回範圍，空白回到預設。 */
   var BADGE_NUM = { mult: [1, 20, 1], days: [2, 60, 0], gapPct: [0, 10, 1], minLots: [0, 100000, 0] };
   /* v244 布林形態（管理者 2026/12/06 規格）：預設關閉；日／週 K、三組快捷參數、六種形態各自開關、

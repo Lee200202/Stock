@@ -119,6 +119,7 @@ class TitleReread(unittest.TestCase):
         src = (root / 'scripts/screen_identify.py').read_text(encoding='utf-8')
         self.assertIn("items = title_reread(reader, url, items, flips, code_names, video.duration_sec, tag)", src)
         self.assertIn("SCREEN_TITLE_REREAD", src)
+        self.assertIn("os.environ.get('SCREEN_TITLE_REREAD', 'off').strip().lower() == 'on'", src)   # 12/11 實測失敗：預設關閉
         self.assertIn("fps=2.0 if b - a <= 90 else 1.0, resolution='medium'", src)
 
 

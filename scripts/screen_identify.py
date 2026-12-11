@@ -42,8 +42,10 @@ CUE_MAX = int(os.environ.get('SCREEN_CUE_MAX', '24'))
 SHOWN = os.environ.get('SCREEN_SHOWN', 'off').strip().lower() == 'on'
 # 2026/12/07 管理者同意放寬模糊：同一代號兩次不同讀取一致、前後 45 秒沒有別檔 → 清楚（SCREEN_CODE_AGREED=off 關掉）。
 CODE_AGREED = os.environ.get('SCREEN_CODE_AGREED', 'on').strip().lower() != 'off'
-# 2026/12/11 管理者：快速翻圖、讀到不同股的時段用標題列重讀確認身分；每次最多 TITLE_MAX 段（每段 1 個請求）
-TITLE_REREAD = os.environ.get('SCREEN_TITLE_REREAD', 'on').strip().lower() != 'off'
+# 2026/12/11 管理者：快速翻圖、讀到不同股的時段用標題列重讀確認身分；每次最多 TITLE_MAX 段（每段 1 個請求）。
+# 同日正式程式唯讀實測（run 48715638074）：力智那段正確，但 0:59 翻圖段（107 秒、每秒 1 張）七張讀錯三張，還把讀對的宜特、華孚標成畫面沒有；
+# 管理者規則「實測失敗就不採用」，預設關閉，SCREEN_TITLE_REREAD=on 才啟用。
+TITLE_REREAD = os.environ.get('SCREEN_TITLE_REREAD', 'off').strip().lower() == 'on'
 TITLE_MAX = int(os.environ.get('SCREEN_TITLE_MAX', '4') or 4)
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。

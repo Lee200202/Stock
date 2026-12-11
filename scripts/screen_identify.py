@@ -45,8 +45,9 @@ CODE_AGREED = os.environ.get('SCREEN_CODE_AGREED', 'on').strip().lower() != 'off
 # 2026/12/11 管理者：快速翻圖、讀到不同股的時段用標題列重讀確認身分；每次最多 TITLE_MAX 段（每段 1 個請求）。
 # 同日正式程式唯讀實測（run 48715638074）：力智那段正確，但 0:59 翻圖段（107 秒、每秒 1 張）七張讀錯三張，還把讀對的宜特、華孚標成畫面沒有；
 # 之後同設定以每秒 2 張、≤90 秒各跑 3 次（翻圖段 7 檔、力智段 2 檔）代號 100% 一致（加上午共 4/4），改成固定每秒 2 張、每段最長 90 秒後重新開啟；
-# SCREEN_TITLE_REREAD=off 可關閉。
-TITLE_REREAD = os.environ.get('SCREEN_TITLE_REREAD', 'on').strip().lower() != 'off'
+# 但同日正式程式第二次完整實測（run 48717236693，每秒 2 張、≤90 秒）翻圖段兩個重疊片段又讀錯三檔（兆利、美律、欣興），還把世紀鋼標成畫面沒有：
+# 單獨試跑穩定、放進正式流程不穩定，依管理者「實測失敗不採用」關閉，不再調參數。SCREEN_TITLE_REREAD=on 才啟用（僅供試驗）。
+TITLE_REREAD = os.environ.get('SCREEN_TITLE_REREAD', 'off').strip().lower() == 'on'
 TITLE_MAX = int(os.environ.get('SCREEN_TITLE_MAX', '4') or 4)
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。

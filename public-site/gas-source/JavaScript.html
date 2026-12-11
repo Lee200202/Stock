@@ -934,6 +934,31 @@ function restatesEarlier_(key, earlier) {
   /** 表格畫好之後，把所有代號一次抓完報價回填 */
   // v177：所有報價元件共用一份最新資料，快照不得蓋回较新的行情。
   var displayedQuotes = {}, pageQuotePending = false;
+  /* v253（2026/12/11 管理者）：漲停、跌停照三竹股市的樣子，價格與漲跌幅塗滿紅底／綠底。
+     漲跌停價由前收盤價算：±10% 後依台股升降單位取整（漲停往下、跌停往上），成交價等於它就算。
+     股票：未滿10元0.01、10–50元0.05、50–100元0.1、100–500元0.5、500–1000元1、1000元以上5；ETF（00開頭）：未滿50元0.01、50元以上0.05。 */
+  function tickCents_(code, cents) {
+    if (/^00/.test(String(code || ''))) return cents < 5000 ? 1 : 5;
+    return cents < 1000 ? 1 : cents < 5000 ? 5 : cents < 10000 ? 10 : cents < 50000 ? 50 : cents < 100000 ? 100 : 500;
+  }
+  function limitPrices_(code, prev) {
+    var p = Math.round(Number(prev) * 100);
+    if (!(p > 0)) return null;
+    var up = Math.floor(p * 1.1 + 1e-6), dn = Math.ceil(p * 0.9 - 1e-6);
+    up -= up % tickCents_(code, up);
+    while (up % tickCents_(code, up)) up--;
+    var t = tickCents_(code, dn);
+    if (dn % t) dn += t - dn % t;
+    return { up: up / 100, down: dn / 100 };
+  }
+  function limitCls_(code, last, prev) {
+    var lim = limitPrices_(code, prev), l = Math.round(Number(last) * 100);
+    if (!lim || !(l > 0)) return '';
+    return l >= Math.round(lim.up * 100) ? 'lim-up' : l <= Math.round(lim.down * 100) ? 'lim-down' : '';
+  }
+  function limMark_(el, cls) {
+    el.className = String(el.className || '').replace(/\s*\blim-(?:up|down)\b/g, '') + (cls ? ' ' + cls : '');
+  }
   function quoteMillis(q) {
     var v=String(q && (q.stamp || q.tradeStamp) || '');
     return Date.parse(v.replace(/\//g,'-').replace(' ','T') + (/Z$|[+-]\d\d:\d\d$/.test(v)?'':'+08:00'));
@@ -964,17 +989,17 @@ function restatesEarlier_(key, earlier) {
       if(old&&String(old.date||'')===String(incoming.date||'')){['open','high','low'].forEach(function(k){if(!(Number(incoming[k])>0)&&Number(old[k])>0){incoming[k]=old[k];}});}
       var view=quoteView(incoming);incoming.changePct=view.pct;incoming.change=Number(incoming.prevClose)>0?view.last-Number(incoming.prevClose):null;displayedQuotes[code]=incoming;
     });
-    document.querySelectorAll('[data-px]').forEach(function(el){var v=quoteView(displayedQuotes[el.dataset.px]);el.textContent=v&&v.readable?fmtPx(v.last):'—';
+    document.querySelectorAll('[data-px]').forEach(function(el){var q=displayedQuotes[el.dataset.px],v=quoteView(q);el.textContent=v&&v.readable?fmtPx(v.last):'—';limMark_(el,v&&v.readable?limitCls_(el.dataset.px,v.last,q.prevClose):'');
       el.title=v&&!v.readable?'報價待更新':v?'點選個股查看行情資料':'目前無可核對的行情';
     });
     document.querySelectorAll('[data-chg]').forEach(function(el){var v=quoteView(displayedQuotes[el.dataset.chg]);var pct=v&&v.readable?v.pct:null;
-      el.textContent=pct==null?'—':(pct>0?'▲ ':pct<0?'▼ ':'')+Math.abs(pct).toFixed(2)+'%';el.className='px r '+signCls(pct);el.title=pct==null?'無可核對的前收盤價':'較前收盤價';
+      el.textContent=pct==null?'—':(pct>0?'▲ ':pct<0?'▼ ':'')+Math.abs(pct).toFixed(2)+'%';el.className='px r '+signCls(pct);limMark_(el,pct==null?'':limitCls_(el.dataset.chg,v.last,displayedQuotes[el.dataset.chg].prevClose));el.title=pct==null?'無可核對的前收盤價':'較前收盤價';
     });
-    document.querySelectorAll('[data-live-price]').forEach(function(el){var v=quoteView(displayedQuotes[el.dataset.livePrice]);if(!v)return;el.textContent=v.readable?fmtPx(v.last):'—';el.title=v.readable?'點選個股查看行情資料':'報價待更新';});
+    document.querySelectorAll('[data-live-price]').forEach(function(el){var q=displayedQuotes[el.dataset.livePrice],v=quoteView(q);if(!v)return;el.textContent=v.readable?fmtPx(v.last):'—';limMark_(el,v.readable?limitCls_(el.dataset.livePrice,v.last,q.prevClose):'');el.title=v.readable?'點選個股查看行情資料':'報價待更新';});
     document.querySelectorAll('[data-live-ret]').forEach(function(el){var v=quoteView(displayedQuotes[el.dataset.liveRet]),entry=Number(el.dataset.entry);if(!v||entry<=0)return;if(!v.readable){el.textContent='—';return;}var ret=el.dataset.lots?trackerLotsLive_(el,v.last):(v.last-entry)/entry*100;if(ret===null||ret===undefined)return;el.textContent=fmtRet(ret);el.parentNode.setAttribute('aria-label','未實現報酬 '+fmtRet(ret));var axis=el.closest('.tx');if(axis)axis.className='tx tx-'+signCls(ret);});
     document.querySelectorAll('[data-bandpx]').forEach(function(el){var v=quoteView(displayedQuotes[el.dataset.bandpx]),pct=v&&v.readable?v.pct:null;
       el.textContent=v&&v.readable?fmtPx(v.last)+(pct==null?'':'　'+(pct>0?'▲':pct<0?'▼':'')+Math.abs(pct).toFixed(2)+'%'):'—';
-      el.className='px '+signCls(pct);el.title=v&&!v.readable?'報價待更新':v?'點選個股查看行情資料':'無可核對行情';
+      el.className='px '+signCls(pct);limMark_(el,pct==null?'':limitCls_(el.dataset.bandpx,v.last,displayedQuotes[el.dataset.bandpx].prevClose));el.title=v&&!v.readable?'報價待更新':v?'點選個股查看行情資料':'無可核對行情';
     });
     document.querySelectorAll('.quote-asof').forEach(function(el){el.remove();});
     paintListAlerts_();
@@ -991,8 +1016,8 @@ function restatesEarlier_(key, earlier) {
     }
     if(typeof DETAIL!=='undefined'&&DETAIL.header&&currentCode&&$('detail').classList.contains('open')) {
       var shared=displayedQuotes[currentCode],view=quoteView(shared);
-      if(view){DETAIL.header.quote=Object.assign({},shared,{ok:true});$('dPrice').textContent=view.readable?fmtPx(view.last):'—';$('dPrice').className='p '+signCls(view.readable?view.pct:null);$('dPrice').title='成交時間：'+view.time;
-        $('dChange').textContent=!view.readable?view.label:(view.pct==null?'—':(view.pct>0?'▲ ':view.pct<0?'▼ ':'')+Math.abs(Number(shared.change)).toFixed(2)+'　'+view.pct.toFixed(2)+'%')+'　'+view.label;$('dChange').className='d '+signCls(view.readable?view.pct:null);$('dChange').title='成交時間：'+view.time;}
+      if(view){DETAIL.header.quote=Object.assign({},shared,{ok:true});$('dPrice').textContent=view.readable?fmtPx(view.last):'—';var lim=view.readable?limitCls_(currentCode,view.last,shared.prevClose):'';$('dPrice').className='p '+signCls(view.readable?view.pct:null)+(lim?' '+lim:'');$('dPrice').title='成交時間：'+view.time;
+        $('dChange').textContent=!view.readable?view.label:(view.pct==null?'—':(view.pct>0?'▲ ':view.pct<0?'▼ ':'')+Math.abs(Number(shared.change)).toFixed(2)+'　'+view.pct.toFixed(2)+'%')+'　'+view.label;$('dChange').className='d '+signCls(view.readable?view.pct:null)+(lim?' '+lim:'');$('dChange').title='成交時間：'+view.time;}
       renderQuoteBadges_();
     }
   }
@@ -4014,8 +4039,9 @@ function bbSubDetect_(bars, shape, opts, flags) {
       return;
     }
     $('dPrice').textContent = fmtPx(q.last);
-    $('dPrice').className = 'p ' + signCls(q.change);
-    $('dChange').className = 'd ' + signCls(q.change);
+    var hLim = limitCls_(d.code || DETAIL.code, q.last, q.prevClose);
+    $('dPrice').className = 'p ' + signCls(q.change) + (hLim ? ' ' + hLim : '');
+    $('dChange').className = 'd ' + signCls(q.change) + (hLim ? ' ' + hLim : '');
     var sign = q.change > 0 ? '\u25B2' : q.change < 0 ? '\u25BC' : '';
     var today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Taipei'}).format(new Date()).replace(/-/g, '/');
     var quoteDate = q.date || (String(q.stamp || '').slice(0,10).replace(/-/g,'/'));

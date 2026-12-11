@@ -105,6 +105,8 @@ jobs:
         run: node scripts/check_usage_tracking.js
       - name: 報價排程模擬（盤中批次、收盤結算、轉送備援）
         run: node scripts/check_quote_flow.js
+      - name: 漲停跌停塗滿
+        run: node scripts/check_limit_fill.js
       - name: 盤中無報價與休市核對安全契約
         run: node scripts/check_market_session.cjs
       - name: 品質關卡稽核容錯（格式錯重送、稽核未完成不擋複審）

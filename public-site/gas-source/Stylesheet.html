@@ -494,6 +494,10 @@ tr.tone-hold { background: color-mix(in srgb, var(--hold) 4%, transparent); }
   font-size:calc(13.5px * var(--rd-fs)); }
 .latest-sms .smsitem { padding-bottom:0; }
 .up { color: var(--rise); } .down { color: var(--fall); } .flat { color: var(--muted); }
+/* v253：漲停、跌停塗滿（三竹股市的樣子）；蓋過各處的淡色底 */
+.lim-up, .lim-down { color: #fff !important; border-radius: 4px; padding-left: 4px; padding-right: 4px; }
+.lim-up { background: var(--rise) !important; }
+.lim-down { background: var(--fall) !important; }
 
 .namecell { display: flex; align-items: center; gap: 7px; }
 .namecell .arrow { color: var(--muted); font-size: calc(13.5px * var(--rd-fs)); opacity: 0; transition: opacity .2s, transform .2s; }

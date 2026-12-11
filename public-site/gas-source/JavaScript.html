@@ -4717,7 +4717,7 @@ function bbSubDetect_(bars, shape, opts, flags) {
      回補：之後的 K 棒進入區間，就從靠近現價的一端縮小（向上缺口看最低價、向下缺口看最高價）；
        整段被穿過（向上缺口最低 <= 下緣、向下缺口最高 >= 上緣）才算補滿。
      K 線已還原減資與面額變更、未還原除權息，所以除權息造成的缺口也會畫出（填權息即回補）。
-     K 線上一律畫出，不受警示設定影響；照三竹股市用灰底（2026/12/11 管理者）。
+     K 線上一律畫出，不受警示設定影響；照三竹股市用灰底，補滿就不再畫，只畫未補或部分回補剩下的區間（2026/12/11 管理者）。
      警示設定「跳空回補後」只管個股上方的橢圓形標記（預設不標示已補缺口）。 */
   function kGaps_(rows) {
     var out = [];
@@ -4770,6 +4770,7 @@ function bbSubDetect_(bars, shape, opts, flags) {
     var half = Math.max(1, (x(1) - x(0)) / 2 || 1);
     var colorOf = function (name, a) { var c = css(name) || '#888'; return 'color-mix(in srgb, ' + c + ' ' + a + '%, transparent)'; };
     kGapCache.gaps.forEach(function (gp) {
+      if (gp.filledAt >= 0) return;   // 已補滿的缺口不畫
       var end = gp.filledAt >= 0 ? gp.filledAt : Infinity;
       if (gp.i > range.to + 1 || end < range.from - 1) return;
       var x0 = x(gp.i), lo = gp.filledAt >= 0 ? gp.lower : gp.remLower, hi = gp.filledAt >= 0 ? gp.upper : gp.remUpper;

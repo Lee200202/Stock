@@ -1,23 +1,23 @@
 {
-  "at": "2026-12-10T15:25:51.138169+00:00",
+  "at": "2026-12-11T16:27:59.388081+00:00",
   "main": {
-    "allocatedCells": 6860438,
+    "allocatedCells": 6915642,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 3139562,
-    "publishedCellUtilization": 0.343022,
+    "remainingCellsToProjectThreshold": 3084358,
+    "publishedCellUtilization": 0.345782,
     "tabs": [
       {
         "name": "小時K",
-        "rows": 82721,
+        "rows": 83500,
         "columns": 26,
-        "cells": 2150746
+        "cells": 2171000
       },
       {
         "name": "日K快取",
-        "rows": 77495,
+        "rows": 78712,
         "columns": 26,
-        "cells": 2014870
+        "cells": 2046512
       },
       {
         "name": "盤中快照",
@@ -27,9 +27,9 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 22261,
+        "rows": 22360,
         "columns": 26,
-        "cells": 578786
+        "cells": 581360
       },
       {
         "name": "股票對照表",
@@ -39,27 +39,27 @@
       },
       {
         "name": "逐字稿判讀稽核",
-        "rows": 7036,
+        "rows": 7107,
         "columns": 6,
-        "cells": 42216
+        "cells": 42642
       },
       {
         "name": "操作紀錄",
-        "rows": 1536,
+        "rows": 1560,
         "columns": 26,
-        "cells": 39936
+        "cells": 40560
       },
       {
         "name": "判定歷程",
-        "rows": 4980,
+        "rows": 5017,
         "columns": 8,
-        "cells": 39840
+        "cells": 40136
       },
       {
         "name": "Yahoo分K",
-        "rows": 1253,
+        "rows": 1257,
         "columns": 26,
-        "cells": 32578
+        "cells": 32682
       },
       {
         "name": "會員持股",
@@ -75,15 +75,15 @@
       },
       {
         "name": "簡訊內容同步",
-        "rows": 1054,
+        "rows": 1055,
         "columns": 26,
-        "cells": 27404
+        "cells": 27430
       },
       {
         "name": "系統狀態",
-        "rows": 4409,
+        "rows": 4441,
         "columns": 6,
-        "cells": 26454
+        "cells": 26646
       },
       {
         "name": "市場總覽快取",
@@ -225,21 +225,21 @@
       },
       {
         "name": "LINE 待送訊息",
-        "rows": 981,
+        "rows": 979,
         "columns": 26,
-        "cells": 25506
-      },
-      {
-        "name": "LINE 寄送帳本",
-        "rows": 969,
-        "columns": 26,
-        "cells": 25194
+        "cells": 25454
       },
       {
         "name": "會員簡訊",
         "rows": 966,
         "columns": 26,
         "cells": 25116
+      },
+      {
+        "name": "LINE 寄送帳本",
+        "rows": 965,
+        "columns": 26,
+        "cells": 25090
       },
       {
         "name": "分類裁決",
@@ -249,9 +249,9 @@
       },
       {
         "name": "LINE 事件帳本",
-        "rows": 793,
+        "rows": 762,
         "columns": 26,
-        "cells": 20618
+        "cells": 19812
       },
       {
         "name": "個股產業",
@@ -261,9 +261,9 @@
       },
       {
         "name": "辨識日誌",
-        "rows": 1074,
+        "rows": 1075,
         "columns": 8,
-        "cells": 8592
+        "cells": 8600
       },
       {
         "name": "代號對照快取",
@@ -273,9 +273,9 @@
       },
       {
         "name": "名稱判定紀錄",
-        "rows": 601,
+        "rows": 603,
         "columns": 10,
-        "cells": 6010
+        "cells": 6030
       },
       {
         "name": "逐字稿刷新檢查點",
@@ -284,30 +284,30 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.561,
+    "dateColumnReadSeconds": 1.255,
     "recentRowCounts": [
       {
         "name": "日K快取",
         "rowsByDate": {
-          "2026-12-02": 252,
-          "2026-12-03": 252,
-          "2026-12-04": 250,
-          "2026-12-07": 253,
-          "2026-12-08": 253,
-          "2026-12-09": 253,
-          "2026-12-10": 253
+          "2026-12-03": 256,
+          "2026-12-04": 254,
+          "2026-12-07": 257,
+          "2026-12-08": 257,
+          "2026-12-09": 257,
+          "2026-12-10": 257,
+          "2026-12-11": 257
         }
       },
       {
         "name": "小時K",
         "rowsByDate": {
-          "2026-12-02": 1250,
           "2026-12-03": 1250,
           "2026-12-04": 930,
           "2026-12-07": 747,
           "2026-12-08": 467,
           "2026-12-09": 737,
-          "2026-12-10": 748
+          "2026-12-10": 748,
+          "2026-12-11": 779
         }
       },
       {
@@ -317,140 +317,140 @@
       {
         "name": "使用紀錄",
         "rowsByDate": {
-          "2026-12-03": 62,
           "2026-12-04": 576,
           "2026-12-06": 165,
           "2026-12-07": 76,
           "2026-12-08": 32,
           "2026-12-09": 69,
-          "2026-12-10": 44
+          "2026-12-10": 44,
+          "2026-12-11": 99
         }
       }
     ],
     "backupSourceWeight": {
       "逐字稿判讀稽核": {
-        "rows": 6586,
-        "nonEmptyCells": 39516,
-        "chars": 26481670,
+        "rows": 6659,
+        "nonEmptyCells": 39954,
+        "chars": 26962207,
         "maxCellChars": 49000,
-        "utf8Bytes": 54961070,
+        "utf8Bytes": 55957741,
         "heaviestColumns": [
           {
             "column": "判讀JSON",
-            "chars": 25685985
+            "chars": 26157762
           },
           {
             "column": "原文SHA256",
-            "chars": 421440
+            "chars": 426112
           },
           {
             "column": "更新時間",
-            "chars": 125115
+            "chars": 126502
           }
         ]
       },
       "操作紀錄": {
-        "rows": 1536,
-        "nonEmptyCells": 11402,
-        "chars": 114217,
+        "rows": 1560,
+        "nonEmptyCells": 11594,
+        "chars": 116509,
         "maxCellChars": 160,
-        "utf8Bytes": 248785,
+        "utf8Bytes": 254211,
         "heaviestColumns": [
           {
             "column": "理由摘錄",
-            "chars": 57991
+            "chars": 59424
           },
           {
             "column": "來源影片ID",
-            "chars": 19388
+            "chars": 19652
           },
           {
             "column": "日期",
-            "chars": 15179
+            "chars": 15419
           }
         ]
       },
       "會員持股": {
-        "rows": 511,
-        "nonEmptyCells": 3054,
-        "chars": 36546,
+        "rows": 514,
+        "nonEmptyCells": 3072,
+        "chars": 36838,
         "maxCellChars": 150,
-        "utf8Bytes": 77846,
+        "utf8Bytes": 78554,
         "heaviestColumns": [
           {
             "column": "說明重點",
-            "chars": 20430
+            "chars": 20634
           },
           {
             "column": "來源影片ID",
-            "chars": 6610
+            "chars": 6643
           },
           {
             "column": "日期",
-            "chars": 5015
+            "chars": 5045
           }
         ]
       },
       "持股追蹤": {
-        "rows": 40,
-        "nonEmptyCells": 891,
-        "chars": 90344,
-        "maxCellChars": 7137,
-        "utf8Bytes": 195912,
+        "rows": 39,
+        "nonEmptyCells": 872,
+        "chars": 89662,
+        "maxCellChars": 7220,
+        "utf8Bytes": 194876,
         "heaviestColumns": [
           {
             "column": "逐日說明",
-            "chars": 60216
+            "chars": 60143
           },
           {
             "column": "回合JSON",
-            "chars": 13207
+            "chars": 12926
           },
           {
             "column": "回合明細",
-            "chars": 6050
+            "chars": 5938
           }
         ]
       },
       "每日推播內容": {
-        "rows": 104,
-        "nonEmptyCells": 312,
-        "chars": 366591,
+        "rows": 105,
+        "nonEmptyCells": 315,
+        "chars": 370341,
         "maxCellChars": 49000,
-        "utf8Bytes": 718501,
+        "utf8Bytes": 728035,
         "heaviestColumns": [
           {
             "column": "文字稿",
-            "chars": 365160
+            "chars": 368897
           },
           {
             "column": "日期",
-            "chars": 1030
+            "chars": 1040
           },
           {
             "column": "寄送狀態",
-            "chars": 392
+            "chars": 395
           }
         ]
       },
       "影片清單": {
-        "rows": 125,
-        "nonEmptyCells": 1125,
-        "chars": 4310555,
+        "rows": 126,
+        "nonEmptyCells": 1138,
+        "chars": 4353208,
         "maxCellChars": 25152,
-        "utf8Bytes": 10987324,
+        "utf8Bytes": 11105481,
         "heaviestColumns": [
           {
             "column": "原始逐字稿內容",
-            "chars": 1878073
+            "chars": 1892818
           },
           {
             "column": "修飾後逐字稿內容",
-            "chars": 1302922
+            "chars": 1316182
           },
           {
             "column": "排版稿JSON",
-            "chars": 912764
+            "chars": 927251
           }
         ]
       },
@@ -484,10 +484,10 @@
   "backup": {
     "ok": true,
     "configured": true,
-    "archived": 8,
-    "cells": 216100,
+    "archived": 12,
+    "cells": 311664,
     "cellLimit": 10000000,
-    "bytes": 5298721,
+    "bytes": 7441588,
     "byteLimit": 100000000,
     "rotateBytes": 60000000,
     "rotateCells": 9500000,
@@ -498,19 +498,19 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.1079,
-      "netGrowthCells": 28906,
-      "cellsPerDay": 26091.75,
-      "daysToProjectRotationThreshold": 120.33,
-      "daysToPublishedCellLimit": 503.59,
+      "sampleDays": 1.0432,
+      "netGrowthCells": 55204,
+      "cellsPerDay": 52920.43,
+      "daysToProjectRotationThreshold": 58.28,
+      "daysToPublishedCellLimit": 247.25,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.1079,
-      "netGrowthCells": 190100,
-      "cellsPerDay": 171592.09,
-      "daysToProjectRotationThreshold": 57.02,
-      "daysToPublishedCellLimit": 115.3,
+      "sampleDays": 1.0432,
+      "netGrowthCells": 95564,
+      "cellsPerDay": 91610.89,
+      "daysToProjectRotationThreshold": 105.76,
+      "daysToPublishedCellLimit": 214.91,
       "status": "measured"
     }
   },

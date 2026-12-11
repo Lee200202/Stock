@@ -21,7 +21,7 @@ assert.equal(ctx.kGaps_([k(100,95),{high:null,low:null},k(110,105)]).length,0);
 // 連續兩個缺口各自獨立
 g=ctx.kGaps_([k(100,95),k(105,101),k(110,106),k(111,107)]);assert.equal(g.length,2);assert.equal(g.map(x=>x.i).join(),'1,2');
 assert.match(src,/scheduleKGaps_\(\);\r?\n/);assert.match(src,/subscribeVisibleLogicalRangeChange\(scheduleKGaps_\)/);
-assert.match(src,/if \(gp\.filledAt >= 0 && !showFilled\) return;/);assert.match(src,/filled: p\.filled === 'show',/);
+assert.doesNotMatch(src,/showFilled/);assert.match(src,/var tone = '--muted';/);assert.match(src,/filled: p\.filled === 'show',/);
 assert.match(fs.readFileSync('public-site/gas-source/Settings.html','utf8'),/filled: 'hide', vol:/);
 const css=fs.readFileSync('public-site/gas-source/Stylesheet.html','utf8');assert.match(css,/canvas\.k-gap-layer \{ position: absolute;[^}]*pointer-events: none/);
 console.log('K gaps: strict up/down definition, equal is not a gap, partial fill shrinks, full fill ends, redraw wired passed');

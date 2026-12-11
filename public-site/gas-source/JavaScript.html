@@ -43,7 +43,7 @@
   var root = document.documentElement;
 
   window.__onLayoutChange = function (what) {
-    if (what === 'badge') { renderQuoteBadges_(); loadAlertBoard_(); if (chart) { scheduleKGaps_(); } return; }
+    if (what === 'badge') { renderQuoteBadges_(); loadAlertBoard_(); return; }
     if (what === 'boll') { closeBollPop_(); renderQuoteBadges_(); loadAlertBoard_(); paintListAlerts_(); if (chart && showBoll) { renderChart(); } return; }
     if (what === 'boll-guide') { goBollGuide_(); return; }
     // v200r3：字體設定也要重畫圖表——座標軸、價位標籤的字是圖表函式庫畫在 canvas 上的，不吃 CSS
@@ -4717,7 +4717,8 @@ function bbSubDetect_(bars, shape, opts, flags) {
      回補：之後的 K 棒進入區間，就從靠近現價的一端縮小（向上缺口看最低價、向下缺口看最高價）；
        整段被穿過（向上缺口最低 <= 下緣、向下缺口最高 >= 上緣）才算補滿。
      K 線已還原減資與面額變更、未還原除權息，所以除權息造成的缺口也會畫出（填權息即回補）。
-     已補滿的缺口跟設定「跳空回補後」走，預設不標示（2026/12/11 管理者）；未補與部分回補一律顯示。 */
+     K 線上一律畫出，不受警示設定影響；照三竹股市用灰底（2026/12/11 管理者）。
+     警示設定「跳空回補後」只管個股上方的橢圓形標記（預設不標示已補缺口）。 */
   function kGaps_(rows) {
     var out = [];
     for (var i = 1; i < rows.length; i++) {
@@ -4768,9 +4769,7 @@ function bbSubDetect_(bars, shape, opts, flags) {
     var x = function (n) { var c = ts.logicalToCoordinate(n); return c == null ? null : c; };
     var half = Math.max(1, (x(1) - x(0)) / 2 || 1);
     var colorOf = function (name, a) { var c = css(name) || '#888'; return 'color-mix(in srgb, ' + c + ' ' + a + '%, transparent)'; };
-    var showFilled = badgePrefs_().filled;
     kGapCache.gaps.forEach(function (gp) {
-      if (gp.filledAt >= 0 && !showFilled) return;
       var end = gp.filledAt >= 0 ? gp.filledAt : Infinity;
       if (gp.i > range.to + 1 || end < range.from - 1) return;
       var x0 = x(gp.i), lo = gp.filledAt >= 0 ? gp.lower : gp.remLower, hi = gp.filledAt >= 0 ? gp.upper : gp.remUpper;
@@ -4780,8 +4779,8 @@ function bbSubDetect_(bars, shape, opts, flags) {
       var y0 = candleSeries.priceToCoordinate(hi), y1 = candleSeries.priceToCoordinate(lo);
       if (y0 == null || y1 == null) return;
       var top = Math.min(y0, y1), ht = Math.max(1, Math.abs(y1 - y0));
-      var tone = gp.filledAt >= 0 ? '--muted' : gp.dir === 'up' ? '--rise' : '--fall';
-      g.fillStyle = colorOf(tone, gp.filledAt >= 0 ? 10 : 18);
+      var tone = '--muted';
+      g.fillStyle = colorOf(tone, gp.filledAt >= 0 ? 14 : 30);
       g.fillRect(Math.max(0, x0), top, Math.min(w, x1) - Math.max(0, x0), ht);
       g.strokeStyle = colorOf(tone, gp.filledAt >= 0 ? 35 : 65);
       g.lineWidth = 1; g.setLineDash(gp.filledAt >= 0 ? [3, 3] : []);

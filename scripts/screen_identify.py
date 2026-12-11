@@ -44,8 +44,9 @@ SHOWN = os.environ.get('SCREEN_SHOWN', 'off').strip().lower() == 'on'
 CODE_AGREED = os.environ.get('SCREEN_CODE_AGREED', 'on').strip().lower() != 'off'
 # 2026/12/11 管理者：快速翻圖、讀到不同股的時段用標題列重讀確認身分；每次最多 TITLE_MAX 段（每段 1 個請求）。
 # 同日正式程式唯讀實測（run 48715638074）：力智那段正確，但 0:59 翻圖段（107 秒、每秒 1 張）七張讀錯三張，還把讀對的宜特、華孚標成畫面沒有；
-# 管理者規則「實測失敗就不採用」，預設關閉，SCREEN_TITLE_REREAD=on 才啟用。
-TITLE_REREAD = os.environ.get('SCREEN_TITLE_REREAD', 'off').strip().lower() == 'on'
+# 之後同設定以每秒 2 張、≤90 秒各跑 3 次（翻圖段 7 檔、力智段 2 檔）代號 100% 一致（加上午共 4/4），改成固定每秒 2 張、每段最長 90 秒後重新開啟；
+# SCREEN_TITLE_REREAD=off 可關閉。
+TITLE_REREAD = os.environ.get('SCREEN_TITLE_REREAD', 'on').strip().lower() != 'off'
 TITLE_MAX = int(os.environ.get('SCREEN_TITLE_MAX', '4') or 4)
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。
@@ -311,7 +312,7 @@ def title_reread(reader, url, items, flips, code_names, duration, tag=''):
     wins = reread_windows(items, flips, limit=TITLE_MAX, ceil=duration)
     for a, b in wins:
         try:
-            got, _ = parse_shown(reader.read_shown(url, a, b, fps=2.0 if b - a <= 90 else 1.0, resolution='medium'), a, b)
+            got, _ = parse_shown(reader.read_shown(url, a, b, fps=2.0, resolution='medium'), a, b)
         except RuntimeError as exc:
             print(f'  {tag}標題列重讀 {hms(a)}–{hms(b)} 失敗：{exc}（維持原結果）')
             continue

@@ -76,14 +76,14 @@ class TitleReread(unittest.TestCase):
                  item('0:48:38', '6719', '力智', note='整段與重讀讀到不同股：2409／6719，不採多數；'),
                  item('0:30:58', '7750', '新代', '清楚')]
         wins = sc.reread_windows(items, flips)
-        self.assertEqual(len(wins), 2)
+        self.assertEqual(len(wins), 3)                               # 每段最長 90 秒：力智兩次衝突分兩段
         self.assertLessEqual(wins[0][0], sc.to_sec('0:47:13'))
-        self.assertGreaterEqual(wins[0][1], sc.to_sec('0:49:18'))
-        self.assertLessEqual(wins[1][0], sc.to_sec('0:59:38'))
-        self.assertGreaterEqual(wins[1][1], sc.to_sec('1:00:45'))   # 涵蓋精華、世紀鋼、聯電
+        self.assertGreaterEqual(wins[1][1], sc.to_sec('0:49:18'))
+        self.assertLessEqual(wins[2][0], sc.to_sec('0:59:38'))
+        self.assertGreaterEqual(wins[2][1], sc.to_sec('1:00:45'))   # 涵蓋精華、世紀鋼、聯電
         self.assertTrue(all(b - a <= sc.TITLE_MAX_LEN for a, b in wins))
         self.assertEqual(len(sc.reread_windows(items, flips, limit=1)), 1)
-        self.assertEqual(sc.reread_windows(items, flips, limit=1)[0][0], wins[1][0])   # 快速翻圖優先
+        self.assertEqual(sc.reread_windows(items, flips, limit=1)[0][0], wins[2][0])   # 快速翻圖優先
 
     def test_flip_rows_fixed_and_missing_charts_added(self):
         items = [item('0:59:48', '1519', '華城'), item('0:59:54', '3289', '亞特'), item('0:59:54', '3413', '京鼎'),
@@ -119,8 +119,9 @@ class TitleReread(unittest.TestCase):
         src = (root / 'scripts/screen_identify.py').read_text(encoding='utf-8')
         self.assertIn("items = title_reread(reader, url, items, flips, code_names, video.duration_sec, tag)", src)
         self.assertIn("SCREEN_TITLE_REREAD", src)
-        self.assertIn("os.environ.get('SCREEN_TITLE_REREAD', 'off').strip().lower() == 'on'", src)   # 12/11 實測失敗：預設關閉
-        self.assertIn("fps=2.0 if b - a <= 90 else 1.0, resolution='medium'", src)
+        self.assertIn("os.environ.get('SCREEN_TITLE_REREAD', 'on').strip().lower() != 'off'", src)   # 12/11 二次試驗 4/4 後開啟
+        self.assertIn("fps=2.0, resolution='medium'", src)
+        self.assertEqual(sc.TITLE_MAX_LEN, 90)
 
 
 if __name__ == '__main__':

@@ -410,6 +410,44 @@ def cue_windows(items, pad=10, max_span=60, limit=24, floor=0, ceil=None):
     return wins
 
 
+# 2026/12/11 管理者：0:59:54–1:00:50 主持人「很快打過去」連翻六張底部爆量的圖（每張 3–20 秒），
+# fps 0.5 讀出京鼎、緯創、健策（實際是華孚、元太），也漏了精華、世紀鋼。這種時段讀到的股名不能直接採用。
+FLIP_SPAN = 30
+FLIP_MIN_CODES = 3
+
+
+def fast_flip_windows(observations, span=FLIP_SPAN, min_codes=FLIP_MIN_CODES):
+    """純函式：所有讀取（兩次整段＋重讀）裡，span 秒內讀到 min_codes 檔以上不同代號的時段 → [(起, 訖, 代號數)]。
+    相連的時段併成一段。快速翻圖或讀法不一致都會落在這裡。"""
+    pts = sorted((o['sec'], str(o.get('code') or '')) for o in observations
+                 if isinstance(o.get('sec'), int) and str(o.get('code') or '').strip())
+    out = []
+    for i, (t0, _) in enumerate(pts):
+        group = [p for p in pts[i:] if p[0] - t0 <= span]
+        codes = {c for _, c in group}
+        if len(codes) < min_codes:
+            continue
+        lo, hi = t0, group[-1][0]
+        if out and lo <= out[-1][1]:
+            prev = out[-1]
+            seen = {c for t, c in pts if prev[0] <= t <= max(prev[1], hi)}
+            out[-1] = (prev[0], max(prev[1], hi), len(seen))
+        else:
+            out.append((lo, hi, len(codes)))
+    return out
+
+
+def mark_fast_flip(items, windows, pad=45):
+    """在快速翻圖時段（前後各放 pad 秒：最後一張圖常停得比較久，12/11 聯電）裡的列，說明前面加註；不改把握與股名（清楚的仍可能正確，例如 12/11 聯電）。"""
+    for it in items:
+        sec = it.get('sec')
+        hit = next((w for w in windows if isinstance(sec, int) and w[0] - pad <= sec <= w[1] + pad), None)
+        if hit and '快速翻圖' not in str(it.get('note') or ''):
+            it['note'] = (f'快速翻圖 {hms(hit[0])}–{hms(hit[1])}（30 秒內讀到 {hit[2]} 檔不同股票），股名要逐秒核對；'
+                          + str(it.get('note') or ''))
+    return items
+
+
 def cue_note(start, end):
     return (f'\n這是前後約 10 秒的短片段（{hms(start)} 到 {hms(end)}），用來確認畫面上的股票：'
             '只回這段時間內主持人沒說股名、說錯股名或拿線圖講理論的時刻；'

@@ -74,6 +74,7 @@ SUITES = [
     'test_cloud_cleanup_1112',
     'test_one_time_audit',
     'test_screen_crosscheck_1209',
+    'test_screen_fast_flip_1211',
 ]
 
 GUARD = r'''

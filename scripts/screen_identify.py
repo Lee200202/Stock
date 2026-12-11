@@ -45,7 +45,7 @@ CODE_AGREED = os.environ.get('SCREEN_CODE_AGREED', 'on').strip().lower() != 'off
 
 # 純函式與模型介面拆開，方便離線測試；部署時須一起複製這兩個模組。
 from screen_contracts import (hms, parse_report, check_codes, consensus, explicit, dedupe, not_listed, neighbor_check,
-                              cue_windows, merge_cue, needs_cue, code_agreed)
+                              cue_windows, merge_cue, needs_cue, code_agreed, fast_flip_windows, mark_fast_flip)
 from screen_runtime import Reader
 import importlib.util
 _completion_spec = importlib.util.spec_from_file_location('screen_completion', ROOT / 'pipeline/work_completion.py')
@@ -291,6 +291,10 @@ def read_video(reader, video, plan, learned_pairs, code_names, foreign, day, tag
             if id(it) not in before:
                 print(f"  放寬：{it['time']} {it['code']} {it['name']} 模糊→清楚（{it['note'][:40]}）")
     items = dedupe(items)
+    flips = fast_flip_windows(observations)
+    if flips:
+        mark_fast_flip(items, flips)
+        print('快速翻圖或讀法不一的時段（股名要逐秒核對）：' + '、'.join(f'{tag}{hms(a)}–{hms(b)} {n} 檔' for a, b, n in flips))
     return items, errors
 
 

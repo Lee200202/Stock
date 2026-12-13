@@ -111,6 +111,8 @@ jobs:
         run: node scripts/check_k_gaps.js
       - name: 報價顯示（卡片、族群價位、個股面板共用報價與時間標籤）
         run: node scripts/check_quote_display.js
+      - name: 績效表長條方向
+        run: node scripts/check_perf_bars.js
       - name: 盤中無報價與休市核對安全契約
         run: node scripts/check_market_session.cjs
       - name: 品質關卡稽核容錯（格式錯重送、稽核未完成不擋複審）

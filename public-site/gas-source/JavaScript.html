@@ -2861,9 +2861,15 @@ function restatesEarlier_(key, earlier) {
   }
 
   /* 2026/11/24：儲存格內的淡色長條（由右往左），不用逐列讀數字也看得出高低。full＝滿格對應的數值。 */
-  function perfCellBar_(v, full, color) {
+  /* v255（2026/12/13 管理者）：持有檔數與正報酬比例都 ≥ 0，長條從格子左邊往右長；
+     平均報酬有正有負，以格子中間為 0：正值往右、負值往左（滿格＝±full）。 */
+  function perfCellBar_(v, full, color, mode) {
     var n = Number(v); if (v === null || v === undefined || !isFinite(n)) { return ''; }
-    return '<span class="cell-bar" aria-hidden="true" style="width:' + (Math.min(full, Math.abs(n)) / full * 100).toFixed(1) + '%;--c:var(' + color + ')"></span>';
+    var size = Math.min(full, Math.abs(n)) / full;
+    if (mode === 'zero') {
+      return '<span class="cell-bar zero ' + (n < 0 ? 'neg' : 'pos') + '" aria-hidden="true" style="width:' + (size * 50).toFixed(1) + '%;--c:var(' + color + ')"></span>';
+    }
+    return '<span class="cell-bar from-left" aria-hidden="true" style="width:' + (size * 100).toFixed(1) + '%;--c:var(' + color + ')"></span>';
   }
   function renderPerfTable() {
     var s = perfSlice().slice().reverse(), ak = perfKey_('avgReturn'), pk = perfKey_('positiveRatio');
@@ -2874,7 +2880,7 @@ function restatesEarlier_(key, earlier) {
       s.map(function (r) {
         return '<tr><td class="code">' + esc(r.date) + '</td>' +
           '<td class="px r hold-cell">' + perfCellBar_(r.holding, holdMax, '--hold') + r.holding + '</td>' +
-          '<td class="px r ' + signCls(r[ak]) + '">' + perfCellBar_(r[ak], 50, r[ak] < 0 ? '--fall' : '--rise') + fmtRet(r[ak]) + '</td>' +
+          '<td class="px r zero-cell ' + signCls(r[ak]) + '">' + perfCellBar_(r[ak], 50, r[ak] < 0 ? '--fall' : '--rise', 'zero') + fmtRet(r[ak]) + '</td>' +
           // 算不出來的日子是 null，不能呼叫 toFixed（先前整張表會因此畫不出來）。
           '<td class="px r">' + (r[pk] == null ? '\u2014' : perfCellBar_(r[pk], 100, '--note') + r[pk].toFixed(1) + '%') + '</td></tr>';
       }).join('') + '</tbody></table></div>';

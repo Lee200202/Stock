@@ -2861,28 +2861,42 @@ function restatesEarlier_(key, earlier) {
   }
 
   /* 2026/11/24：儲存格內的淡色長條（由右往左），不用逐列讀數字也看得出高低。full＝滿格對應的數值。 */
-  /* v255（2026/12/13 管理者）：持有檔數與正報酬比例都 ≥ 0，長條從格子左邊往右長；
-     平均報酬有正有負，以格子中間為 0：正值往右、負值往左（滿格＝±full）。 */
-  function perfCellBar_(v, full, color, mode) {
-    var n = Number(v); if (v === null || v === undefined || !isFinite(n)) { return ''; }
-    var size = Math.min(full, Math.abs(n)) / full;
+  /* v255r1（2026/12/13 管理者）：三欄長條的最長長度一致，數字放格子最右邊、長條只畫在數字左邊。
+     各欄以「目前顯示區間」的最大值為最長：持有檔數最多那天、正報酬比例最高那天、平均報酬離 0 最遠那天，三者一樣長。
+     平均報酬有正有負，零線依資料放：負側最大 n、正側最大 p，零線在 n/(n+p) 的位置，最遠一側長度 = max(n,p)/(n+p)；
+     另外兩欄的最長也取同一個比例，三欄就一樣長。 */
+  function perfBarScale_(rows, ak, pk) {
+    var nums = function (k) { return rows.map(function (r) { return Number(r[k]); }).filter(function (v) { return isFinite(v); }); };
+    var a = nums(ak), neg = Math.max.apply(null, [0].concat(a.map(function (v) { return -v; }))),
+        pos = Math.max.apply(null, [0].concat(a)), span = neg + pos, far = Math.max(neg, pos);
+    return { frac: span > 0 ? far / span : 1, zero: span > 0 ? neg / span : 0, far: far,
+             hold: Math.max.apply(null, [0].concat(nums('holding'))), ratio: Math.max.apply(null, [0].concat(nums(pk))) };
+  }
+  function perfCellBar_(v, max, color, sc, mode) {
+    var n = Number(v); if (v === null || v === undefined || !isFinite(n)) { return '<span class="pbar-track" aria-hidden="true"></span>'; }
+    var bar = '', z = '';
     if (mode === 'zero') {
-      return '<span class="cell-bar zero ' + (n < 0 ? 'neg' : 'pos') + '" aria-hidden="true" style="width:' + (size * 50).toFixed(1) + '%;--c:var(' + color + ')"></span>';
+      var len = sc.far > 0 ? Math.abs(n) / sc.far * sc.frac : 0, left = n < 0 ? sc.zero - len : sc.zero;
+      bar = '<span class="cell-bar ' + (n < 0 ? 'neg' : 'pos') + '" style="left:' + (left * 100).toFixed(2) + '%;width:' + (len * 100).toFixed(2) + '%;--c:var(' + color + ')"></span>';
+      z = '<i class="pbar-zero" style="left:' + (sc.zero * 100).toFixed(2) + '%"></i>';
+    } else {
+      var w = max > 0 ? Math.max(0, n) / max * sc.frac : 0;
+      bar = '<span class="cell-bar pos" style="left:0;width:' + (w * 100).toFixed(2) + '%;--c:var(' + color + ')"></span>';
     }
-    return '<span class="cell-bar from-left" aria-hidden="true" style="width:' + (size * 100).toFixed(1) + '%;--c:var(' + color + ')"></span>';
+    return '<span class="pbar-track" aria-hidden="true">' + z + bar + '</span>';
   }
   function renderPerfTable() {
     var s = perfSlice().slice().reverse(), ak = perfKey_('avgReturn'), pk = perfKey_('positiveRatio');
-    var holdMax = Math.max.apply(null, s.map(function (r) { return Number(r.holding) || 0; }).concat([1]));
+    var sc = perfBarScale_(s, ak, pk);
     $('perfTable').innerHTML = '<div class="card flush"><table><thead><tr>' +
       '<th>日期</th><th class="r">持有<span class="th-long">檔數</span></th>' +
       '<th class="r">平均<span class="th-long">報酬</span></th><th class="r">正報酬<span class="th-long">比例</span></th></tr></thead><tbody>' +
       s.map(function (r) {
         return '<tr><td class="code">' + esc(r.date) + '</td>' +
-          '<td class="px r hold-cell">' + perfCellBar_(r.holding, holdMax, '--hold') + r.holding + '</td>' +
-          '<td class="px r zero-cell ' + signCls(r[ak]) + '">' + perfCellBar_(r[ak], 50, r[ak] < 0 ? '--fall' : '--rise', 'zero') + fmtRet(r[ak]) + '</td>' +
+          '<td class="px r pbar">' + perfCellBar_(r.holding, sc.hold, '--hold', sc) + r.holding + '</td>' +
+          '<td class="px r pbar ' + signCls(r[ak]) + '">' + perfCellBar_(r[ak], 0, r[ak] < 0 ? '--fall' : '--rise', sc, 'zero') + fmtRet(r[ak]) + '</td>' +
           // 算不出來的日子是 null，不能呼叫 toFixed（先前整張表會因此畫不出來）。
-          '<td class="px r">' + (r[pk] == null ? '\u2014' : perfCellBar_(r[pk], 100, '--note') + r[pk].toFixed(1) + '%') + '</td></tr>';
+          '<td class="px r pbar">' + (r[pk] == null ? '—' : perfCellBar_(r[pk], sc.ratio, '--note', sc) + r[pk].toFixed(1) + '%') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
 

@@ -3800,10 +3800,10 @@ html[data-view="mobile"] .tseg.seg-pill button { flex: 1 1 0; padding: 0 4px; }
 /* 績效表：五欄固定比例，手機也放得下 */
 #perfTable table { width: 100%; table-layout: fixed; }
 #perfTable th { white-space: normal; line-height: 1.35; }
-#perfTable th:first-child, #perfTable td:first-child { width: 30%; }
+#perfTable th:first-child, #perfTable td:first-child { width: 19%; }   /* v255r1：日期欄縮窄，空間給三個長條欄 */
 @media (max-width: 560px) {
   #perfTable th, #perfTable td { padding: 10px 6px; }
-  #perfTable th:first-child, #perfTable td:first-child { padding-left: 12px; }
+  #perfTable th:first-child, #perfTable td:first-child { padding-left: 12px; width: 30%; }
   #perfTable td.px { font-size: calc(13.5px * var(--rd-fs)); }
 }
 html[data-view="mobile"] #perfTable th, html[data-view="mobile"] #perfTable td { padding: 10px 6px; }

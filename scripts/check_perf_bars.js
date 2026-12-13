@@ -19,6 +19,6 @@ const s2=ctx.perfBarScale_([{holding:8,avg:-25,pos:0},{holding:8,avg:-20,pos:0}]
 assert.match(ctx.perfCellBar_(null,1,'--x',sc),/pbar-track/);
 assert.match(src,/perfCellBar_\(r\[ak\], 0, r\[ak\] < 0 \? '--fall' : '--rise', sc, 'zero'\)/);
 const css=fs.readFileSync('public-site/gas-source/TideDesign.html','utf8');
-assert.match(css,/#perfTable \.pbar-track\{position:absolute;left:8px;right:calc\(var\(--pnum\) \+ 10px\)/);
+assert.match(css,/#perfTable \.pbar-track\{position:absolute;left:8px;right:calc\(var\(--pnum\) \+ 6px\)/);
 assert.match(fs.readFileSync('public-site/gas-source/Stylesheet.html','utf8'),/#perfTable td:first-child \{ width: 19%; \}/);
 console.log('Perf bars: equal max length across columns, data-placed zero line, numbers right of the track passed');

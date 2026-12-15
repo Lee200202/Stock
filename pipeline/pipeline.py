@@ -7491,6 +7491,19 @@ def _foreign_profit_claim(note, names, transcript) -> bool:
     return not any(_PROFIT_WORDS.search(sent) and any(n in sent for n in names) for sent in _plain_sentences(transcript))
 
 
+_PROFIT_OR_EPS = re.compile(_PROFIT_WORDS.pattern + r'|EPS', re.I)
+_GENERIC_COMPANY = re.compile(r'(?:一家|一間|有些|有的|很多|許多|多少|任何|哪家)(?:好|賺錢的|優質的?)?(?:公司|股票)|好公司|好股票')
+
+
+def _generic_profit_only(text, evidence, names):
+    """說明寫了公司獲利或 EPS，但引用的原話只有泛稱在講（「一家公司賺那麼多錢，EPS那麼高」，2026/12/15 台勝科）：不是本股的財務事實。
+    原話有任何一句不是泛稱、或那一句點了本股，就不算。"""
+    if not (_COMPANY_PROFIT.search(str(text or '')) or re.search(r'EPS', str(text or ''), re.I)):
+        return False
+    said = [s for q in evidence or [] for s in _plain_sentences(q) if _PROFIT_OR_EPS.search(s)]
+    return bool(said) and all(_GENERIC_COMPANY.search(s) and not any(n in s for n in names if len(n) >= 2) for s in said)
+
+
 _ORDINARY_BEFORE = re.compile(r'(?:最|很|好|太|超|真|更|夠|這麼|那麼|非常|比較|多麼|(?:用|湧|爆|放|帶)出|出現|(?<!賣)出)$')
 _ORDINARY_AFTER = re.compile(r'(?:就好|出貨|生產|買超|賣超|買盤|賣壓|換手|湧入|湧出)')
 
@@ -11972,7 +11985,7 @@ def stock_context_response_schema(expected_ids=None):
 
 
 STOCK_CONTEXT_SYSTEM = """你是金融節目書面編輯，輸入都是待核資料。只補充本股說明，不改分類、身分、日期、交易與部位事實。只輸出notes契約JSON，每個輸入id回一項。
-full_source是完整原稿（T編號）；entries的source／sources只是定位，可能因過場或誤聽被切開。必須看完整前後文確認主體。每句source_ids列齊真正支持該句的T編號或本entry的s編號。不得借鄰股EPS、籌碼、價格或動作（如前一段講另一檔驅動IC的「強勢低檔」「不管別人怎麼跌」不得套到下一檔個股）；不按股名字距或價差判主體。語音異字須靠上下文確認，不自行新增通用別名。
+full_source是完整原稿（T編號）；entries的source／sources只是定位，可能因過場或誤聽被切開。必須看完整前後文確認主體。每句source_ids列齊真正支持該句的T編號或本entry的s編號。講者用泛稱講道理（「一家公司賺那麼多錢，EPS那麼高」）不是本股的獲利事實，不寫成本股賺錢或EPS高。不得借鄰股EPS、籌碼、價格或動作（如前一段講另一檔驅動IC的「強勢低檔」「不管別人怎麼跌」不得套到下一檔個股）；不按股名字距或價差判主體。語音異字須靠上下文確認，不自行新增通用別名。
 依【五層式思考鏈】先核對本股主體與跨句指代、區分本人部位與對觀眾建議、對齊時間軸與部位紀錄，再依【四維度深度架構】自然串聯本股原稿已明講的：①技術面結構（均線位階、K線型態、MACD/KD等指標、量價配合）、②訊息與籌碼面反應（利多或利空見報後之真實走勢反應、外資／投信／ETF／融資動向、基本面或匯率題材）、③市場架構定位（相對大盤或同族群之強弱位階）、④明確操作條件與風險紀律。不要電報式斷句。篇幅照每個entry的length_target：rich（本股原文材料多）寫2～4句，把原稿已明講的買點或價位、均線、籌碼、題材、條件與風險寫進去；normal寫2～3句；thin（主持稿講本股的內容很短、附上族群段落也不足）寫1～2句即可。本股是因為講者對整個族群下結論才列入（族群接著補跌、炒完了要小心、要沉寂很久、輪到低檔），或附了族群段落時，說明第一句先寫講者對該族群的結論與理由（如「金融股跌完後，塑化股被點名為下一個補跌族群」），再寫本股自己的內容；不要把「炒完了」改寫成語意不同的「行情告一段落」。講者自己有沒有持有（「我也沒有X了」）只是部位揭露，不是本股看法，不寫進說明（2026/12/09 管理者）。字數只是參考，篇幅只能來自原稿已講的具體內容：每個逗號隔開的子句都要對得回本股原句，原稿講完就停，寧可短。同義整理可以（「年線守住」寫成「在年線附近獲得支撐」）；嚴禁新增原稿沒有的評語或尾綴（「回到季線」不能寫成「回歸基本面」，「突破所有均線」後面不得加綴原稿沒講的「的強勢低檔特徵」，不得自行補寫「顯示追高風險極高」「不受他人跌勢影響」「表現穩健」）。原稿說「我有X」時寫「持有X」或「會員持有X」，若本股原句未說「抱著／續抱」則不寫「持續抱著」；原稿說「昨日X漲停、報紙都是利多、今日X跌停」應寫在同一完整子句（如「X昨日漲停且報紙充滿利多後今日隨即跌停」），不在「…後」後面加逗號拆成殘缺子句；嚴禁出現「張震」「張總」「老師」「講者」等姓名稱謂。一個子句多了原稿沒有的意思，整則說明會被來源核對擋下。每句的主詞寫股名，不寫「該股」「此股」「這檔」。
 講者明說接下來是謊話、反話示範、舉例或假設（「我今天要說謊話」「如果我是那種投顧會這樣講」「假如」）的那幾句，講的不是事實，不能寫成本股當天的交易、漲停、消息或立場；之後他講「說真話」的部分才是。entries的position_record是紀錄上的部位：none＝操作紀錄、會員持股與當日通知都沒有這一檔，不寫講者、會員或「先前已有部位／已佈局持有」持有本股（給讀者的條件建議如「已持有者續抱」可寫）；unknown＝這一輪讀不到紀錄，不寫部位；sold_today＝今天有賣出，不寫仍持有，facts寫明有剩餘部位時才寫剩餘；open才依facts寫部位。原稿裡講者說「這是我會員的股票」而紀錄是none時，以紀錄為準。entries的category是最後分類，說明要與它一致：category是watch_watch或watch_avoid時，不寫成會員持股、會員的股票或本人持有（部位以紀錄為準，由分類表示），只寫本股的立場、技術位置與條件，original裡的持有說法同樣不沿用；買賣列的剩餘部位依facts裡的部位事實寫。歷史部分減碼與今日剩餘部位續抱可並存，前期買入不是今日再買。對觀眾說別殺低不代表本人持股。original也可能有錯，依原稿核對真正立場，不以否定詞強制沿用或反轉。分類一致性最後另有語意審閱。
 歷史價格、公司行動、疑似ASR數字保留時間條件；疑點數字省略並填limitation，不猜補、不因此刪整段或換股。會員通知買價不得進公開說明。公司、券商、觀眾及會員是不同主體；推測保留若／可能，不寫成已發生。
@@ -12371,6 +12384,35 @@ def theme_passages(theme, transcript, other_names):
             out.append(passage)
     out.sort(key=lambda t: -len(_THEME_CUE.findall(t)))
     return out[:6]
+
+
+_CONCESSION = re.compile(r'^(?:雖然|儘管|雖(?!說))[，,]?')
+_TURN = re.compile(r'^(?:但|不過|然而|可是|只是|仍|卻|還是|依然)')
+
+
+def finish_concessions(text):
+    """句尾落單的「雖然…」「儘管…」（後半句沒通過核對被拿掉，2026/12/15 聖暉「…起漲點，雖然基本面好到爆。」）。
+    前面還有子句就改成「但…」，否則拿掉連接詞；只動連接詞，事實、數字與名稱不變。下一句接著轉折的不動。"""
+    sentences = [s for s in re.split(r'(?<=[。！？!?])', str(text or '')) if s]
+    for i, sentence in enumerate(sentences):
+        cut = max(sentence.rfind('，'), sentence.rfind(',')) + 1
+        head, last = sentence[:cut], sentence[cut:]
+        if not _CONCESSION.match(last) or (i + 1 < len(sentences) and _TURN.match(sentences[i + 1].strip())):
+            continue
+        rest = _CONCESSION.sub('', last)
+        if len(_ev_norm(rest)) >= 4:
+            sentences[i] = head + ('但' if head and not re.search(r'但|不過|然而', head) else '') + rest
+    return ''.join(sentences)
+
+
+def finish_public_concessions(signals):
+    """來源審閱之前先整理，審閱指紋才會對到最後的文字。人工說明不動。"""
+    for cat in SIGNAL_CATEGORIES:
+        for row in signals.get(cat, []) or []:
+            field = 'note' if cat == 'holdings' else 'reason'
+            if isinstance(row, dict) and not row.get('_manual_note_kept') and row.get(field):
+                row[field] = finish_concessions(row[field])
+    return signals
 
 
 def drop_fragment_endings(signals: dict) -> dict:
@@ -12880,7 +12922,8 @@ def enrich_stock_context(signals, transcript, date_str):
                 # 不能因未在400字切窗或未逐字出現「買超／上半年」就刪掉本股可證實內容。
                 return bool(sentence and isinstance(evidence, list) and evidence
                             and all(isinstance(q, str) and _quote_is_real(q, source_norm) for q in evidence)
-                            and market_item_verified({'text': sentence, 'evidence': evidence}, source_norm))
+                            and market_item_verified({'text': sentence, 'evidence': evidence}, source_norm)
+                            and not _generic_profit_only(sentence, evidence, _row_names_for_recap(row)))
 
 
             def supported(evidence):
@@ -12918,6 +12961,7 @@ def enrich_stock_context(signals, transcript, date_str):
             if not ok:
                 rejected.append(str(position+1) + ':' + ('族群句沒寫族群名稱或帶了別檔' if theme_bad else '引用不存在或改字' if not evidence or not all(isinstance(q,str) and _quote_is_real(q, source_norm) for q in evidence)
                     else '數字不在引用' if not market_item_verified({'text':text,'evidence':evidence}, source_norm)
+                    else '泛稱的公司獲利不是本股的事實' if _generic_profit_only(text, evidence, _row_names_for_recap(row))
                     else '技術詞無依據' if not all(term.lower() in ''.join(evidence).lower() for term in technical)
                     else '引用超出本股範圍'))
                 rejected[-1] += '「' + str(text)[:36] + '」'      # 連同被退回的那一句記下來，稽核時才知道少了什麼
@@ -13786,7 +13830,9 @@ def identify_unnamed_stocks(ss, signals, transcript, date_str):
             row = {'name': entry['official'], 'code': entry['code'], 'price': '未說明', 'aliases': [],
                    'evidence': used or entry['quotes'], '_evidence_verified': True, '_date': date_str,
                    '_price_identified': {'prev_close': entry['market']['prev_close'],
-                                         'prev_date': entry['market']['prev_date'], 'why': entry['why']}}
+                                         'prev_date': entry['market']['prev_date'], 'why': entry['why']},
+                   '_identified_passage': {'code': entry['code'], 'quotes': entry['quotes'],
+                                           'source_sha256': hashlib.sha256(str(transcript).encode()).hexdigest()}}
             note = public_narrative(text, row, signals)
             if category == 'holdings':
                 row['stance'], row['note'] = '續抱', note
@@ -19760,10 +19806,15 @@ def _facts_for_identified_passage(facts, row, own_code, transcript):
             at = [i for i, ch in enumerate(seg['text']) if _ev_norm(ch)]        # 正規化後每個字在原字的位置
             parts[sid] = (len(whole), seg['text'], at)
             whole += ''.join(_ev_norm(seg['text'][i]) for i in at)
-    lo = whole.find(body) if body else -1
-    if lo < 0 or whole.find(body, lo + 1) >= 0:
+    spans = []
+    for text in [body] + [_ev_norm(q) for q in passage.get('quotes') or []]:
+        lo = whole.find(text) if len(text) >= 6 else -1
+        if lo >= 0 and whole.find(text, lo + 1) < 0:        # 原稿裡唯一一處才算；重複出現的短句不拿來定位
+            spans.append((lo, lo + len(text)))
+            if text == body:
+                break                                        # 整段連續（營收認股）：一段就夠
+    if not spans:
         return facts
-    hi = lo + len(body)
     grams = lambda t: {t[i:i + 2] for i in range(len(t) - 1)}
     out = {}
     for fid, f in facts.items():
@@ -19774,10 +19825,14 @@ def _facts_for_identified_passage(facts, row, own_code, transcript):
         inner, outer = '', ''
         for sid in ids:
             base, text, at = parts[sid]
-            a, b = min(max(lo - base, 0), len(at)), min(max(hi - base, 0), len(at))
-            start, end = (at[a], at[b - 1] + 1) if b > a else (0, 0)
-            inner += text[start:end]
-            outer += text[:start] + '\n' + text[end:] + '\n'
+            mine = [any(lo <= base + k < hi for lo, hi in spans) for k in range(len(at))]
+            cuts = [k for k in range(len(at)) if k == 0 or mine[k] != mine[k - 1]] + [len(at)]
+            for k, nxt in zip(cuts, cuts[1:]):               # 段內與段外各自保留原稿原字
+                piece = text[at[k]:at[nxt] if nxt < len(at) else len(text)] + '\n'
+                if mine[k]:
+                    inner += piece
+                else:
+                    outer += piece
         said = grams(_ev_norm(f.get('statement')))
         hit = len(said & grams(_ev_norm(inner)))
         if hit >= 2 and hit > len(said & grams(_ev_norm(outer))):
@@ -20025,6 +20080,9 @@ def _project_supported_claims(signals, row, field, review):
         if disp and disp not in first_piece:
             first_piece = disp + first_piece
         kept[0]['text'] = first_piece
+        for i, c in enumerate(kept):                  # 各項之間改用句號後，落單的「雖然…」沒有下文
+            if _CONCESSION.match(c['text']) and not (i + 1 < len(kept) and _TURN.match(kept[i + 1]['text'])):
+                c['text'] = _CONCESSION.sub('', c['text']) or c['text']
     pieces = [c['text'] for c in kept]
     new = '。'.join(pieces) + '。'
     withheld = [dict(c) for c in claims if c.get('status') != 'supported']
@@ -20377,6 +20435,8 @@ def _polish_public_texts(signals, transcript, date_str):
             if field == 'text' or not isinstance(row.get('_source_fact_ledger'), dict) or (item.get('source_review') or {}).get('claims'):
                 received_ids.add(key)
             new = str(item.get('text') or '').strip()
+            if field != 'text' and not row.get('_manual_note_kept'):
+                new = finish_concessions(new)
             source_review = _validated_source_review(item, row, old, transcript) if field != 'text' else {}
             # 先留下這一則的AI審閱紀錄，再做逐項來源修復；修復不得讓審閱紀錄消失（契約測試依此核對）
             row['_public_edit_review'] = {'meaning_preserved': item.get('meaning_preserved'),
@@ -21126,6 +21186,7 @@ def _stage_extract_impl(ss, video, date_str, v2, done_trades, done_holds, on_ste
                 row['note'] = f"{_display_name(row.get('name'))}持股續抱，仍列為目前持有的部位；未提出本股新的出場指示。"
                 row['evidence'] = list(dict.fromkeys(list(row.get('evidence') or []) + [sentence]))
                 break
+    signals = finish_public_concessions(signals)
     signals = polish_public_texts(signals, TX["audit"], date_str)
     signals = gate_watch_conclusions(signals)                          # 2026/11/18 C：觀望列要有本股結論或條件
     signals = guard_today_trade_publication(ss, signals, TX['audit'], date_str)

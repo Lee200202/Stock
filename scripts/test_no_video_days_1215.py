@@ -210,11 +210,39 @@ class IdentifiedSubject(unittest.TestCase):
         self.assertNotIn('國巨', r['claims'][0]['source_quote'])
         self.assertEqual(ledger['facts']['F1']['subject_codes'], ['2327'])           # 帳本不改
 
+    def test_separate_quotes_of_a_price_matched_stock_are_located_one_by_one(self):
+        # 靠收盤價認出的那一檔，引文是一句一句的，不連續；每句在原稿唯一才拿來定位
+        q = ['你看這支股票1490，跌到500多。', '好到爆，現在大環境我怎麼買？']
+        self.assertEqual(self.review('聖暉從1490元跌到500多元。', '這支股票1490，跌到500多', quotes=q)[0]['status'], 'supported')
+        self.assertEqual(self.review('聖暉營收月增70%、年增134%。', '月成長70%、年成長134%', quotes=q)[0]['status'], 'insufficient')   # 沒有引到的那一句不算
+
     def test_without_proof_or_outside_the_passage_stays_blocked(self):
         self.assertEqual(self.review('聖暉營收月增70%、年增134%。', '月成長70%、年成長134%', passage=False)[0]['status'], 'insufficient')
         self.assertEqual(self.review('聖暉328以下不要賣。', '國巨328以下不要賣，月線還在')[0]['status'], 'insufficient')   # 隔壁那檔的話
         self.assertEqual(self.review('聖暉營收月增70%、年增328%。', '月成長70%、年成長134%')[0]['status'], 'insufficient')  # 數字不在段內
         self.assertEqual(self.review('聖暉營收月增70%、年增134%。', '月成長70%、年成長134%', quotes=['原稿沒有這一段。'])[0]['status'], 'insufficient')
+
+
+class NoteWording(unittest.TestCase):
+    def test_unfinished_concession_is_completed_without_changing_facts(self):
+        f = pl.finish_concessions
+        self.assertEqual(f('聖暉跌回並跌破前面的起漲點，雖然基本面好到爆。'), '聖暉跌回並跌破前面的起漲點，但基本面好到爆。')
+        self.assertEqual(f('聖暉大跌。雖然業績好到爆。'), '聖暉大跌。業績好到爆。')
+        self.assertEqual(f('但大環境差，雖然業績好到爆。'), '但大環境差，業績好到爆。')
+        for whole in ('雖然業績好，但大環境差。', '雖然業績好。但大環境差，先不買。', '雖說業績好，仍要等。', '業績好，大環境差。', ''):
+            self.assertEqual(f(whole), whole)
+        s = {'watch_watch': [{'reason': '甲跌破起漲點，雖然業績好到爆。'}, {'reason': '乙跌，雖然業績好到爆。', '_manual_note_kept': True}]}
+        pl.finish_public_concessions(s)
+        self.assertEqual([r['reason'] for r in s['watch_watch']], ['甲跌破起漲點，但業績好到爆。', '乙跌，雖然業績好到爆。'])
+
+    def test_generic_company_profit_is_not_the_stocks_own(self):
+        g, n = pl._generic_profit_only, ['台勝科']
+        talk = ['台勝科，這個都是他們過去買很多的股票。我問你啦，一家公司賺那麼多錢，EPS那麼高，股票被投信殺的亂七八糟。']
+        self.assertTrue(g('儘管公司賺錢且EPS很高，仍受投信殺盤影響。', talk, n))
+        self.assertFalse(g('台勝科過去遭投信大量買進。', talk, n))                                    # 沒寫獲利
+        self.assertFalse(g('公司賺錢。', ['台勝科是一家公司賺很多錢的。'], n))                         # 那一句點了本股
+        self.assertFalse(g('公司獲利佳，EPS很高。', ['它今年EPS 20塊，公司很賺錢。'], n))              # 不是泛稱
+        self.assertFalse(g('公司獲利佳。', ['一家公司賺那麼多錢。', '它去年賺了一個股本。'], n))       # 有一句在講本股
 
 
 class Revenue(unittest.TestCase):

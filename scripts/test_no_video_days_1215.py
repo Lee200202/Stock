@@ -1,0 +1,182 @@
+"""2026/12/15 管理者：同影片空白等待列、多天請假預告、營收認股（不連網、不呼叫模型）。"""
+import importlib.util
+import os
+import sys
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+os.environ.setdefault('SPREADSHEET_ID', 'test')
+os.environ.setdefault('GEMINI_API_KEY', 'AIzaSyDUMMY_local_import_only_0000000000')
+sys.path[:0] = [str(ROOT), str(ROOT / 'scripts' / 'daily_review')]
+import transcript as tx  # noqa: E402  先以套件方式載入 pipeline.*
+from pipeline import show_leave as sl, video_rows as vr  # noqa: E402
+import fetch_day  # noqa: E402
+_spec = importlib.util.spec_from_file_location('pipeline_main_1215', ROOT / 'pipeline' / 'pipeline.py')
+pl = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pl)
+
+D = '2026/12/15'
+HEAD = ['影片ID', '發布日期', '標題', '處理狀態', '失敗原因', '原始逐字稿內容', '修飾後逐字稿內容', '原文更新時間', '來源別名', '逐字稿來源']
+
+
+def row(vid, status, raw='', src='', alias='', day=D, polished=''):
+    return dict(zip(HEAD, [vid, day, 't', status, '', raw, polished, '2026/12/15 11:21:00' if raw else '', alias, src]))
+
+
+FULL = '字' * 300
+
+
+class Sheet:
+    def __init__(self, rows): self.rows = [dict(r) for r in rows]
+    def get_all_records(self): return [dict(r) for r in self.rows]
+    def row_values(self, i): return HEAD if i == 1 else [self.rows[i - 2][h] for h in HEAD]
+    def delete_rows(self, i): del self.rows[i - 2]
+
+
+class BlankRows(unittest.TestCase):
+    def test_1215_blank_waiting_row_removed_and_full_row_kept(self):
+        for rows in ([row('A', '等待中'), row('A', '完成', FULL, '自動')], [row('A', '完成', FULL, '自動'), row('A', '等待中')]):
+            ws = Sheet(rows)
+            self.assertEqual(vr.drop_blank_duplicates(ws, D), 1)
+            self.assertEqual([r['處理狀態'] for r in ws.rows], ['完成'])
+
+    def test_never_removes_rows_that_matter(self):
+        keep = [[row('A', '等待中')],                                                     # 還沒有原稿
+                [row('A', '完成', FULL), row('B', '等待中')],                                # 同一天另一支影片
+                [row('A', '完成', FULL), row('A', '等待中', src='手動保留')],
+                [row('A', '完成', FULL), row('MANUAL-20261215', '等待中')],
+                [row('A', '完成', FULL), row('A', '等待中', polished='有字')],
+                [row('A', '完成', FULL), row('A', '等待中', day='2026/12/14')],
+                [row('A', '完成', '太短'), row('A', '等待中')]]
+        for rows in keep:
+            ws = Sheet(rows)
+            self.assertEqual(vr.drop_blank_duplicates(ws, D), 0, rows)
+            self.assertEqual(len(ws.rows), len(rows))
+
+    def test_alias_and_earlier_days_and_several_blanks(self):
+        ws = Sheet([row('B', '等待中'), row('A', '失敗', day='2026/12/11'), row('A', '完成', FULL, alias='A,B'), row('NO_VIDEO_x', '今日無影片'),
+                    row('A', '完成', FULL, day='2026/12/11')])
+        self.assertEqual(vr.drop_blank_duplicates(ws, vr.recent_days(D)), 3)
+        self.assertEqual([r['發布日期'] for r in ws.rows], [D, '2026/12/11'])
+
+    def test_row_changed_meanwhile_is_kept_and_errors_never_raise(self):
+        ws = Sheet([row('A', '等待中'), row('A', '完成', FULL)])
+        first = ws.get_all_records
+        def late():
+            out = first(); ws.rows[0]['原始逐字稿內容'] = '剛貼上'; return out
+        ws.get_all_records = late
+        self.assertEqual(vr.drop_blank_duplicates(ws, D), 0)
+        ws.get_all_records = lambda: 1 / 0
+        self.assertEqual(vr.drop_blank_duplicates(ws, D), 0)
+
+    def test_readers_pick_the_full_row(self):
+        rows = [row('A', '等待中'), row('A', '完成', FULL, '自動')]
+        self.assertEqual(pl.select_transcript_row(rows, '', D)[1]['處理狀態'], '完成')
+        src = (ROOT / 'scripts/daily_review/fetch_day.py').read_text(encoding='utf-8')
+        self.assertIn("pl.select_transcript_row(rows_of(book.worksheet('影片清單'))[1], '', day)", src)
+        self.assertNotIn("videos[0] if videos", src)
+
+
+TALK = '我在這邊要跟你們請假，請假三天，我有私人的事情，啊，請假，禮拜三、禮拜四、禮拜五我要請假三天。我們下一次會見面的時間，是下禮拜一。'
+
+
+class Leave(unittest.TestCase):
+    def test_1215_three_days(self):
+        f = sl.announced('大家早。' + TALK, date(2026, 12, 15))
+        self.assertEqual(f['dates'], [date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 18)])
+        self.assertEqual(f['resume'], date(2026, 12, 21))
+        why = sl.reason(date(2026, 12, 17), date(2026, 12, 15), f)
+        self.assertIn('12/17（四） 沒有影片：12/15（二） 的節目預告請假', why)
+        self.assertIn('預計 12/21（一） 恢復', why)
+
+    def test_other_wordings(self):
+        for text, want in (('讓我明天休息一天。', [date(2026, 12, 16)]), ('我明天請假。', [date(2026, 12, 16)]),
+                           ('我要請假兩天，明天開始。', [date(2026, 12, 16), date(2026, 12, 17)]),
+                           ('下禮拜一、禮拜二我要請假。', [date(2026, 12, 21), date(2026, 12, 22)])):
+            f = sl.announced(text, date(2026, 12, 15))
+            self.assertEqual(f and f['dates'], want, text)
+
+    def test_replayed_false_alarms_stay_out(self):
+        for text, d in (('我也要好好休息一下，非常謝謝你們，我們下禮拜一同一時間我們再見。', date(2026, 9, 18)),
+                        ('我明天不要了，我明天放假前一天，我不想要再講什麼優惠活動。', date(2026, 10, 7)),
+                        ('記者禮拜四快收盤，發這個新聞，我們放假放三天，放完三天，禮拜一開盤直接殺跌停。', date(2026, 10, 13)),
+                        ('所以下禮拜一我會先告訴會員，讓我好休息禮拜一會跟你們講。', date(2026, 8, 28)),
+                        ('明天放假的機率好像很低。', date(2026, 7, 9)), ('我明天請假嗎？', date(2026, 12, 15)),
+                        ('如果我明天請假，你們怎麼辦。', date(2026, 12, 15)), ('你們明天要跟公司請假。', date(2026, 12, 15)),
+                        ('我們明天同一時間再見。', date(2026, 10, 21))):
+            self.assertIsNone(sl.announced(text, d), text)
+
+    def notice(self, rows, target):
+        with patch.object(tx, 'video_sheet', return_value=(Sheet(rows), HEAD)), patch.object(tx, 'sheets_retry', side_effect=lambda f, *a, **k: f(*a, **k)):
+            return tx.prior_show_notice(object(), target)
+
+    def test_all_three_days_look_back_to_the_announcement(self):
+        rows = [row('A', '完成', TALK + FULL, '自動')]
+        for d in (16, 17, 18):
+            self.assertIn('12/15（二） 的節目預告請假', self.notice(rows, date(2026, 12, d)))
+        self.assertEqual(self.notice(rows, date(2026, 12, 21)), '')
+
+    def test_newer_show_overrides_the_announcement(self):
+        rows = [row('A', '完成', TALK + FULL, '自動'), row('B', '完成', FULL, '自動', day='2026/12/16')]
+        self.assertEqual(self.notice(rows, date(2026, 12, 17)), '')
+        self.assertEqual(self.notice([], date(2026, 12, 16)), '')
+
+    def test_review_reason_and_workflow_gate(self):
+        why = sl.reason(date(2026, 12, 16), date(2026, 12, 15), sl.announced(TALK, date(2026, 12, 15)))
+        rows = [{'時間': '2026/12/16 11:10:00', '類別': '預告停播', '說明': why + '。11:10 已查當日頻道無影片，停止密集輪詢，12:00 再確認。'}]
+        self.assertEqual(fetch_day.no_video_reason(rows, '2026/12/16'), why)
+        self.assertEqual(fetch_day.no_video_reason(rows, '2026/12/17'), '')
+        wf = (ROOT / '.github/workflows/transcript.yml').read_text(encoding='utf-8')
+        self.assertLess(wf.index('id: leave'), wf.index('dispatch-screen-early'))
+        self.assertIn("steps.leave.outputs.planned != 'true' && ", wf)
+
+
+TABLE = {'5536': ('聖暉*', 70.8, 134.1, '11511'), '1111': ('甲', 20.0, 30.0, '11511'), '2222': ('乙', 21.5, 31.0, '11511')}
+SHENG = ('國巨328以下不要賣。大環境那麼爛，你看這支股票我們前面是不是賺過？你看1490，跌到500多。你看，月成長70%，年成長134%。'
+         '好到爆，我也不敢買啊。現在大環境我怎麼買？來，我給你們看銅箔基板，為什麼我叫你們不要買？')
+
+
+class Revenue(unittest.TestCase):
+    def test_unique_match_only(self):
+        self.assertEqual(pl.match_revenue(70, 134, TABLE)[0], '5536')
+        self.assertEqual(pl.match_revenue(20, 30, TABLE)[0], '')       # 附近還有第二檔
+        self.assertEqual(pl.match_revenue(50, 50, TABLE)[0], '')
+
+    def test_passage_stops_at_other_stocks(self):
+        p = pl.revenue_passages(SHENG, {'國巨'})
+        self.assertEqual(len(p), 1)
+        joined = ''.join(p[0]['quotes'])
+        self.assertIn('跌到500多', joined); self.assertIn('我也不敢買', joined)
+        self.assertNotIn('國巨', joined); self.assertNotIn('銅箔基板', joined)
+        self.assertEqual(pl.revenue_passages('聖暉月成長70%，年成長134%。', {'聖暉'}), [])
+
+    def run_flow(self, audit, signals=None, table=TABLE):
+        with patch.object(pl, 'monthly_revenue', return_value=table), patch.object(pl, 'get_code_map', return_value={'5536': '聖暉*'}), \
+             patch.object(pl, 'held_codes', return_value=set()), patch.object(pl, 'budget_left', return_value=999), \
+             patch.object(pl, 'GEMINI_KEYS', ['k']), patch.object(pl, 'public_narrative', side_effect=lambda t, r, s: t), \
+             patch.object(pl, 'log_revenue_match') as logged, patch.object(pl, 'audit_unnamed_matches', side_effect=audit) as a:
+            out = pl.identify_by_revenue(object(), signals or {'watch_avoid': [{'name': '國巨', 'code': '2327'}]}, SHENG, D)
+        return out, a, logged
+
+    def test_listed_after_audit_and_admin_row_written(self):
+        out, _, logged = self.run_flow(lambda e, d: {'r0': ('watch_watch', '說明', ['q'])})
+        self.assertEqual([(r['code'], r['reason']) for r in out['watch_watch']], [('5536', '說明')])
+        logged.assert_called_once()
+
+    def test_not_listed_when_audit_rejects_or_already_listed_or_data_missing(self):
+        out, _, logged = self.run_flow(lambda e, d: {})
+        self.assertNotIn('watch_watch', out); logged.assert_not_called()
+        _, a, _ = self.run_flow(lambda e, d: {}, {'watch_watch': [{'name': '別名', 'code': '5536'}]}); a.assert_not_called()
+        _, a, _ = self.run_flow(lambda e, d: {}, table={}); a.assert_not_called()
+
+    def test_ordinary_day_makes_no_request(self):
+        with patch.object(pl, 'monthly_revenue') as m:
+            pl.identify_by_revenue(object(), {}, '今天大盤震盪。', D)
+        m.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

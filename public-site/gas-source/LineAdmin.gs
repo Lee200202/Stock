@@ -408,10 +408,29 @@ function lineAdminScreenBubble_(r, day) {
   ].filter(Boolean), /^\d{4,6}$/.test(String(r['代號'] || '')) && /待你決定/.test(st)
     ? [fxBtn_(linePb_('裁示這一檔', 'a=rulepick&d=' + encodeURIComponent(day) + '&c=' + encodeURIComponent(r['代號']) + '&n=' + encodeURIComponent(r['畫面股名'] || ''), '裁示 ' + who))] : []);
 }
+/** 2026/12/15 管理者：沒有影片的日子，告訴管理者今天為什麼沒有稽核、依據哪一天的哪句話、哪些照常。 */
+function lineAdminNoVideoFlex_(md, note) {
+  return lineFlex_(md + ' 今天沒有影片，不做稽核', lineAdminBubble_(fxHeader_('管理者・每日稽核', md + ' 今天沒有影片', '#0A4A3C'), [
+    fxText_('今天沒有影片，所以不做逐字稿、分類與稽核。', { size: 'sm', weight: 'bold', color: LINE_C_.ink }),
+    lineAdminLine_('依據', lineAdminCut_(note, LINE_ADMIN_FULL_)),
+    lineAdminLine_('網站', '維持最近一集的分類與說明。'),
+    lineAdminLine_('使用者', '今天不會收到每日整理（LINE 與信件都不寄）。'),
+    lineAdminLine_('照常進行', '盤中報價、會員通知、持股與績效。臨時開播時流程會自動接上。')
+  ].filter(Boolean), []));
+}
+/** 今天的停播依據：取稿流程寫在「系統狀態」的預告停播／今日無直播；沒有回空字串。 */
+function lineAdminNoVideoNote_(rows, today) {
+  var hit = (rows || []).filter(function (r) {
+    return String(r['時間'] || '').indexOf(today) === 0 && /^(?:預告停播|今日無直播)$/.test(String(r['類別'] || ''));
+  }), told = hit.filter(function (r) { return /預告/.test(String(r['說明'] || '')); }).pop();
+  if (told) { return String(told['說明']).split(/。(?=\d{2}:\d{2} 已查|20\d{2}\/)/)[0]; }
+  return hit.some(function (r) { return r['類別'] === '今日無直播'; }) ? '今日無影片：頻道上沒有今天的節目，也沒有找到事前的請假預告。' : '';
+}
 /** ① 今日稽核結果。data = { day, summary, rows, url }；only＝只看某一級（「看待確認」）。 */
 function lineAdminReviewFlex_(data, only) {
   var s = data.summary || {}, rows = data.rows || [], md = lineMd_(data.day) || data.day;
   var state = String(s['狀態'] || '').trim();
+  if (state === '未執行' && /沒有影片|今日無影片/.test(String(s['備註'] || ''))) { return lineAdminNoVideoFlex_(md, String(s['備註'])); }
   if (state === '未執行') {
     return lineFlex_(md + ' 未複核：' + (s['備註'] || ''), lineAdminBubble_(fxHeader_('管理者・每日稽核', md + ' 未複核', '#0A4A3C'),
       [fxText_(s['備註'] || '今天沒有複核。', { size: 'sm', color: LINE_C_.ink })], []));
@@ -1546,23 +1565,35 @@ function lineAdminTick_() {
   try { out.questions = lineAdminQuestionTick_(); } catch (e4) { out.questionsError = String(e4 && e4.message || e4); }
   return out;
 }
+/** 今天是不是已經有完成的影片（臨時開播、手動投稿）。 */
+function noVideoDone_(today) {
+  var v = bestVideoRow_(readSheetFields_('影片清單', ['發布日期', '處理狀態']), today);
+  return !!v && /^(?:完成|處理中|逐字稿已就緒|待複核)$/.test(String(v['處理狀態'] || '').trim());
+}
 /** 複核一完成就送 ① ②（同一天只送一次）。 */
 function lineAdminReviewTick_() {
   var today = todayStr_(), props = PropertiesService.getScriptProperties();
-  if (props.getProperty('LINE_ADMIN_REVIEW_DAY') === today) { return 'sent'; }
+  var sentDay = props.getProperty('LINE_ADMIN_REVIEW_DAY');
+  if (sentDay === today) { return 'sent'; }
   if (typeof whyClosed_ === 'function' && whyClosed_(new Date())) { return 'closed'; }
   var hhmm = Number(Utilities.formatDate(new Date(), 'Asia/Taipei', 'HHmm'));
   if (hhmm < 1130 || hhmm > 1800) { return 'window'; }
   if (!lineAdminPushUids_().length) { return 'no-admin'; }   // 全部暫停：不記今天已送；開啟通知的回覆會帶待裁示
   var data = lineAdminReviewData_(today, false);
-  if (!data) { return 'no-review'; }
-  var st = String(data.summary['狀態'] || '').trim();
+  if (!data) {
+    // 2026/12/15：雲端複核沒寫紀錄時，停播通知照樣送，依據直接讀取稿流程的紀錄
+    var note = hhmm >= 1145 && !noVideoDone_(today) ? lineAdminNoVideoNote_(readSheetObjects_('系統狀態'), today) : '';
+    if (!note) { return 'no-review'; }
+    data = { day: today, summary: { '狀態': '未執行', '備註': note }, rows: [], screen: [], url: '' };
+  }
+  var st = String(data.summary['狀態'] || '').trim(), none = st === '未執行';
+  if (none && sentDay === today + '|none') { return 'sent:none'; }   // 停播通知一天一則；臨時開播後真正的稽核結果仍會再送
   if ((st === '複核中' || st === '修正中') && hhmm < 1300) { return 'wait:' + st; }
   var msgs = [lineAdminReviewFlex_(data)], p = lineAdminPendingFlex_(data);
   if (p) { msgs.push(p); }
-  var q = lineQueue_({ id: 'admin|' + today, kind: 'admin', date: today, source: '每日複核 ' + today,
+  var q = lineQueue_({ id: (none ? 'admin-none|' : 'admin|') + today, kind: 'admin', date: today, source: (none ? '今天沒有影片 ' : '每日複核 ') + today,
     expiresAt: lineParseTaipei_(today + ' 23:59:59'), messages: msgs });
-  props.setProperty('LINE_ADMIN_REVIEW_DAY', today);
+  props.setProperty('LINE_ADMIN_REVIEW_DAY', today + (none ? '|none' : ''));
   if (q.created) { lineDeliverTick_({ only: q.id, budgetMs: 45000 }); }
   return q.created ? 'queued' : 'exists';
 }

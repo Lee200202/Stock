@@ -97,7 +97,9 @@ assert.equal(ctx.lineAdminPendingFlex_({ ...data, rows: rows.slice(0, 1) }), nul
 const none = ctx.lineAdminReviewFlex_({ ...data, rows: [] });
 assert.match(JSON.stringify(none), /網站內容與獨立判讀一致/);
 const notRun = ctx.lineAdminReviewFlex_({ ...data, summary: { 狀態: '未執行', 備註: '今日無影片' } });
-assert.match(notRun.altText, /未複核：今日無影片/);
+assert.match(notRun.altText, /今天沒有影片，不做稽核/);   // v256：停播日改用專屬卡片，寫依據
+assert.match(JSON.stringify(notRun), /今日無影片/);
+assert.match(ctx.lineAdminReviewFlex_({ ...data, summary: { 狀態: '未執行', 備註: '其他原因' } }).altText, /未複核：其他原因/);
 // 超過十張只放十張＋「還有」
 const many = Array.from({ length: 14 }, (_, i) => ({ ...rows[1], 代號: String(1000 + i), 名稱: '股' + i }));
 const big = ctx.lineAdminPendingFlex_({ ...data, rows: many });

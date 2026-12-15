@@ -61,6 +61,7 @@ from google.oauth2.service_account import Credentials
 
 from pipeline.market_holidays import is_trading_day, why_closed
 from pipeline import main_volumes  # 2026/11/25 主資料分卷
+from pipeline import show_leave, video_rows  # 2026/12/15 多天請假預告、同影片空白等待列
 
 # ---------------------------------------------------------------- #
 # 設定
@@ -638,6 +639,8 @@ def save_transcript(ss, video, date_str, text, source, note="", extends=False):
         sheets_retry(ws.append_row, [values.get(h, "") for h in header],
                      value_input_option="RAW", table_range="A1")
         log(f"新增一列：{date_str}　{values[COL_TITLE]}")
+        # 每日流程若先到，會留一列「等待中」的空白列；原稿落地後就刪掉，之後每個讀取端只剩一列可讀。
+        video_rows.drop_blank_duplicates(ws, date_str, sheets_retry)
     else:
         updates = []
         for name, val in values.items():
@@ -1965,15 +1968,44 @@ def planned_no_show(text: str) -> bool:
     return False
 
 
-def prior_show_notice(ss, target: date) -> bool:
-    """只讀前一個交易日的原始稿，絕不採用可能改寫語意的修飾稿。"""
-    prior = target - timedelta(days=1)
-    for _ in range(10):
+def prior_show_notice(ss, target: date) -> str:
+    """目標日是不是主持人預告的請假日；是就回原因（哪一天的節目、哪一句、何時恢復），不是回空字串。
+
+    只讀原始稿，絕不採用可能改寫語意的修飾稿。往前找最近一集有原稿的節目（最多 10 個交易日）：
+    請假三天時，第二、三天的前一個交易日都沒有節目，要回到說請假的那一集。
+    中間只要有新的一集，就以新的那一集為準。"""
+    rows = sheets_retry(video_sheet(ss)[0].get_all_records)
+    prior, seen_days = target - timedelta(days=1), 0
+    while seen_days < 10:
         if is_trading_day(prior):
-            _, _, _, row = read_state(ss, "", prior.strftime("%Y/%m/%d"))
-            return planned_no_show(str(row.get(COL_RAW) or ""))
+            seen_days += 1
+            _, row = pick_row(rows, "", prior.strftime("%Y/%m/%d"))
+            text = str((row or {}).get(COL_RAW) or "")
+            if len(text.strip()) >= MIN_TRANSCRIPT:
+                found = show_leave.announced(text, prior)
+                if found and target in found["dates"]:
+                    return show_leave.reason(target, prior, found)
+                first = seen_days == 1
+                return (f"{show_leave.label(target)} 沒有影片：{show_leave.label(prior)} 的節目預告隔天停播"
+                        if first and planned_no_show(text) else "")
         prior -= timedelta(days=1)
-    return False
+    return ""
+
+
+def cmd_leave(args) -> int:
+    """今天是不是主持人預告的請假日（只讀試算表，不查影片、不呼叫模型）。結果寫 GITHUB_OUTPUT planned=true/false；
+    讀不到就當作不是，後面照常。畫面辨識看這個決定要不要同時開跑，請假日不必空等 30 分鐘。"""
+    target = args.date or datetime.now(TAIPEI).date()
+    why = ""
+    try:
+        why = prior_show_notice(open_sheets(), target)
+    except Exception as e:
+        log(f"請假預告讀取失敗，照一般日子處理：{type(e).__name__}")
+    log(why or f"{target:%Y/%m/%d} 沒有請假預告")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(f"planned={'true' if why else 'false'}\n")
+    return 0
 
 
 def cmd_auto(args) -> int:
@@ -2008,7 +2040,7 @@ def cmd_auto(args) -> int:
     no_show_at = at_taipei(target, NO_SHOW_AFTER)
     # 前一集已明講請假時，11:05 仍查一次影片；若沒有便結束這一棒。
     # 後面的 cron 各查一次，避免臨時開播漏抓；最後確認時間才正式記「今日無直播」。
-    planned = False
+    planned = ""
     if not args.force:
         try:
             planned = prior_show_notice(ss, target)
@@ -2038,7 +2070,8 @@ def cmd_auto(args) -> int:
                 log(f"已過 {NO_SHOW_AFTER}，核對 uploads、直播、預告及回放後，未找到今日公開節目。")
                 log("判定今天沒有節目，停止今天的自動取稿。")
                 write_status_log(ss, NO_SHOW_KIND,
-                                 f"{date_str} 探詢 {round_no} 次，核對 uploads、直播、預告及回放，"
+                                 (planned + "。" if planned else "")
+                                 + f"{date_str} 探詢 {round_no} 次，核對 uploads、直播、預告及回放，"
                                  f"未找到今日公開節目；已停止今天的自動取稿。"
                                  f"（休市日由 why_closed 另外擋掉，這是有開盤但沒有節目）")
                 work_completion.record_completion('transcript', date_str, status='no_video')
@@ -2048,7 +2081,7 @@ def cmd_auto(args) -> int:
                 log("前一集原文已預告停播，當前仍無影片；本棒停止密集輪詢，下一排程再查一次。")
                 if not already_marked_status(ss, date_str, PLANNED_NO_SHOW_KIND):
                     write_status_log(ss, PLANNED_NO_SHOW_KIND,
-                                     f"{date_str} 前一交易日原文預告停播；已查當日頻道無影片，"
+                                     f"{planned}。{datetime.now(TAIPEI):%H:%M} 已查當日頻道無影片，"
                                      f"停止密集輪詢，{NO_SHOW_AFTER} 再確認。")
                 return 0
 
@@ -2353,6 +2386,10 @@ def build_parser():
     s = sub.add_parser("status", help="看某一天目前的狀態")
     s.add_argument("--date", type=parse_date, help="目標日期 YYYY/MM/DD，預設今天")
     s.set_defaults(func=cmd_status)
+
+    lv = sub.add_parser("leave", help="某一天是不是主持人預告的請假日（唯讀）")
+    lv.add_argument("--date", type=parse_date, help="目標日期 YYYY/MM/DD，預設今天")
+    lv.set_defaults(func=cmd_leave)
 
     c = sub.add_parser("check", help="確認 Gemini 金鑰與模型可用")
     c.set_defaults(func=cmd_check)

@@ -34,6 +34,18 @@ function selectTranscriptRow_(rows, videoId, d) {
   return best;
 }
 
+/** 2026/12/15：同一天有「等待中」空白列和完成列時取完成的那一列（以前取第一列，首頁整天顯示等待中、告警誤報）。
+    rows 可以只有日期與狀態兩欄；有原稿欄時原稿長的優先。 */
+function bestVideoRow_(rows, d) {
+  var order={'完成':6,'待複核':5,'處理中':4,'逐字稿已就緒':3,'失敗':2,'等待中':1},best=null,score=-1;
+  (rows||[]).forEach(function(r){
+    if(d && fmtDate_(r['發布日期'])!==d){return;}
+    var s=(String(r['原始逐字稿內容']||'').trim().length>=200?100:0)+(order[String(r['處理狀態']||'').trim()]||0);
+    if(s>=score){best=r;score=s;}
+  });
+  return best;
+}
+
 function hasTranscriptRecordsOnDate_(d) {
   if(readSheetObjects_('影片清單').some(function(r){
     return fmtDate_(r['發布日期'])===d && String(r['處理狀態'])==='完成';

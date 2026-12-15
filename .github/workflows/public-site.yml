@@ -113,6 +113,8 @@ jobs:
         run: node scripts/check_quote_display.js
       - name: 績效表長條方向
         run: node scripts/check_perf_bars.js
+      - name: 沒有影片的日子與同日多列
+        run: node scripts/check_no_video_days.js
       - name: 盤中無報價與休市核對安全契約
         run: node scripts/check_market_session.cjs
       - name: 品質關卡稽核容錯（格式錯重送、稽核未完成不擋複審）

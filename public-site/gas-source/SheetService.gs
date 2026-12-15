@@ -114,7 +114,7 @@ function getTodayOverview() {
   var todayHolds = holds.filter(function (r) { return fmtDate_(r['日期']) === latest; });
   // 會員簡訊買賣狀況僅在後台呈現，不直接併入公開前台總覽
 
-  var video = videos.filter(function (r) { return fmtDate_(r['發布日期']) === latest; })[0] || null;
+  var video = bestVideoRow_(videos, latest);
 
   function pick(dir) {
     return todayTrades
@@ -2754,7 +2754,7 @@ function searchByDate(dateStr) {
   var d = fmtDate_(dateStr);
   var trades = readSheetObjects_('操作紀錄').filter(function (r) { return fmtDate_(r['日期']) === d; });
   var holds = readSheetObjects_('會員持股').filter(function (r) { return fmtDate_(r['日期']) === d; });
-  var video = readSheetFields_('影片清單', ['影片ID','發布日期','標題','處理狀態']).filter(function (r) { return fmtDate_(r['發布日期']) === d; })[0];
+  var video = bestVideoRow_(readSheetFields_('影片清單', ['影片ID','發布日期','標題','處理狀態']), d);
 
   // 會員通知即時併入總覽：查詢特定日期時同樣併入該日簡訊紀錄
   mergeSmsItemsIntoTrades_(d, trades, holds);

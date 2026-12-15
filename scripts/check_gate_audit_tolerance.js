@@ -25,6 +25,7 @@ function load(replies) {
     fmtDate_: (d) => d,
     readSheetObjects_: () => [{ '發布日期': '2026/11/03', raw: 'x'.repeat(500) }],
     rawTranscript_: (r) => r.raw,
+    bestVideoRow_: (rows) => rows[0],   // v256：同日多列選列，另由 check_no_video_days.js 驗證
     searchByDate: () => ({ buy: [], sell: [], watchAvoid: [], watchWatch: [], holdings: [] }),
     isIndustryName_: () => false,
     isQuotaExhausted_: (e) => /quota/.test(String(e && e.message || e)),

@@ -1146,7 +1146,7 @@ var DIGEST_MISSING_SYSTEM_ =
 function digestAuditVerdict_(dateStr) {
   try {
     var d = fmtDate_(dateStr);
-    var video = readSheetObjects_('影片清單').filter(function (r) { return fmtDate_(r['發布日期']) === d; })[0];
+    var video = bestVideoRow_(readSheetObjects_('影片清單'), d);
     var v2 = video ? rawTranscript_(video) : '';
     if (v2.length < 200) { return { consistent: true, skipped: '無修飾後逐字稿可比對' }; }
 
@@ -1214,7 +1214,7 @@ function statusReportJob() {
   var logs = readSheetObjects_('系統狀態').filter(function (r) {
     return String(r['時間'] || '').indexOf(today) === 0;
   });
-  var video = readSheetObjects_('影片清單').filter(function (r) { return fmtDate_(r['發布日期']) === today; })[0];
+  var video = bestVideoRow_(readSheetObjects_('影片清單'), today);
   var trades = readSheetObjects_('操作紀錄').filter(function (r) { return fmtDate_(r['日期']) === today; });
   var holds = readSheetObjects_('會員持股').filter(function (r) { return fmtDate_(r['日期']) === today; });
   var push = readSheetObjects_('每日推播內容').filter(function (r) { return fmtDate_(r['日期']) === today; })[0];
@@ -1489,7 +1489,7 @@ function failureAlertJob() {
     body = '<p>試算表「影片清單」今天沒有任何紀錄，GitHub Actions 可能完全沒有執行。</p>' +
            '<p>請到 Actions 分頁確認排程是否被停用。儲存庫閒置 60 天以上，GitHub 會自動停用排程。</p>';
   } else {
-    var v = videos[0];
+    var v = bestVideoRow_(videos, today);
     var status = String(v['處理狀態']);
 
     if (status === '完成') { return; }

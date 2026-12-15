@@ -162,8 +162,24 @@ jobs:
 
       # 2026/12/09 管理者：畫面辨識和聽打同時開跑（以前要等原稿完成才派發，分類裁決常常等不到）。
       # 畫面辨識自己等回放就緒；這一步失敗不影響聽打，原稿完成後的派發仍是後備。
-      - name: 畫面辨識同時開跑
+      # 2026/12/15 管理者：主持人預告請假的日子，畫面辨識不同時開跑（不必空等 30 分鐘）；真的臨時開播，原稿完成後仍會派發。
+      - name: 請假預告
+        id: leave
         if: (github.event_name == 'schedule' || inputs.mode == 'auto' || inputs.mode == '') && (github.event_name != 'schedule' || steps.calendar.outputs.run == 'true') && steps.completion.outputs.complete != 'true'
+        continue-on-error: true
+        env:
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+          GOOGLE_SHEETS_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SHEETS_SERVICE_ACCOUNT }}
+          TARGET_DATE: ${{ inputs.date }}
+        run: |
+          ARGS=()
+          if [[ "$TARGET_DATE" =~ ^[0-9]{4}[/-][0-9]{1,2}[/-][0-9]{1,2}$ ]]; then ARGS+=(--date "$TARGET_DATE"); fi
+          python transcript.py leave "${ARGS[@]}"
+
+      - name: 畫面辨識同時開跑
+        if: steps.leave.outputs.planned != 'true' && (github.event_name == 'schedule' || inputs.mode == 'auto' || inputs.mode == '') && (github.event_name != 'schedule' || steps.calendar.outputs.run == 'true') && steps.completion.outputs.complete != 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

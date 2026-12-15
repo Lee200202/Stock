@@ -15,6 +15,7 @@
 """
 import argparse
 import json
+import re
 import sys
 
 from common import WORK, DIRECTION, norm_day, now, open_book, open_log, pipeline, rows_of, sha, today, write_json
@@ -32,6 +33,15 @@ def github_runs_today(day):
         return f"執行 {len(runs)} 次（完成 {len(done)} 次）" if runs else '沒有執行紀錄'
     except Exception as e:
         return f'讀不到（{type(e).__name__}）'
+
+
+def no_video_reason(status_rows, day):
+    """純函式：取稿流程記下的停播原因（哪一天的節目預告請假、原句、何時恢復）；沒有預告回空字串。"""
+    for r in reversed(status_rows):
+        text = str(r.get('說明') or '')
+        if str(r.get('時間') or '').startswith(day) and str(r.get('類別') or '') in ('預告停播', '今日無直播') and '預告' in text:
+            return re.split(r'。(?=\d{2}:\d{2} 已查|20\d{2}/)', text)[0]
+    return ''
 
 
 def mark_summary(day, state, note=''):
@@ -73,13 +83,17 @@ def main():
     if not has_text and (not videos or marked_none):
         # 管理者 2026/11/02：11:40 當下沒有原始／修飾後逐字稿，GitHub 也沒抓到影片（颱風、國定假日、休播）→ 今天不複核，省用量
         runs = github_runs_today(day)
-        reason = ('今日無影片：11:40 時影片清單沒有今天的逐字稿' + ('，且已標「今日無影片」' if marked_none else '，也沒有抓到影片的列')
+        reason = no_video_reason(rows_of(book.worksheet('系統狀態'))[1], day)
+        reason = (reason + '。今天不做複核，網站維持最近一集的內容，使用者不會收到每日整理。' if reason else
+                  '今日無影片：11:40 時影片清單沒有今天的逐字稿' + ('，且已標「今日無影片」' if marked_none else '，也沒有抓到影片的列')
                   + f'；GitHub 逐字稿抓取今天 {runs}')
         print('NO_VIDEO', day, reason)
         if a.hold:
             mark_summary(day, '未執行', reason)
         sys.exit(5)
-    video = next((r for r in videos if str(r.get('影片ID')) == source.get('video_id')), videos[0] if videos else {})
+    # 2026/12/15：同一支影片有空白等待列和完成列時，以前取到第一列就一直 NOT_READY（空等 22 分鐘）；改和主流程同一套選列規則
+    _, video = pl.select_transcript_row(rows_of(book.worksheet('影片清單'))[1], '', day)
+    video = video or {}
     article_row = next((r for r in rows_of(book.worksheet('每日推播內容'))[1] if norm_day(r.get('日期')) == day), None)
     status = {
         'date': day, 'video_id': source.get('video_id', ''), 'raw_sha256': sha(raw) if raw else '',

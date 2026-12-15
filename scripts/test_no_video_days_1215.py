@@ -223,6 +223,20 @@ class IdentifiedSubject(unittest.TestCase):
         self.assertEqual(self.review('聖暉營收月增70%、年增134%。', '月成長70%、年成長134%', quotes=['原稿沒有這一段。'])[0]['status'], 'insufficient')
 
 
+class ConclusionGate(unittest.TestCase):
+    TEXT = '聖暉雖然營收月增與年增表現極佳，但因大環境不佳且先前曾出現跌停，目前並未建議買進。其股價先前曾從1,490元跌到500多，並跌回前面的起漲點。'
+
+    def kept(self, text, **extra):
+        s = {'watch_watch': [dict({'code': '5536', 'name': '聖暉*', 'reason': text}, **extra)]}
+        return len(pl.gate_watch_conclusions(s)['watch_watch'])
+
+    def test_not_recommending_to_buy_is_a_conclusion(self):
+        self.assertEqual(self.kept(self.TEXT), 1)
+        self.assertEqual(self.kept('聖暉營收月增70%，昨天跌停。'), 0)                                              # 只有行情照舊不公開
+        self.assertEqual(self.kept('聖暉營收月增70%，昨天跌停。', _identified_passage={'code': '5536'}), 1)        # 二次稽核已裁決
+        self.assertEqual(self.kept('', _identified_passage={'code': '5536'}), 0)                                   # 空白說明仍不公開
+
+
 class NoteWording(unittest.TestCase):
     def test_unfinished_concession_is_completed_without_changing_facts(self):
         f = pl.finish_concessions

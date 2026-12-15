@@ -9580,6 +9580,7 @@ _GATE_ACTION = re.compile(
     r'可以買|可買|想買|會買|要買|再買|不買|不要買|不能買|不會買|別買|勿買|買點|賣點|進場|佈局|布局|承接|低接|撿'
     r'|不碰|別碰|不要碰|不能碰|不會碰|不敢碰|不追|不要追|別追|勿追|不建議|續抱|抱著|續留|觀望'
     r'|等待|等到|等它|等他|等回|等止|等站|等突|等跌|等量|等[^，。；]{0,8}再|再等|多看|再看|還不能|還不行|不急'
+    r'|(?:未|沒有?)建議[^，。；]{0,4}(?:買|進場|追|碰)'       # 2026/12/15 聖暉「目前並未建議買進」
     r'|減碼|加碼|出場|停損|停利|賣出|先賣|可以賣|不要賣|不[准準]賣|別賣|殺低|亂殺|剔除|避開|不考慮|考慮買|追進|候選'
     r'|(?:回穩|止穩|站穩|突破|回測)(?:之)?後'
     # 回測已發布說明（2026/11/18，10/27–11/16 的正式說明）補上的同義寫法：推薦與否、不參與、不必追、名單
@@ -9668,6 +9669,9 @@ def gate_watch_conclusions(signals: dict) -> dict:
             name = _display_name(row.get('name')) or str(row.get('name') or '')
             # 問卷自己答「只是陪襯」時不替說明作保（2026/11/27 週檢討，見 voted_comparison_only）
             view = stated_entry_view(row, cat, verdicts) and not voted_comparison_only(row, cat, verdicts)
+            # 沒唸股名、用營收或股價認出的那一檔在問卷之後才加入，沒有問卷；分類是二次稽核看完那一段話裁的，等同有進場看法
+            if (row.get('_identified_passage') or {}).get('code') == str(row.get('code') or '-'):
+                view = True
             # 說明一次都沒點到本股、問卷也沒有進場看法，就認不出那句結論是在講這一檔（11/18 重播：日常用語「安安心心」
             # 被認成安心，說明只有「遇到這種行情不用亂殺」）。點到本股或問卷有進場看法的照常。
             named = view or any(n in text for n in _signal_names(row) | {name, str(row.get('name') or '').replace('*', '')} if len(n) >= 2)

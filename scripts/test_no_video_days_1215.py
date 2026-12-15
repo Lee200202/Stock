@@ -229,7 +229,8 @@ class NoteWording(unittest.TestCase):
         self.assertEqual(f('聖暉跌回並跌破前面的起漲點，雖然基本面好到爆。'), '聖暉跌回並跌破前面的起漲點，但基本面好到爆。')
         self.assertEqual(f('聖暉大跌。雖然業績好到爆。'), '聖暉大跌。業績好到爆。')
         self.assertEqual(f('但大環境差，雖然業績好到爆。'), '但大環境差，業績好到爆。')
-        for whole in ('雖然業績好，但大環境差。', '雖然業績好。但大環境差，先不買。', '雖說業績好，仍要等。', '業績好，大環境差。', ''):
+        for whole in ('雖然業績好，但大環境差。', '雖然業績好。但大環境差，先不買。', '雖說業績好，仍要等。',
+                      '跌破前波起漲點，雖遭錯殺但大環境條件未到仍須審慎觀望。', '有買盤進駐，雖未持有但提醒328以下切勿殺低。', '跌深，雖然業績好也不宜追。', '業績好，大環境差。', ''):
             self.assertEqual(f(whole), whole)
         s = {'watch_watch': [{'reason': '甲跌破起漲點，雖然業績好到爆。'}, {'reason': '乙跌，雖然業績好到爆。', '_manual_note_kept': True}]}
         pl.finish_public_concessions(s)

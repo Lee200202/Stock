@@ -12388,6 +12388,7 @@ def theme_passages(theme, transcript, other_names):
 
 _CONCESSION = re.compile(r'^(?:雖然|儘管|雖(?!說))[，,]?')
 _TURN = re.compile(r'^(?:但|不過|然而|可是|只是|仍|卻|還是|依然)')
+_TURN_INSIDE = re.compile(r'但|不過|然而|可是|只是|仍|卻|還是|依然|依舊|也(?:不|要|應|宜|別)')     # 「雖遭錯殺但大環境未到」同一子句已經講完
 
 
 def finish_concessions(text):
@@ -12397,7 +12398,7 @@ def finish_concessions(text):
     for i, sentence in enumerate(sentences):
         cut = max(sentence.rfind('，'), sentence.rfind(',')) + 1
         head, last = sentence[:cut], sentence[cut:]
-        if not _CONCESSION.match(last) or (i + 1 < len(sentences) and _TURN.match(sentences[i + 1].strip())):
+        if not _CONCESSION.match(last) or _TURN_INSIDE.search(last) or (i + 1 < len(sentences) and _TURN.match(sentences[i + 1].strip())):
             continue
         rest = _CONCESSION.sub('', last)
         if len(_ev_norm(rest)) >= 4:
@@ -20081,7 +20082,7 @@ def _project_supported_claims(signals, row, field, review):
             first_piece = disp + first_piece
         kept[0]['text'] = first_piece
         for i, c in enumerate(kept):                  # 各項之間改用句號後，落單的「雖然…」沒有下文
-            if _CONCESSION.match(c['text']) and not (i + 1 < len(kept) and _TURN.match(kept[i + 1]['text'])):
+            if _CONCESSION.match(c['text']) and not _TURN_INSIDE.search(c['text']) and not (i + 1 < len(kept) and _TURN.match(kept[i + 1]['text'])):
                 c['text'] = _CONCESSION.sub('', c['text']) or c['text']
     pieces = [c['text'] for c in kept]
     new = '。'.join(pieces) + '。'

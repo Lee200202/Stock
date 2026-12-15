@@ -32,4 +32,23 @@ review={day:D,summary:{'狀態':'未執行','備註':why},rows:[]};assert.equal(
 review={day:D,summary:{'狀態':'已完成'},rows:[]};hm='1300';assert.equal(ctx.lineAdminReviewTick_(),'queued');assert.equal(queued[1].id,'admin|'+D);assert.equal(ctx.lineAdminReviewTick_(),'sent');
 // 沒有預告的臨時停播
 assert.match(ctx.lineAdminNoVideoNote_([{'時間':D+' 12:00:01','類別':'今日無直播','說明':'探詢 8 次'}],D),/沒有找到事前的請假預告/);
+// 2026/12/15 管理者：沒有預告時，11:40 的「未執行」不能直接說沒有影片，要等約 12:00 的正式確認
+{
+ const early='今日無影片：11:40 時影片清單沒有今天的逐字稿，也沒有抓到影片的列；GitHub 逐字稿抓取今天 執行 2 次（完成 2 次）';
+ const fresh=(note)=>{delete props.LINE_ADMIN_REVIEW_DAY;queued.length=0;review={day:D,summary:{'狀態':'未執行','備註':note||early},rows:[]};status=[];videos=[];};
+ const text=()=>JSON.stringify(queued[0].messages);
+ fresh();hm='1141';assert.equal(ctx.lineAdminReviewTick_(),'wait:no-video');assert.equal(queued.length,0);assert.ok(!props.LINE_ADMIN_REVIEW_DAY);
+ hm='1205';status=[{'時間':D+' 12:01:00','類別':'今日無直播','說明':D+' 探詢 1 次，未找到今日公開節目'}];
+ assert.equal(ctx.lineAdminReviewTick_(),'queued');assert.match(text(),/今天沒有影片/);assert.doesNotMatch(text(),/11:40/);assert.equal(ctx.lineAdminReviewTick_(),'sent:none');
+ // 影片晚上架：不說沒有影片；正在整理、已完成都算；之後補做的稽核仍會送
+ for(const st of ['處理中','完成']){fresh();hm='1210';videos=[{'發布日期':D,'處理狀態':st}];assert.equal(ctx.lineAdminReviewTick_(),'queued');assert.match(text(),/影片在 11:40 之後才抓到/);assert.doesNotMatch(text(),/今天沒有影片/);}
+ review={day:D,summary:{'狀態':'已完成'},rows:[]};assert.equal(ctx.lineAdminReviewTick_(),'queued');assert.equal(queued[1].id,'admin|'+D);
+ // 一直無法確認：不猜停播，也不無聲無息
+ fresh();hm='1525';assert.equal(ctx.lineAdminReviewTick_(),'wait:no-video');hm='1531';assert.equal(ctx.lineAdminReviewTick_(),'queued');assert.match(text(),/還沒能確認今天停播/);assert.doesNotMatch(text(),/今天沒有影片/);
+ // 有預告：11:40 直接送，附原句；昨天的停播紀錄不能當今天的依據
+ fresh(why);hm='1141';status=[{'時間':D+' 11:10:00','類別':'預告停播','說明':why+'。11:10 已查當日頻道無影片'}];assert.equal(ctx.lineAdminReviewTick_(),'queued');assert.match(text(),/我要請假三天/);
+ fresh();hm='1210';status=[{'時間':'2026/12/15 12:01:00','類別':'今日無直播','說明':'x'}];assert.equal(ctx.lineAdminReviewTick_(),'wait:no-video');
+ // 和停播無關的未執行原因照舊
+ fresh('雲端環境變數未設定');hm='1141';assert.equal(ctx.lineAdminReviewTick_(),'queued');assert.match(text(),/雲端環境變數未設定/);
+}
 console.log('No-video days: full row wins, admin card cites the announcement once, late show still reviewed passed');

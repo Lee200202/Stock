@@ -1570,6 +1570,17 @@ function noVideoDone_(today) {
   var v = bestVideoRow_(readSheetFields_('影片清單', ['發布日期', '處理狀態']), today);
   return !!v && /^(?:完成|處理中|逐字稿已就緒|待複核)$/.test(String(v['處理狀態'] || '').trim());
 }
+/**
+ * 2026/12/15 管理者：11:40 還沒抓到影片不等於今天沒有影片。前一集有預告才直接說停播；沒有預告要等取稿流程
+ * 約 12:00 核對頻道後寫下「今日無直播」。回傳卡片要寫的依據；還不能下結論回空字串（五分鐘後再看）。
+ */
+function lineAdminNoVideoBasis_(note, today, hhmm) {
+  if (!/沒有影片|今日無影片/.test(note)) { return note || '今天沒有複核。'; }   // 其他未執行原因照原樣送
+  if (noVideoDone_(today)) { return '影片在 11:40 之後才抓到，今天沒有做寄信前複核；整理與寄送照常進行。'; }
+  var told = lineAdminNoVideoNote_(readSheetObjects_('系統狀態'), today);
+  if (told) { return told; }
+  return hhmm >= 1530 ? '到 15:30 還沒抓到影片，也還沒能確認今天停播，請到後台「自動化監控」查看取稿狀態。' : '';
+}
 /** 複核一完成就送 ① ②（同一天只送一次）。 */
 function lineAdminReviewTick_() {
   var today = todayStr_(), props = PropertiesService.getScriptProperties();
@@ -1588,6 +1599,11 @@ function lineAdminReviewTick_() {
   }
   var st = String(data.summary['狀態'] || '').trim(), none = st === '未執行';
   if (none && sentDay === today + '|none') { return 'sent:none'; }   // 停播通知一天一則；臨時開播後真正的稽核結果仍會再送
+  if (none) {
+    var basis = lineAdminNoVideoBasis_(String(data.summary['備註'] || ''), today, hhmm);
+    if (!basis) { return 'wait:no-video'; }
+    data.summary['備註'] = basis;
+  }
   if ((st === '複核中' || st === '修正中') && hhmm < 1300) { return 'wait:' + st; }
   var msgs = [lineAdminReviewFlex_(data)], p = lineAdminPendingFlex_(data);
   if (p) { msgs.push(p); }

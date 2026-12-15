@@ -13699,7 +13699,9 @@ def identify_by_revenue(ss, signals, transcript, date_str):
                 continue
             category, text, used = passed[entry['id']]
             row = {'name': entry['official'], 'code': entry['code'], 'price': '未說明', 'aliases': [], 'evidence': used or entry['quotes'],
-                   '_evidence_verified': True, '_date': date_str, '_price_identified': {'why': entry['why']}}
+                   '_evidence_verified': True, '_date': date_str, '_price_identified': {'why': entry['why']},
+                   '_identified_passage': {'code': entry['code'], 'quotes': entry['quotes'],
+                                           'source_sha256': hashlib.sha256(str(transcript).encode()).hexdigest()}}
             note = public_narrative(text, row, signals)
             if category == 'holdings':
                 row['stance'], row['note'] = '續抱', note
@@ -19741,6 +19743,48 @@ def _quote_spans_in_source(quote, transcript_norm):
     return True
 
 
+def _facts_for_identified_passage(facts, row, own_code, transcript):
+    """營收認股的那一段沒有唸股名，主體對照只能猜成前面剛點名的公司（2026/12/15 聖暉整列被隔離）。
+
+    身分已由官方營收唯一符合、逐一股價核對與二次稽核證明，所以出自那一段的事實，主體就是本股。
+    來源段落每塊約 280 字，頭尾會混到隔壁那一檔：引文只留落在那一段裡的字，而且事實內容要主要出自段內才算。
+    只給這一列看的副本，帳本不改；原句是否支持主張、數字是否都在，照原本的關卡判。"""
+    passage = row.get('_identified_passage') or {}
+    if not own_code or passage.get('code') != own_code or passage.get('source_sha256') != hashlib.sha256(transcript.encode()).hexdigest():
+        return facts
+    segments = attribution_sources(transcript)
+    body = _ev_norm(''.join(passage.get('quotes') or []))
+    parts, whole = {}, ''
+    for sid, seg in segments.items():
+        if sid.startswith('S'):
+            at = [i for i, ch in enumerate(seg['text']) if _ev_norm(ch)]        # 正規化後每個字在原字的位置
+            parts[sid] = (len(whole), seg['text'], at)
+            whole += ''.join(_ev_norm(seg['text'][i]) for i in at)
+    lo = whole.find(body) if body else -1
+    if lo < 0 or whole.find(body, lo + 1) >= 0:
+        return facts
+    hi = lo + len(body)
+    grams = lambda t: {t[i:i + 2] for i in range(len(t) - 1)}
+    out = {}
+    for fid, f in facts.items():
+        out[fid] = f
+        ids = f.get('source_ids') or []
+        if not ids or not all(sid in parts for sid in ids):
+            continue
+        inner, outer = '', ''
+        for sid in ids:
+            base, text, at = parts[sid]
+            a, b = min(max(lo - base, 0), len(at)), min(max(hi - base, 0), len(at))
+            start, end = (at[a], at[b - 1] + 1) if b > a else (0, 0)
+            inner += text[start:end]
+            outer += text[:start] + '\n' + text[end:] + '\n'
+        said = grams(_ev_norm(f.get('statement')))
+        hit = len(said & grams(_ev_norm(inner)))
+        if hit >= 2 and hit > len(said & grams(_ev_norm(outer))):
+            out[fid] = dict(f, subject_codes=[own_code], source_quote=inner)
+    return out
+
+
 def _validated_source_review(item, row, old, transcript):
     """語意由批次模型判讀；程式只核結構、原字引用及版本，不用價位猜主體。
 
@@ -19827,7 +19871,7 @@ def _validated_source_review(item, row, old, transcript):
         fact_ids = reply.get('source_fact_ids') or reply.get('fact_ids')
         proposed_fact_ids = list(fact_ids) if isinstance(fact_ids, list) else []
         if required:
-            facts = ledger.get('facts') or {}
+            facts = _facts_for_identified_passage(ledger.get('facts') or {}, row, own_code, transcript)
             bindings = row.get('_source_claim_bindings')
             aligned = None
             if isinstance(bindings, dict):

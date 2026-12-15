@@ -1,4 +1,5 @@
 """2026/12/15 管理者：同影片空白等待列、多天請假預告、營收認股（不連網、不呼叫模型）。"""
+import hashlib
 import importlib.util
 import json
 import os
@@ -187,6 +188,35 @@ class PriceCheck(unittest.TestCase):
         self.assertEqual(pl.price_check_problem(['月成長70%，年成長134%。', '我不敢買。'], None, []), '')
 
 
+class IdentifiedSubject(unittest.TestCase):
+    """主體對照把沒唸股名的話歸給前面那一檔：只有有身分證明的那一列、而且事實出自那一段，才改認本股。"""
+    RAW = '國巨328以下不要賣，月線還在。你看這支股票1490，跌到500多。月成長70%，年成長134%。好到爆，現在大環境我怎麼買？華通跌破季線不要碰。'
+    Q = ['你看這支股票1490，跌到500多。', '月成長70%，年成長134%。', '好到爆，現在大環境我怎麼買？']
+    SHA = hashlib.sha256(RAW.encode()).hexdigest()
+
+    def review(self, text, statement, passage=True, quotes=None):
+        ledger = pl._validate_source_facts({'facts': [dict(id='F1', subject_codes=['2327'], source_ids=['S0001'], statement=statement)]}, self.RAW, {'2327', '5536'})
+        row = dict(code='5536', name='聖暉', reason=text, _source_fact_ledger=ledger, _source_claim_bindings={'source_sha256': self.SHA, 'claims': {
+            'c0': {'text_sha256': hashlib.sha256(pl._note_claims(text)[0]['text'].encode()).hexdigest(), 'relation': 'entailed', 'coverage': 'partial', 'fact_ids': ['F1'], 'subject_checks': {}}}})
+        if passage:
+            row['_identified_passage'] = {'code': '5536', 'quotes': quotes or self.Q, 'source_sha256': self.SHA}
+        item = {'source_review': {'claims': [dict(id='c0', status='supported', subject='聖暉', subject_code='5536', source_ids=['S0001'], source_fact_ids=['F1'], explanation='原句支持')]}}
+        return pl._validated_source_review(item, row, text, self.RAW), ledger
+
+    def test_identified_passage_belongs_to_the_stock(self):
+        r, ledger = self.review('聖暉營收月增70%、年增134%。', '月成長70%、年成長134%')
+        self.assertEqual(r['status'], 'supported', r['explanation'])
+        self.assertIn('月成長70%，年成長134%', r['claims'][0]['source_quote'])      # 原稿原字，數字不黏在一起
+        self.assertNotIn('國巨', r['claims'][0]['source_quote'])
+        self.assertEqual(ledger['facts']['F1']['subject_codes'], ['2327'])           # 帳本不改
+
+    def test_without_proof_or_outside_the_passage_stays_blocked(self):
+        self.assertEqual(self.review('聖暉營收月增70%、年增134%。', '月成長70%、年成長134%', passage=False)[0]['status'], 'insufficient')
+        self.assertEqual(self.review('聖暉328以下不要賣。', '國巨328以下不要賣，月線還在')[0]['status'], 'insufficient')   # 隔壁那檔的話
+        self.assertEqual(self.review('聖暉營收月增70%、年增328%。', '月成長70%、年成長134%')[0]['status'], 'insufficient')  # 數字不在段內
+        self.assertEqual(self.review('聖暉營收月增70%、年增134%。', '月成長70%、年成長134%', quotes=['原稿沒有這一段。'])[0]['status'], 'insufficient')
+
+
 class Revenue(unittest.TestCase):
     def test_unique_match_only(self):
         self.assertEqual(pl.match_revenue(70, 134, TABLE)[0], '5536')
@@ -213,6 +243,7 @@ class Revenue(unittest.TestCase):
     def test_listed_after_audit_and_admin_row_written(self):
         out, _, logged = self.run_flow(lambda e, d: {'r0': ('watch_watch', '說明', ['q'])})
         self.assertEqual([(r['code'], r['reason']) for r in out['watch_watch']], [('5536', '說明')])
+        self.assertEqual(out['watch_watch'][0]['_identified_passage']['code'], '5536')
         logged.assert_called_once()
         self.assertEqual(_.call_args[0][0][0]['market']['price_facts']['year_high']['price'], 1490)     # 實際股價有交給 AI
 

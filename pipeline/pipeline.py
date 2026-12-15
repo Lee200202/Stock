@@ -13446,7 +13446,10 @@ def audit_unnamed_matches(entries, date_str) -> dict:
             continue
         source = _ev_norm(''.join(entry['quotes']))
         sources = {'s'+str(i):q for i,q in enumerate(entry['quotes'])}
-        texts, used = [], []
+        # 營收認股的整段原話只講這一檔（段落已在別檔股名與「再給你看」前後切開），
+        # 所以說明裡的數字對整段核對；句子編號漏列一句不整段作廢（12/15 聖暉預覽因此被丟掉）。
+        whole = set(_MARKET_NUM.findall(re.sub(r'(?<=\d),(?=\d{3})', '', '\n'.join(entry['quotes'])))) if entry['market'].get('identified_by') else None
+        texts, used, dropped = [], [], []
         for claim in (reply.get('sentences') or [])[:4]:
             text = _context_written_sentence(claim.get('text')) if isinstance(claim, dict) else ''
             evidence = claim.get('quotes') if isinstance(claim, dict) else None
@@ -13460,7 +13463,13 @@ def audit_unnamed_matches(entries, date_str) -> dict:
                          else market_item_verified({'text': text, 'evidence': evidence}, source))):
                 texts.append(text)
                 used.extend(evidence)
+            elif text and whole is not None and all(n in whole for n in _MARKET_NUM.findall(re.sub(r'(?<=\d),(?=\d{3})', '', text))):
+                texts.append(text)
+                used.extend([q for q in (evidence or []) if isinstance(q, str) and _quote_is_real(q, source)] or entry['quotes'])
+            else:
+                dropped.append(text or str(claim)[:60])
         if not texts:
+            print(f"  無名段落　{name}　二次稽核通過，但說明對不上原話，不收錄：{'；'.join(dropped)[:200] or '沒有寫說明'}")
             note_decision('無名段落', '二次稽核的說明沒有通過引用核對，不收錄', name, '')
             continue
         # 會員持股只給「追蹤裡正持有、原話有買進或抱著的說法」的；其餘降成觀望注意。
@@ -13558,11 +13567,15 @@ def log_revenue_match(day, entry, label):
 def identify_by_revenue(ss, signals, transcript, date_str):
     """沒唸股名、講了月增與年增的段落：官方營收對到唯一一檔，而且二次稽核通過才列觀望兩類或會員持股。失敗不擋發布。"""
     try:
-        rows = [r for cat in SIGNAL_CATEGORIES + ('history', 'ignored', 'uncertain') for r in (signals.get(cat) or []) if isinstance(r, dict)]
+        # 排除清單常有普通詞（12/15「全國最高」被當成全國 9937），拿來切段會把本股的話切掉，只用公開與待確認的股名
+        rows = [r for cat in SIGNAL_CATEGORIES + ('history', 'uncertain') for r in (signals.get(cat) or []) if isinstance(r, dict)]
         names = {re.sub(r'\s+', '', _display_name(r.get('name'))) for r in rows if r.get('name')}
         passages = revenue_passages(transcript, {n for n in names if len(n) >= 2})
         if not passages:
+            if _REV_PAIR_RE.search(re.sub(r'\s+', '', str(transcript or ''))):
+                print('  營收認股　原稿有月增與年增，但附近點了股名，照有股名的流程處理')
             return signals
+        print(f'營收認股：找到 {len(passages)} 段沒唸股名、有月增與年增的段落')
         table = monthly_revenue()
         if not table:
             note_decision('營收認股', '官方營收資料不完整，不收錄', date_str, f'{len(passages)} 段')

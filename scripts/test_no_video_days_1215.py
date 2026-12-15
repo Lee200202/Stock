@@ -1,5 +1,6 @@
 """2026/12/15 管理者：同影片空白等待列、多天請假預告、營收認股（不連網、不呼叫模型）。"""
 import importlib.util
+import json
 import os
 import sys
 import unittest
@@ -171,6 +172,30 @@ class Revenue(unittest.TestCase):
         self.assertNotIn('watch_watch', out); logged.assert_not_called()
         _, a, _ = self.run_flow(lambda e, d: {}, {'watch_watch': [{'name': '別名', 'code': '5536'}]}); a.assert_not_called()
         _, a, _ = self.run_flow(lambda e, d: {}, table={}); a.assert_not_called()
+
+    def audit(self, sentences, market):
+        entry = {'id': 'r0', 'candidate': '聖暉', 'code': '5536', 'held': False, 'market': market, 'clues': [], 'summary': '',
+                 'quotes': ['你看1490，跌到500多。', '你看，月成長70%，年成長134%。', '好到爆，我也不敢買啊。', '現在大環境我怎麼買？']}
+        reply = {'audits': [{'id': 'r0', 'accept': True, 'category': 'watch_watch', 'sentences': sentences, 'why': ''}]}
+        with patch.object(pl, 'call_gemini', return_value=json.dumps(reply, ensure_ascii=False)):
+            return pl.audit_unnamed_matches([entry], D)
+
+    def test_revenue_note_checks_numbers_against_the_whole_passage(self):
+        s = [{'text': '聖暉營收月增70%、年增134%，股價從1,490元跌到500多元，只因大環境還沒到才不買。', 'source_ids': ['s1']}]
+        out = self.audit(s, {'identified_by': '官方營收'})
+        self.assertEqual(out['r0'][0], 'watch_watch')
+        self.assertIn('134%', out['r0'][1])
+        self.assertEqual(self.audit(s, {'prev_close': 500}), {})           # 行情比對那條路照舊嚴格
+        bad = [{'text': '聖暉目標價900元，營收月增70%。', 'source_ids': ['s1']}]
+        self.assertEqual(self.audit(bad, {'identified_by': '官方營收'}), {})   # 原話沒有的數字仍不收
+
+    def test_excluded_common_word_does_not_cut_the_passage(self):
+        talk = SHENG.replace('好到爆，', '這幾乎是全國最高。好到爆，')
+        with patch.object(pl, 'monthly_revenue', return_value=TABLE), patch.object(pl, 'get_code_map', return_value={'5536': '聖暉*'}), \
+             patch.object(pl, 'held_codes', return_value=set()), patch.object(pl, 'budget_left', return_value=999), patch.object(pl, 'GEMINI_KEYS', ['k']), \
+             patch.object(pl, 'audit_unnamed_matches', return_value={}) as a:
+            pl.identify_by_revenue(object(), {'ignored': [{'name': '全國', 'code': '9937'}], 'watch_avoid': [{'name': '國巨', 'code': '2327'}]}, talk, D)
+        self.assertIn('我也不敢買', ''.join(a.call_args[0][0][0]['quotes']))
 
     def test_ordinary_day_makes_no_request(self):
         with patch.object(pl, 'monthly_revenue') as m:

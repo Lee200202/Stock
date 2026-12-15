@@ -140,6 +140,53 @@ SHENG = ('國巨328以下不要賣。大環境那麼爛，你看這支股票我�
          '好到爆，我也不敢買啊。現在大環境我怎麼買？來，我給你們看銅箔基板，為什麼我叫你們不要買？')
 
 
+def bars():
+    """近一年日K：先在 1400 上下、7/3 高點 1490，之後跌到 564，12/11 收 687、12/14 盤中 620。"""
+    from datetime import date, timedelta
+    out, day = {}, date(2026, 5, 1)
+    while day <= date(2026, 12, 15):
+        if day.weekday() < 5:
+            px = 1400 if day < date(2026, 8, 1) else 640
+            out[day.strftime('%Y/%m/%d')] = (px, px + 5, px - 5, px)
+        day += timedelta(days=1)
+    out['2026/07/03'] = (1410, 1490, 1405, 1430); out['2026/11/23'] = (600, 610, 564, 600)
+    out['2026/12/11'] = (700, 718, 679, 687); out['2026/12/14'] = (700, 711, 620, 625)
+    out['2026/12/16'] = (9000, 9999, 9000, 9999)      # 節目之後的行情不能拿來對
+    return out
+
+
+FACTS = pl.price_facts(bars(), '2026/12/15')
+CHECKS = [{'said': '1490', 'actual': '2026/07/03 最高 1490', 'ok': True}, {'said': '500多', 'actual': '2026/11/23 最低 564', 'ok': True}]
+
+
+class PriceCheck(unittest.TestCase):
+    Q = ['你看1490，跌到500多。', '4325444，你有沒有看到？', '11月變八字頭。', '月成長70%，年成長134%。', '昨天還殺跌停欸。']
+
+    def test_facts_use_only_the_past_year_up_to_the_show(self):
+        self.assertEqual(FACTS['year_high'], {'price': 1490, 'date': '2026/07/03'})
+        self.assertEqual(FACTS['low_after_high'], {'price': 564, 'date': '2026/11/23'})
+        last = [d for d in FACTS['recent_days'] if d['date'] == '2026/12/14'][0]
+        self.assertEqual((last['chg_pct'], last['low_pct']), (-9.0, -9.8))
+        self.assertIsNone(pl.price_facts({}, '2026/12/15'))
+        self.assertIsNone(pl.price_facts(bars(), '2027/02/01'))      # 太久沒有行情
+
+    def test_all_prices_must_be_checked_and_match(self):
+        self.assertEqual(pl.price_check_problem(self.Q, FACTS, CHECKS), '')
+        self.assertIn('500', pl.price_check_problem(self.Q, FACTS, CHECKS[:1]))                                   # 漏核對
+        self.assertIn('不符', pl.price_check_problem(self.Q, FACTS, [CHECKS[0], dict(CHECKS[1], ok=False)]))      # AI 說不符
+        self.assertIn('沒有回', pl.price_check_problem(self.Q, FACTS, None))
+        self.assertIn('日K', pl.price_check_problem(self.Q, None, CHECKS))                                        # 沒有行情可對
+        self.assertIn('不符', pl.price_check_problem(self.Q, FACTS, CHECKS + [{'said': '跌停', 'actual': '漲 2%', 'ok': False}]))
+
+    def test_program_overrules_a_wrong_ai_match(self):
+        cheap = {'year_high': {'price': 88, 'date': 'x'}, 'low_after_high': {'price': 30, 'date': 'x'}, 'year_low': {'price': 30, 'date': 'x'}, 'recent_days': []}
+        self.assertIn('不在近一年', pl.price_check_problem(self.Q, cheap, CHECKS))
+        self.assertIn('不在原話', pl.price_check_problem(self.Q, FACTS, CHECKS + [{'said': '700', 'actual': '', 'ok': True}]))
+
+    def test_no_price_said_needs_no_market_data(self):
+        self.assertEqual(pl.price_check_problem(['月成長70%，年成長134%。', '我不敢買。'], None, []), '')
+
+
 class Revenue(unittest.TestCase):
     def test_unique_match_only(self):
         self.assertEqual(pl.match_revenue(70, 134, TABLE)[0], '5536')
@@ -157,7 +204,8 @@ class Revenue(unittest.TestCase):
     def run_flow(self, audit, signals=None, table=TABLE):
         with patch.object(pl, 'monthly_revenue', return_value=table), patch.object(pl, 'get_code_map', return_value={'5536': '聖暉*'}), \
              patch.object(pl, 'held_codes', return_value=set()), patch.object(pl, 'budget_left', return_value=999), \
-             patch.object(pl, 'GEMINI_KEYS', ['k']), patch.object(pl, 'public_narrative', side_effect=lambda t, r, s: t), \
+             patch.object(pl, 'GEMINI_KEYS', ['k']), patch.object(pl, '_daily_ohlc', return_value={}), \
+             patch.object(pl, '_yahoo_ohlc', return_value=bars()), patch.object(pl, 'public_narrative', side_effect=lambda t, r, s: t), \
              patch.object(pl, 'log_revenue_match') as logged, patch.object(pl, 'audit_unnamed_matches', side_effect=audit) as a:
             out = pl.identify_by_revenue(object(), signals or {'watch_avoid': [{'name': '國巨', 'code': '2327'}]}, SHENG, D)
         return out, a, logged
@@ -166,6 +214,7 @@ class Revenue(unittest.TestCase):
         out, _, logged = self.run_flow(lambda e, d: {'r0': ('watch_watch', '說明', ['q'])})
         self.assertEqual([(r['code'], r['reason']) for r in out['watch_watch']], [('5536', '說明')])
         logged.assert_called_once()
+        self.assertEqual(_.call_args[0][0][0]['market']['price_facts']['year_high']['price'], 1490)     # 實際股價有交給 AI
 
     def test_not_listed_when_audit_rejects_or_already_listed_or_data_missing(self):
         out, _, logged = self.run_flow(lambda e, d: {})
@@ -173,26 +222,29 @@ class Revenue(unittest.TestCase):
         _, a, _ = self.run_flow(lambda e, d: {}, {'watch_watch': [{'name': '別名', 'code': '5536'}]}); a.assert_not_called()
         _, a, _ = self.run_flow(lambda e, d: {}, table={}); a.assert_not_called()
 
-    def audit(self, sentences, market):
+    def audit(self, sentences, market, checks=CHECKS):
         entry = {'id': 'r0', 'candidate': '聖暉', 'code': '5536', 'held': False, 'market': market, 'clues': [], 'summary': '',
                  'quotes': ['你看1490，跌到500多。', '你看，月成長70%，年成長134%。', '好到爆，我也不敢買啊。', '現在大環境我怎麼買？']}
-        reply = {'audits': [{'id': 'r0', 'accept': True, 'category': 'watch_watch', 'sentences': sentences, 'why': ''}]}
+        reply = {'audits': [{'id': 'r0', 'accept': True, 'category': 'watch_watch', 'sentences': sentences, 'price_checks': checks, 'why': ''}]}
         with patch.object(pl, 'call_gemini', return_value=json.dumps(reply, ensure_ascii=False)):
             return pl.audit_unnamed_matches([entry], D)
 
     def test_revenue_note_checks_numbers_against_the_whole_passage(self):
         s = [{'text': '聖暉營收月增70%、年增134%，股價從1,490元跌到500多元，只因大環境還沒到才不買。', 'source_ids': ['s1']}]
-        out = self.audit(s, {'identified_by': '官方營收'})
+        out = self.audit(s, {'identified_by': '官方營收', 'price_facts': FACTS})
         self.assertEqual(out['r0'][0], 'watch_watch')
         self.assertIn('134%', out['r0'][1])
         self.assertEqual(self.audit(s, {'prev_close': 500}), {})           # 行情比對那條路照舊嚴格
         bad = [{'text': '聖暉目標價900元，營收月增70%。', 'source_ids': ['s1']}]
-        self.assertEqual(self.audit(bad, {'identified_by': '官方營收'}), {})   # 原話沒有的數字仍不收
+        self.assertEqual(self.audit(bad, {'identified_by': '官方營收', 'price_facts': FACTS}), {})   # 原話沒有的數字仍不收
+
+        self.assertEqual(self.audit(s, {'identified_by': '官方營收', 'price_facts': FACTS}, None), {})   # AI 沒核對股價就不收
 
     def test_excluded_common_word_does_not_cut_the_passage(self):
         talk = SHENG.replace('好到爆，', '這幾乎是全國最高。好到爆，')
         with patch.object(pl, 'monthly_revenue', return_value=TABLE), patch.object(pl, 'get_code_map', return_value={'5536': '聖暉*'}), \
              patch.object(pl, 'held_codes', return_value=set()), patch.object(pl, 'budget_left', return_value=999), patch.object(pl, 'GEMINI_KEYS', ['k']), \
+             patch.object(pl, '_daily_ohlc', return_value={}), patch.object(pl, '_yahoo_ohlc', return_value=bars()), \
              patch.object(pl, 'audit_unnamed_matches', return_value={}) as a:
             pl.identify_by_revenue(object(), {'ignored': [{'name': '全國', 'code': '9937'}], 'watch_avoid': [{'name': '國巨', 'code': '2327'}]}, talk, D)
         self.assertIn('我也不敢買', ''.join(a.call_args[0][0][0]['quotes']))

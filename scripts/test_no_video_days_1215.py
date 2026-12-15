@@ -240,6 +240,9 @@ class NoteWording(unittest.TestCase):
         g, n = pl._generic_profit_only, ['台勝科']
         talk = ['台勝科，這個都是他們過去買很多的股票。我問你啦，一家公司賺那麼多錢，EPS那麼高，股票被投信殺的亂七八糟。']
         self.assertTrue(g('儘管公司賺錢且EPS很高，仍受投信殺盤影響。', talk, n))
+        w = pl._without_generic_profit
+        self.assertEqual(w('台勝科是投信過去買很多、現在隨便亂砍的股票，投資人面對一家公司賺很多錢，EPS又高。', talk, n), '台勝科是投信過去買很多、現在隨便亂砍的股票。')
+        self.assertEqual(w('台勝科今年EPS 20元。', ['台勝科今年EPS 20元。'], n), '台勝科今年EPS 20元。')      # 本股自己的獲利不動
         self.assertFalse(g('台勝科過去遭投信大量買進。', talk, n))                                    # 沒寫獲利
         self.assertFalse(g('公司賺錢。', ['台勝科是一家公司賺很多錢的。'], n))                         # 那一句點了本股
         self.assertFalse(g('公司獲利佳，EPS很高。', ['它今年EPS 20塊，公司很賺錢。'], n))              # 不是泛稱
@@ -247,6 +250,16 @@ class NoteWording(unittest.TestCase):
 
 
 class Revenue(unittest.TestCase):
+    def test_official_revenue_is_retried_when_the_site_drops_the_connection(self):
+        row = {'公司代號': '5536', '公司名稱': '聖暉*', '營業收入-上月比較增減(%)': '70.8', '營業收入-去年同月增減(%)': '134.1', '資料年月': '11511'}
+        ok = type('R', (), {'json': lambda self: [row] * 600})()
+        drop = pl.requests.ConnectionError('reset')
+        with patch.object(pl.requests, 'get', side_effect=[drop, ok, drop, drop, ok]), patch.object(pl.time, 'sleep') as s:
+            self.assertEqual(pl.monthly_revenue()['5536'][1], 70.8)
+        self.assertEqual(s.call_count, 3)
+        with patch.object(pl.requests, 'get', side_effect=drop), patch.object(pl.time, 'sleep'):
+            self.assertRaises(pl.requests.ConnectionError, pl.monthly_revenue)
+
     def test_unique_match_only(self):
         self.assertEqual(pl.match_revenue(70, 134, TABLE)[0], '5536')
         self.assertEqual(pl.match_revenue(20, 30, TABLE)[0], '')       # 附近還有第二檔

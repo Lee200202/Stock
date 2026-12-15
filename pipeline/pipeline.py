@@ -7504,6 +7504,15 @@ def _generic_profit_only(text, evidence, names):
     return bool(said) and all(_GENERIC_COMPANY.search(s) and not any(n in s for n in names if len(n) >= 2) for s in said)
 
 
+def _without_generic_profit(text, evidence, names):
+    """只拿掉講泛稱獲利的子句，同一句裡本股的事實留下；剩不到 8 個字就回原文，交給後面整句退回。"""
+    if not _generic_profit_only(text, evidence, names):
+        return text
+    kept = [c for c in re.split(r'[，,]', str(text).strip().rstrip('。')) if c.strip() and not _PROFIT_OR_EPS.search(c)]
+    out = re.sub(r'^(?:且|並且|並|而且|但|仍|卻|使)', '', '，'.join(kept)).strip()
+    return out + '。' if len(_ev_norm(out)) >= 8 else text
+
+
 _ORDINARY_BEFORE = re.compile(r'(?:最|很|好|太|超|真|更|夠|這麼|那麼|非常|比較|多麼|(?:用|湧|爆|放|帶)出|出現|(?<!賣)出)$')
 _ORDINARY_AFTER = re.compile(r'(?:就好|出貨|生產|買超|賣超|買盤|賣壓|換手|湧入|湧出)')
 
@@ -12912,6 +12921,8 @@ def enrich_stock_context(signals, transcript, date_str):
             if isinstance(ids, list) and ids:
                 mapped = [_context_source_id(i, source_ids) for i in ids]
                 evidence = [source_ids[i] for i in mapped] if all(mapped) else []
+            if text and isinstance(evidence, list):
+                text = _without_generic_profit(text, [q for q in evidence if isinstance(q, str)], _row_names_for_recap(row))
             # v142：帶量、放量、爆量、漲停、跌停也要有本股原句（2026/10/07 晶技「帶量下殺」，原文只有「勾一聲直接灌下來」）。
             # 2026/10/08：時間也要對得回本股原句。台積電的說明寫「下半年法說會及營收公布前表現強勢」，原文是「下個禮拜…要公佈營收，法說會」。
             technical_re = re.compile(r'MACD|EPS|KD|季線|月線|年線|均線|缺口|量縮|量增|帶量|放量|爆量|買超|賣超|營收|接單|光通訊|現金增資|增資|繳款|權利金'
@@ -13555,7 +13566,15 @@ def monthly_revenue():
     """上市、上櫃最近一個月營收：{代號: (名稱, 月增%, 年增%, 資料年月)}。缺任一市場就回空（不能證明唯一）。"""
     out = {}
     for url in REVENUE_URLS:
-        rows = requests.get(url, timeout=40, headers={'User-Agent': 'Mozilla/5.0'}).json()
+        for attempt in range(4):                 # 官方網站偶爾直接斷線（2026/12/15 預覽因此漏掉聖暉）：隔幾秒重試，最後一次才放棄
+            try:
+                rows = requests.get(url, timeout=40, headers={'User-Agent': 'Mozilla/5.0'}).json()
+                break
+            except (requests.RequestException, ValueError) as e:
+                if attempt == 3:
+                    raise
+                print(f'  營收認股　官方營收讀取失敗（{type(e).__name__}），{5 * 2 ** attempt} 秒後重試')
+                time.sleep(5 * 2 ** attempt)
         if not isinstance(rows, list) or len(rows) < 500:
             return {}
         keys = list(rows[0])

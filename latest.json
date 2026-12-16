@@ -1,23 +1,23 @@
 {
-  "at": "2026-12-15T20:22:53.101046+00:00",
+  "at": "2026-12-16T12:28:18.984592+00:00",
   "main": {
-    "allocatedCells": 6977406,
+    "allocatedCells": 7000970,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 3022594,
-    "publishedCellUtilization": 0.34887,
+    "remainingCellsToProjectThreshold": 2999030,
+    "publishedCellUtilization": 0.350048,
     "tabs": [
       {
         "name": "小時K",
-        "rows": 84631,
+        "rows": 85278,
         "columns": 26,
-        "cells": 2200406
+        "cells": 2217228
       },
       {
         "name": "日K快取",
-        "rows": 79708,
+        "rows": 79967,
         "columns": 26,
-        "cells": 2072408
+        "cells": 2079142
       },
       {
         "name": "盤中快照",
@@ -27,9 +27,9 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 22533,
+        "rows": 22535,
         "columns": 26,
-        "cells": 585858
+        "cells": 585910
       },
       {
         "name": "股票對照表",
@@ -81,9 +81,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4497,
+        "rows": 4520,
         "columns": 6,
-        "cells": 26982
+        "cells": 27120
       },
       {
         "name": "市場總覽快取",
@@ -249,9 +249,9 @@
       },
       {
         "name": "LINE 事件帳本",
-        "rows": 736,
+        "rows": 729,
         "columns": 26,
-        "cells": 19136
+        "cells": 18954
       },
       {
         "name": "個股產業",
@@ -284,30 +284,30 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 0.988,
+    "dateColumnReadSeconds": 1.055,
     "recentRowCounts": [
       {
         "name": "日K快取",
         "rowsByDate": {
-          "2026-12-07": 259,
           "2026-12-08": 259,
           "2026-12-09": 259,
           "2026-12-10": 259,
           "2026-12-11": 259,
           "2026-12-14": 259,
-          "2026-12-15": 258
+          "2026-12-15": 258,
+          "2026-12-16": 259
         }
       },
       {
         "name": "小時K",
         "rowsByDate": {
-          "2026-12-07": 747,
           "2026-12-08": 467,
           "2026-12-09": 737,
           "2026-12-10": 748,
           "2026-12-11": 779,
           "2026-12-14": 640,
-          "2026-12-15": 491
+          "2026-12-15": 491,
+          "2026-12-16": 647
         }
       },
       {
@@ -317,13 +317,13 @@
       {
         "name": "使用紀錄",
         "rowsByDate": {
-          "2026-12-09": 69,
           "2026-12-10": 44,
           "2026-12-11": 99,
           "2026-12-12": 14,
           "2026-12-13": 20,
           "2026-12-14": 97,
-          "2026-12-15": 42
+          "2026-12-15": 42,
+          "2026-12-16": 2
         }
       }
     ],
@@ -394,9 +394,9 @@
       "持股追蹤": {
         "rows": 39,
         "nonEmptyCells": 869,
-        "chars": 90040,
+        "chars": 90038,
         "maxCellChars": 7344,
-        "utf8Bytes": 195834,
+        "utf8Bytes": 195832,
         "heaviestColumns": [
           {
             "column": "逐日說明",
@@ -498,19 +498,19 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.1941,
-      "netGrowthCells": 28630,
-      "cellsPerDay": 23975.76,
-      "daysToProjectRotationThreshold": 126.07,
-      "daysToPublishedCellLimit": 543.16,
+      "sampleDays": 1.8646,
+      "netGrowthCells": 52194,
+      "cellsPerDay": 27992.65,
+      "daysToProjectRotationThreshold": 107.14,
+      "daysToPublishedCellLimit": 464.37,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.1941,
+      "sampleDays": 1.8646,
       "netGrowthCells": 96962,
-      "cellsPerDay": 81199.36,
-      "daysToProjectRotationThreshold": 116.93,
-      "daysToPublishedCellLimit": 240.09,
+      "cellsPerDay": 52002.59,
+      "daysToProjectRotationThreshold": 182.59,
+      "daysToPublishedCellLimit": 374.89,
       "status": "measured"
     }
   },

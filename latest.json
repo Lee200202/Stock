@@ -1,10 +1,10 @@
 {
-  "at": "2026-12-17T07:20:34.466329+00:00",
+  "at": "2026-12-17T15:50:46.824366+00:00",
   "main": {
-    "allocatedCells": 7020702,
+    "allocatedCells": 7020704,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2979298,
+    "remainingCellsToProjectThreshold": 2979296,
     "publishedCellUtilization": 0.351035,
     "tabs": [
       {
@@ -27,9 +27,9 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 22556,
+        "rows": 22558,
         "columns": 26,
-        "cells": 586456
+        "cells": 586508
       },
       {
         "name": "股票對照表",
@@ -81,9 +81,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4537,
+        "rows": 4546,
         "columns": 6,
-        "cells": 27222
+        "cells": 27276
       },
       {
         "name": "市場總覽快取",
@@ -249,9 +249,9 @@
       },
       {
         "name": "LINE 事件帳本",
-        "rows": 729,
+        "rows": 725,
         "columns": 26,
-        "cells": 18954
+        "cells": 18850
       },
       {
         "name": "個股產業",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.416,
+    "dateColumnReadSeconds": 0.581,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -323,7 +323,7 @@
           "2026-12-14": 97,
           "2026-12-15": 42,
           "2026-12-16": 2,
-          "2026-12-17": 21
+          "2026-12-17": 23
         }
       }
     ],
@@ -504,15 +504,15 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.4567,
-      "netGrowthCells": 43296,
-      "cellsPerDay": 29721.39,
-      "daysToProjectRotationThreshold": 100.24,
-      "daysToPublishedCellLimit": 436.7,
+      "sampleDays": 1.1406,
+      "netGrowthCells": 19734,
+      "cellsPerDay": 17301.42,
+      "daysToProjectRotationThreshold": 172.2,
+      "daysToPublishedCellLimit": 750.19,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.4567,
+      "sampleDays": 1.1406,
       "netGrowthCells": 0,
       "cellsPerDay": 0.0,
       "daysToProjectRotationThreshold": null,

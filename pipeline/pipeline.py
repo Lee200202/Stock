@@ -14424,6 +14424,7 @@ def cn_number(text: str):
 # 「一點」「一張」「一塊」「幾百元」「上千張」「一兩百元」這類不是確切數字的也不換。
 # 在所有來源核對與品質關卡之後、寫入試算表與組文章之前才換：核對時仍拿原稿的中文寫法比對。
 # ------------------------------------------------------------------ #
+_CN_WEEKDAY_BEFORE = "週周拜期"   # 週五、周三、禮拜四、星期二後面的國字是星期幾，不是數量
 _CN_QTY_RE = re.compile(
     r"(百分之)?([零〇一二兩三四五六七八九十百千萬]+)(?:點([零〇一二三四五六七八九]+))?"
     r"(?(1)|(元|塊錢|塊|點|張|倍|億|%|％|趴))")
@@ -14441,6 +14442,8 @@ def digits_for_reading(text: str) -> str:
         before = raw[m.start() - 1] if m.start() else ""
         if not pct and before and before in "第幾數上近好成多":
             return m.group(0)                         # 「第三張」「幾百元」「上千張」「好幾倍」
+        if not pct and before and before in _CN_WEEKDAY_BEFORE:
+            return m.group(0)                         # 「週五千元以上」是週五＋千元以上（2026/12/18 週檢討回測 11/23③）
         if part[0] in "百千萬" or re.search(r"[一二兩三四五六七八九]{2}", part):
             return m.group(0)                         # 「百元」「上千張」「一兩百元」不是確切數字
         if not pct and not frac and part in ("一", "兩", "二") and unit in ("點", "張", "塊", "倍", "元"):
@@ -14457,7 +14460,8 @@ def digits_for_reading(text: str) -> str:
             return number + "%"
         return number + ("%" if unit in ("％", "趴") else unit)
 
-    return _CN_PRICE_CONTEXT_RE.sub(_swap_price_context, _CN_QTY_RE.sub(swap, raw))
+    out = _CN_PRICE_CONTEXT_RE.sub(_swap_price_context, _CN_QTY_RE.sub(swap, raw))
+    return _CN_SPELLED_RE.sub(_swap_spelled_digits, out)
 
 
 # 2026/11/24 管理者：「國巨在三百二十八以下」「台積電在二千二百八十以下」原稿念的是 328、2,280，
@@ -14471,7 +14475,7 @@ _CN_PRICE_BEFORE = (r"跌破|站上|站回|突破|來到|回到|跌到|漲到|�
 _CN_PRICE_AFTER = r"以下|以上|附近|左右|上下|一帶|價位|關卡|大關|整數"
 _CN_PRICE_CONTEXT_RE = re.compile(
     rf"(?:(?:{_CN_PRICE_BEFORE})(?:在|於|約|是|為)?({_CN_COMPOUND})(?![零〇一二兩三四五六七八九點十百千萬億年月日天週周歲次個檔支隻張倍趴%％])"
-    rf"|(?<![第幾數上近好成多])({_CN_COMPOUND})(?=(?:{_CN_PRICE_AFTER})))")
+    rf"|(?<![第幾數上近好成多週周拜期])({_CN_COMPOUND})(?=(?:{_CN_PRICE_AFTER})))")
 
 
 def _swap_price_context(m):
@@ -14484,6 +14488,27 @@ def _swap_price_context(m):
         return whole
     at = whole.rfind(part)
     return whole[:at] + str(value) + whole[at + len(part):]
+
+
+# 2026/12/18 週檢討（管理者 12/14 交辦、裁示 11/24 價位用阿拉伯數字）：原稿念「3718」，模型把它寫成逐字唸法
+# 「三七一八元」「三六六○元」。上面兩段都把連續的國字數字當成「一兩百」這種不確切的數而跳過。
+# 這裡只換「一到九開頭、三到六個連續國字數字（含〇、○、零）」而且後面接價位單位（元、塊、點、張）
+# 或前後有價位語境的寫法；兩個字的「七八元」（七到八元）、含「兩」的「一兩百」、「二〇二六年」都不換。
+_CN_SPELLED_CHARS = "零〇○一二三四五六七八九"
+_CN_SPELLED = rf"[一二三四五六七八九][{_CN_SPELLED_CHARS}]{{2,5}}"
+_CN_SPELLED_RE = re.compile(
+    rf"(?:(?:{_CN_PRICE_BEFORE})(?:在|於|約|是|為)?({_CN_SPELLED})"
+    rf"(?![{_CN_SPELLED_CHARS}兩十百千萬億年月日天週周歲次個檔支隻倍趴%％])"
+    rf"|(?<![{_CN_SPELLED_CHARS}兩十百千萬第幾數上近好成多週周拜期])({_CN_SPELLED})"
+    rf"(?=(?:元|塊錢|塊|點|張|{_CN_PRICE_AFTER})))")
+
+
+def _swap_spelled_digits(m):
+    whole = m.group(0)
+    part = m.group(1) or m.group(2)
+    number = ''.join(str(_CN_DIGITS.get(ch, 0)) for ch in part)   # 〇、○、零都是 0
+    at = whole.rfind(part)
+    return whole[:at] + number + whole[at + len(part):]
 
 
 _CN_LEFTOVER_RE = re.compile(rf"(?<![第幾數上近好成多])({_CN_COMPOUND})")
@@ -14506,9 +14531,39 @@ def cn_number_leftovers(text: str) -> list:
     return out
 
 
+def chapter_number_digits(signals: dict) -> dict:
+    """①盤勢、③教學重點寫入「逐字稿判讀稽核」之前，把價位的中文數字換成阿拉伯數字（就地修改）。
+
+    2026/12/18 週檢討（管理者 12/14 交辦；裁示 11/24「①③價位寫阿拉伯數字」）：12/14 ③寫出「一百塊」
+    「九十八塊」「三七一八元」「三六六○元」，原稿念的是 100、98、3718、3660。網站的①③由稽核分頁重組、
+    信件由同一份 signals 組文章，所以在存稽核之前換一次，兩邊寫法一致。
+    只在所有來源與數字核對（_evidence_verified）之後呼叫：核對時仍拿原稿的寫法比對。
+    """
+    changed, leftovers = 0, []
+    for key in ('market', 'lessons'):
+        for row in signals.get(key) or []:
+            if not isinstance(row, dict):
+                continue
+            old = row.get('text')
+            if not isinstance(old, str) or not old:
+                continue
+            new = digits_for_reading(old)
+            if new != old:
+                row['text'] = new
+                changed += 1
+            left = cn_number_leftovers(new)
+            if left:
+                leftovers.append(f"{'③' if row.get('kind') == 'view' else '①'}「{'、'.join(left)}」")
+    if changed:
+        print(f"  數字寫法：①③ {changed} 點的中文數字換成阿拉伯數字")
+    if leftovers:
+        print("  數字寫法疑點：①③仍有國字數字，請核對是否為價位 " + "；".join(leftovers[:10]))
+    return signals
+
+
 def public_number_digits(signals: dict) -> dict:
     """寫入前把個股說明（操作紀錄理由摘錄、會員持股說明重點）的中文數字換成阿拉伯數字（就地修改）。
-    ①③重點由網站從「逐字稿判讀稽核」重組，不在這裡換，免得信和網站寫法不同。"""
+    ①③重點由網站從「逐字稿判讀稽核」重組，不在這裡換；改由 chapter_number_digits 在存稽核之前換（2026/12/18），信和網站寫法相同。"""
     changed = 0
     leftovers = []
     for cat in list(SIGNAL_CATEGORIES) + ['history']:
@@ -21216,6 +21271,8 @@ def _stage_extract_impl(ss, video, date_str, v2, done_trades, done_holds, on_ste
     signals = guard_today_trade_publication(ss, signals, TX['audit'], date_str)
     signals = quarantine_public_rows(signals, TX['audit'])
     signals = sms_first_article_records(ss, signals, date_str)
+    # 2026/12/18 週檢討：①③價位寫阿拉伯數字（管理者 12/14、裁示 11/24）；網站從稽核重組、信用同一份文字。
+    signals = chapter_number_digits(signals)
     # 留底記錄的是最後真正能發布的列，而不是補充說明之前的中間版本。
     save_evidence_audit(ss, video['id'], date_str, TX['audit'], signals)
     # 重點都定了才問標題：這一集設定的主題加上結論，整合成一行（見 compose_episode_title）。

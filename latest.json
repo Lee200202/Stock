@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-18T06:39:53.604895+00:00",
+  "at": "2026-12-18T15:48:19.373196+00:00",
   "main": {
-    "allocatedCells": 7036914,
+    "allocatedCells": 7043654,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2963086,
-    "publishedCellUtilization": 0.351846,
+    "remainingCellsToProjectThreshold": 2956346,
+    "publishedCellUtilization": 0.352183,
     "tabs": [
       {
         "name": "小時K",
@@ -15,9 +15,9 @@
       },
       {
         "name": "日K快取",
-        "rows": 80226,
+        "rows": 80485,
         "columns": 26,
-        "cells": 2085876
+        "cells": 2092610
       },
       {
         "name": "盤中快照",
@@ -81,21 +81,21 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4548,
+        "rows": 4562,
         "columns": 6,
-        "cells": 27288
+        "cells": 27372
+      },
+      {
+        "name": "觸發器耗時紀錄",
+        "rows": 1014,
+        "columns": 26,
+        "cells": 26364
       },
       {
         "name": "市場總覽快取",
         "rows": 1007,
         "columns": 26,
         "cells": 26182
-      },
-      {
-        "name": "觸發器耗時紀錄",
-        "rows": 1005,
-        "columns": 26,
-        "cells": 26130
       },
       {
         "name": "LINE 帳號月統計",
@@ -225,9 +225,9 @@
       },
       {
         "name": "LINE 待送訊息",
-        "rows": 968,
+        "rows": 966,
         "columns": 26,
-        "cells": 25168
+        "cells": 25116
       },
       {
         "name": "會員簡訊",
@@ -237,9 +237,9 @@
       },
       {
         "name": "LINE 寄送帳本",
-        "rows": 943,
+        "rows": 939,
         "columns": 26,
-        "cells": 24518
+        "cells": 24414
       },
       {
         "name": "分類裁決",
@@ -249,9 +249,9 @@
       },
       {
         "name": "LINE 事件帳本",
-        "rows": 725,
+        "rows": 719,
         "columns": 26,
-        "cells": 18850
+        "cells": 18694
       },
       {
         "name": "個股產業",
@@ -284,18 +284,18 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.344,
+    "dateColumnReadSeconds": 1.187,
     "recentRowCounts": [
       {
         "name": "日K快取",
         "rowsByDate": {
-          "2026-12-09": 259,
           "2026-12-10": 259,
           "2026-12-11": 259,
           "2026-12-14": 259,
           "2026-12-15": 258,
           "2026-12-16": 259,
-          "2026-12-17": 259
+          "2026-12-17": 259,
+          "2026-12-18": 259
         }
       },
       {
@@ -393,10 +393,10 @@
       },
       "持股追蹤": {
         "rows": 39,
-        "nonEmptyCells": 869,
-        "chars": 90039,
+        "nonEmptyCells": 872,
+        "chars": 90198,
         "maxCellChars": 7344,
-        "utf8Bytes": 195833,
+        "utf8Bytes": 196140,
         "heaviestColumns": [
           {
             "column": "逐日說明",
@@ -404,11 +404,11 @@
           },
           {
             "column": "回合JSON",
-            "chars": 12899
+            "chars": 12928
           },
           {
             "column": "回合明細",
-            "chars": 5898
+            "chars": 5927
           }
         ]
       },
@@ -505,15 +505,15 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.758,
-      "netGrowthCells": 35944,
-      "cellsPerDay": 20445.5,
-      "daysToProjectRotationThreshold": 144.93,
-      "daysToPublishedCellLimit": 634.03,
+      "sampleDays": 1.3526,
+      "netGrowthCells": 22952,
+      "cellsPerDay": 16968.76,
+      "daysToProjectRotationThreshold": 174.22,
+      "daysToPublishedCellLimit": 763.54,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.758,
+      "sampleDays": 1.3526,
       "netGrowthCells": 0,
       "cellsPerDay": 0.0,
       "daysToProjectRotationThreshold": null,

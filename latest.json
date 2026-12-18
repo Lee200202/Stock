@@ -1,17 +1,17 @@
 {
-  "at": "2026-12-17T15:50:46.824366+00:00",
+  "at": "2026-12-18T06:39:53.604895+00:00",
   "main": {
-    "allocatedCells": 7020704,
+    "allocatedCells": 7036914,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2979296,
-    "publishedCellUtilization": 0.351035,
+    "remainingCellsToProjectThreshold": 2963086,
+    "publishedCellUtilization": 0.351846,
     "tabs": [
       {
         "name": "小時K",
-        "rows": 85753,
+        "rows": 86371,
         "columns": 26,
-        "cells": 2229578
+        "cells": 2245646
       },
       {
         "name": "日K快取",
@@ -81,15 +81,21 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4546,
+        "rows": 4548,
         "columns": 6,
-        "cells": 27276
+        "cells": 27288
       },
       {
         "name": "市場總覽快取",
         "rows": 1007,
         "columns": 26,
         "cells": 26182
+      },
+      {
+        "name": "觸發器耗時紀錄",
+        "rows": 1005,
+        "columns": 26,
+        "cells": 26130
       },
       {
         "name": "LINE 帳號月統計",
@@ -99,12 +105,6 @@
       },
       {
         "name": "LINE 對話紀錄",
-        "rows": 1000,
-        "columns": 26,
-        "cells": 26000
-      },
-      {
-        "name": "觸發器耗時紀錄",
         "rows": 1000,
         "columns": 26,
         "cells": 26000
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 0.581,
+    "dateColumnReadSeconds": 1.344,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -301,13 +301,13 @@
       {
         "name": "小時K",
         "rowsByDate": {
-          "2026-12-09": 737,
           "2026-12-10": 748,
           "2026-12-11": 779,
           "2026-12-14": 640,
           "2026-12-15": 491,
           "2026-12-16": 647,
-          "2026-12-17": 475
+          "2026-12-17": 475,
+          "2026-12-18": 618
         }
       },
       {
@@ -491,28 +491,29 @@
     "byteLimit": 100000000,
     "rotateBytes": 60000000,
     "rotateCells": 9500000,
-    "prunable": 8,
-    "prunableCells": 190100,
+    "prunable": 12,
+    "prunableCells": 285664,
     "oldest": "2026/12/09",
     "prunableCopiesBySource": {
-      "操作紀錄": 2,
-      "會員持股": 2,
-      "每日推播內容": 2,
+      "操作紀錄": 3,
+      "會員持股": 3,
+      "每日推播內容": 3,
       "逐字稿判讀稽核_20261209": 1,
-      "逐字稿判讀稽核_20261210": 1
+      "逐字稿判讀稽核_20261210": 1,
+      "逐字稿判讀稽核_20261211": 1
     }
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.1406,
-      "netGrowthCells": 19734,
-      "cellsPerDay": 17301.42,
-      "daysToProjectRotationThreshold": 172.2,
-      "daysToPublishedCellLimit": 750.19,
+      "sampleDays": 1.758,
+      "netGrowthCells": 35944,
+      "cellsPerDay": 20445.5,
+      "daysToProjectRotationThreshold": 144.93,
+      "daysToPublishedCellLimit": 634.03,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.1406,
+      "sampleDays": 1.758,
       "netGrowthCells": 0,
       "cellsPerDay": 0.0,
       "daysToProjectRotationThreshold": null,

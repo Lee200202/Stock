@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-19T15:00:26.245857+00:00",
+  "at": "2026-12-20T06:25:55.760576+00:00",
   "main": {
-    "allocatedCells": 7044232,
+    "allocatedCells": 7044804,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2955768,
-    "publishedCellUtilization": 0.352212,
+    "remainingCellsToProjectThreshold": 2955196,
+    "publishedCellUtilization": 0.35224,
     "tabs": [
       {
         "name": "小時K",
@@ -33,9 +33,9 @@
       },
       {
         "name": "股票對照表",
-        "rows": 1999,
+        "rows": 2006,
         "columns": 26,
-        "cells": 51974
+        "cells": 52156
       },
       {
         "name": "逐字稿判讀稽核",
@@ -87,9 +87,9 @@
       },
       {
         "name": "觸發器耗時紀錄",
-        "rows": 1036,
+        "rows": 1051,
         "columns": 26,
-        "cells": 26936
+        "cells": 27326
       },
       {
         "name": "市場總覽快取",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.184,
+    "dateColumnReadSeconds": 0.85,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -505,15 +505,15 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.3476,
-      "netGrowthCells": 7318,
-      "cellsPerDay": 5430.39,
-      "daysToProjectRotationThreshold": 544.3,
-      "daysToPublishedCellLimit": 2385.79,
+      "sampleDays": 1.0059,
+      "netGrowthCells": 786,
+      "cellsPerDay": 781.39,
+      "daysToProjectRotationThreshold": 3781.99,
+      "daysToPublishedCellLimit": 16579.74,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.3476,
+      "sampleDays": 1.0059,
       "netGrowthCells": 0,
       "cellsPerDay": 0.0,
       "daysToProjectRotationThreshold": null,

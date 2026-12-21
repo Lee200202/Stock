@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-21T07:18:31.882377+00:00",
+  "at": "2026-12-21T19:02:49.708193+00:00",
   "main": {
-    "allocatedCells": 7067706,
+    "allocatedCells": 7067514,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2932294,
-    "publishedCellUtilization": 0.353385,
+    "remainingCellsToProjectThreshold": 2932486,
+    "publishedCellUtilization": 0.353376,
     "tabs": [
       {
         "name": "小時K",
@@ -27,9 +27,9 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 22561,
+        "rows": 22565,
         "columns": 26,
-        "cells": 586586
+        "cells": 586690
       },
       {
         "name": "股票對照表",
@@ -75,9 +75,9 @@
       },
       {
         "name": "觸發器耗時紀錄",
-        "rows": 1074,
+        "rows": 1085,
         "columns": 26,
-        "cells": 27924
+        "cells": 28210
       },
       {
         "name": "簡訊內容同步",
@@ -87,9 +87,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4577,
+        "rows": 4584,
         "columns": 6,
-        "cells": 27462
+        "cells": 27504
       },
       {
         "name": "市場總覽快取",
@@ -224,22 +224,22 @@
         "cells": 25792
       },
       {
-        "name": "LINE 待送訊息",
-        "rows": 966,
-        "columns": 26,
-        "cells": 25116
-      },
-      {
         "name": "會員簡訊",
         "rows": 966,
         "columns": 26,
         "cells": 25116
       },
       {
-        "name": "LINE 寄送帳本",
-        "rows": 939,
+        "name": "LINE 待送訊息",
+        "rows": 961,
         "columns": 26,
-        "cells": 24414
+        "cells": 24986
+      },
+      {
+        "name": "LINE 寄送帳本",
+        "rows": 929,
+        "columns": 26,
+        "cells": 24154
       },
       {
         "name": "分類裁決",
@@ -249,9 +249,9 @@
       },
       {
         "name": "LINE 事件帳本",
-        "rows": 719,
+        "rows": 710,
         "columns": 26,
-        "cells": 18694
+        "cells": 18460
       },
       {
         "name": "個股產業",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.025,
+    "dateColumnReadSeconds": 1.175,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -317,13 +317,13 @@
       {
         "name": "使用紀錄",
         "rowsByDate": {
-          "2026-12-12": 14,
           "2026-12-13": 20,
           "2026-12-14": 97,
           "2026-12-15": 42,
           "2026-12-16": 2,
           "2026-12-17": 23,
-          "2026-12-21": 3
+          "2026-12-21": 6,
+          "2026-12-22": 1
         }
       }
     ],
@@ -506,19 +506,19 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.0365,
-      "netGrowthCells": 22902,
-      "cellsPerDay": 22094.89,
-      "daysToProjectRotationThreshold": 132.71,
-      "daysToPublishedCellLimit": 585.31,
+      "sampleDays": 1.157,
+      "netGrowthCells": 22496,
+      "cellsPerDay": 19443.56,
+      "daysToProjectRotationThreshold": 150.82,
+      "daysToPublishedCellLimit": 665.13,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.0365,
+      "sampleDays": 1.157,
       "netGrowthCells": 97306,
-      "cellsPerDay": 93876.76,
-      "daysToProjectRotationThreshold": 100.11,
-      "daysToPublishedCellLimit": 206.63,
+      "cellsPerDay": 84102.73,
+      "daysToProjectRotationThreshold": 111.74,
+      "daysToPublishedCellLimit": 230.64,
       "status": "measured"
     }
   },

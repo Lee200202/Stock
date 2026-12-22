@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-22T07:35:56.008132+00:00",
+  "at": "2026-12-22T16:51:08.308933+00:00",
   "main": {
-    "allocatedCells": 7101506,
+    "allocatedCells": 7104760,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2898494,
-    "publishedCellUtilization": 0.355075,
+    "remainingCellsToProjectThreshold": 2895240,
+    "publishedCellUtilization": 0.355238,
     "tabs": [
       {
         "name": "小時K",
@@ -15,9 +15,9 @@
       },
       {
         "name": "日K快取",
-        "rows": 81489,
+        "rows": 81600,
         "columns": 26,
-        "cells": 2118714
+        "cells": 2121600
       },
       {
         "name": "盤中快照",
@@ -27,9 +27,9 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 22569,
+        "rows": 22573,
         "columns": 26,
-        "cells": 586794
+        "cells": 586898
       },
       {
         "name": "股票對照表",
@@ -75,15 +75,15 @@
       },
       {
         "name": "觸發器耗時紀錄",
-        "rows": 1097,
+        "rows": 1106,
         "columns": 26,
-        "cells": 28522
+        "cells": 28756
       },
       {
         "name": "系統狀態",
-        "rows": 4628,
+        "rows": 4633,
         "columns": 6,
-        "cells": 27768
+        "cells": 27798
       },
       {
         "name": "簡訊內容同步",
@@ -284,13 +284,13 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 0.738,
+    "dateColumnReadSeconds": 1.016,
     "recentRowCounts": [
       {
         "name": "日K快取",
         "rowsByDate": {
-          "2026-12-14": 261,
-          "2026-12-15": 260,
+          "2026-12-14": 262,
+          "2026-12-15": 261,
           "2026-12-16": 262,
           "2026-12-17": 262,
           "2026-12-18": 262,
@@ -323,7 +323,7 @@
           "2026-12-16": 2,
           "2026-12-17": 23,
           "2026-12-21": 6,
-          "2026-12-22": 5
+          "2026-12-22": 9
         }
       }
     ],
@@ -507,19 +507,19 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.0121,
-      "netGrowthCells": 33800,
-      "cellsPerDay": 33396.41,
-      "daysToProjectRotationThreshold": 86.79,
-      "daysToPublishedCellLimit": 386.22,
+      "sampleDays": 1.3976,
+      "netGrowthCells": 37054,
+      "cellsPerDay": 26511.76,
+      "daysToProjectRotationThreshold": 109.21,
+      "daysToPublishedCellLimit": 486.4,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.0121,
+      "sampleDays": 1.3976,
       "netGrowthCells": 97960,
-      "cellsPerDay": 96790.31,
-      "daysToProjectRotationThreshold": 96.08,
-      "daysToPublishedCellLimit": 199.4,
+      "cellsPerDay": 70089.39,
+      "daysToProjectRotationThreshold": 132.68,
+      "daysToPublishedCellLimit": 275.36,
       "status": "measured"
     }
   },

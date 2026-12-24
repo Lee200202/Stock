@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-24T07:28:02.709547+00:00",
+  "at": "2026-12-24T16:33:07.553391+00:00",
   "main": {
-    "allocatedCells": 7149898,
+    "allocatedCells": 7149824,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2850102,
-    "publishedCellUtilization": 0.357495,
+    "remainingCellsToProjectThreshold": 2850176,
+    "publishedCellUtilization": 0.357491,
     "tabs": [
       {
         "name": "小時K",
@@ -62,16 +62,16 @@
         "cells": 32812
       },
       {
+        "name": "觸發器耗時紀錄",
+        "rows": 1152,
+        "columns": 26,
+        "cells": 29952
+      },
+      {
         "name": "會員持股",
         "rows": 1148,
         "columns": 26,
         "cells": 29848
-      },
-      {
-        "name": "觸發器耗時紀錄",
-        "rows": 1143,
-        "columns": 26,
-        "cells": 29718
       },
       {
         "name": "會員簡訊稽核",
@@ -81,9 +81,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4664,
+        "rows": 4669,
         "columns": 6,
-        "cells": 27984
+        "cells": 28014
       },
       {
         "name": "簡訊內容同步",
@@ -249,9 +249,9 @@
       },
       {
         "name": "LINE 事件帳本",
-        "rows": 704,
+        "rows": 691,
         "columns": 26,
-        "cells": 18304
+        "cells": 17966
       },
       {
         "name": "個股產業",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 0.81,
+    "dateColumnReadSeconds": 1.246,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -507,19 +507,19 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.0072,
-      "netGrowthCells": 24162,
-      "cellsPerDay": 23988.55,
-      "daysToProjectRotationThreshold": 118.81,
-      "daysToPublishedCellLimit": 535.68,
+      "sampleDays": 1.3858,
+      "netGrowthCells": 24088,
+      "cellsPerDay": 17382.53,
+      "daysToProjectRotationThreshold": 163.97,
+      "daysToPublishedCellLimit": 739.26,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.0072,
+      "sampleDays": 1.3858,
       "netGrowthCells": 98922,
-      "cellsPerDay": 98211.88,
-      "daysToProjectRotationThreshold": 92.68,
-      "daysToPublishedCellLimit": 194.5,
+      "cellsPerDay": 71384.72,
+      "daysToProjectRotationThreshold": 127.51,
+      "daysToPublishedCellLimit": 267.6,
       "status": "measured"
     }
   },

@@ -16590,6 +16590,71 @@ _GROUP_BAN = re.compile(
     r'族群[^。！？!?]{0,12}?(?:不准|不能|不要|別|不可以?)(?:再)?(?:去)?(?:碰|買|追)'
     r'|(?:不准|不能|不要|別)(?:再)?(?:去)?(?:碰|買|追)(?:這)?[^。！？!?]{0,8}?族群')
 _GROUP_LIST_BUY = re.compile(r'可以買|去買|買點|會漲|會上去|要漲|低接|承接|加碼')
+# 2026/12/25 週檢討：講者明說本股是那個族群的成員（裁示 12/11 Q1 乙的第二種情況），不必是頓號名單。
+# 甲、點名本股之後緊接著回指「這是不是我跟你們講的舊五大族群？」（12/24「在出南電。來，這是不是我跟你們講的舊五大族群？」）。
+# 乙、本股那一句自己帶出族群名稱，而這個族群名稱就在族群結論那一句的族群名單裡
+#     （12/21「告訴你們不要買的幾個族群，被動元件啦，矽晶圓啦…禾伸堂還在跌，被動元件。」）。
+_GROUP_RECALL = re.compile(r'這(?:就|也)?是(?:不是)?(?:我|張[震正])?(?:跟你們|跟你|跟大家)?(?:一直)?(?:講|說)(?:過)?的'
+                           r'[^。！？!?，,]{0,6}族群')
+_GROUP_ITEM_FILLER = re.compile(r'^(?:有沒有|對不對|是不是|對吧|好不好|你看|你們看|來|好|啊|嘛)$')
+
+
+def _sentence_bounds(flat, i, j):
+    s = max(flat.rfind(ch, 0, i) for ch in '。！？!?') + 1
+    ends = [x for x in (flat.find(ch, j) for ch in '。！？!?') if x >= 0]
+    return s, (min(ends) if ends else len(flat))
+
+
+def _group_list_items(tail):
+    """族群結論以「族群」收尾時，緊接在後面列出的族群名稱（「…不要買的幾個族群，被動元件啦，矽晶圓啦，銅箔基板啦，有沒有？」）。
+
+    只取緊接的連續名單項，遇到語助詞、問句或不像名稱的片段就停；少於兩項不算名單。"""
+    items = []
+    for part in re.split(r'[、，,：:]', tail)[1:]:
+        part = re.sub(r'(?:啦|啊|呀|哦|喔|嘛|等等|等)+$', '', part)
+        if not (2 <= len(part) <= 6) or _GROUP_ITEM_FILLER.match(part) or re.search(r'\d|不|買|碰|追|我|你|他|的|了|嗎', part):
+            break
+        items.append(part)
+    return set(items) if len(items) >= 2 else set()
+
+
+def group_member_stated(flat, i, j, window=350):
+    """講者明說本股屬於被下結論的族群（甲：緊接回指句；乙：本股那一句帶出族群結論名單裡的族群名稱）：回依據文字，否則空字串。
+
+    兩種都要同時成立：本股名字前後 window 字內有族群層級的「不准／不能／不要碰、買、追」，本股那一句沒有買進或看漲說法。
+    只點名、沒說是那個族群（「五大族群不要碰。華新科今天跌停。」）仍不成立。"""
+    s, e = _sentence_bounds(flat, i, j)
+    sentence = flat[s:e]
+    if _GROUP_LIST_BUY.search(sentence):
+        return ''
+    around = flat[max(0, i - window):min(len(flat), j + window)]
+    bans = list(_GROUP_BAN.finditer(around))
+    if not bans:
+        return ''
+    # 甲：本股那一句與後面兩句之內、本股名字後 120 字內有回指族群的確認句
+    tail_end, pos = e, e
+    for _ in range(2):
+        nxt = [x for x in (flat.find(ch, pos + 1) for ch in '。！？!?') if x >= 0]
+        if not nxt:
+            tail_end = len(flat)
+            break
+        tail_end = pos = min(nxt)
+    recall = _GROUP_RECALL.search(flat[j:min(tail_end, j + 120)])
+    if recall:
+        return f'點名本股後緊接「{recall.group()}」，族群結論「{bans[0].group()}」在同一段'
+    # 乙：本股那一句（本股名字以外）帶出的族群名稱，出現在族群結論那一句的族群名單裡
+    rest = sentence[:i - s] + '｜' + sentence[j - s:]
+    base = max(0, i - window)
+    for ban in bans:
+        if not ban.group().endswith('族群'):
+            continue
+        bs, be = _sentence_bounds(flat, base + ban.start(), base + ban.end())
+        if bs == s:                     # 族群結論與本股同一句：那是名單本身，交給下面的頓號名單判斷
+            continue
+        for item in _group_list_items(flat[base + ban.end():be]):
+            if item in rest:
+                return f'本股那一句帶出族群名稱「{item}」，就在族群結論「{ban.group()}」的名單裡'
+    return ''
 
 
 def group_conclusion_member(names, code, transcript, window=350):
@@ -16617,6 +16682,9 @@ def group_conclusion_member(names, code, transcript, window=350):
             sentence = flat[s:e]
             if _GROUP_LIST_BUY.search(sentence):
                 continue
+            stated = group_member_stated(flat, i, j, window)
+            if stated:
+                return (stated + '：列觀望不碰（2026/12/11 管理者 Q1 乙：講者明說是該族群成員；2026/12/25 週檢討）')
             linked = False
             _names, pattern = _directory_names()
             for other in (pattern.finditer(sentence) if pattern else ()):

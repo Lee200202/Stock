@@ -60,6 +60,7 @@ SUITES = [
     'test_weekly_20261204',
     'test_weekly_20261211',
     'test_weekly_20261218',
+    'test_weekly_20261225',
     'test_rulings_20261207',
     'test_rulings_20261209',
     'test_rulings_20261211',

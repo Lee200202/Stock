@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-25T07:42:27.017954+00:00",
+  "at": "2026-12-25T16:37:54.008347+00:00",
   "main": {
-    "allocatedCells": 7150188,
+    "allocatedCells": 7150428,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2849812,
-    "publishedCellUtilization": 0.357509,
+    "remainingCellsToProjectThreshold": 2849572,
+    "publishedCellUtilization": 0.357521,
     "tabs": [
       {
         "name": "小時K",
@@ -63,9 +63,9 @@
       },
       {
         "name": "觸發器耗時紀錄",
-        "rows": 1166,
+        "rows": 1175,
         "columns": 26,
-        "cells": 30316
+        "cells": 30550
       },
       {
         "name": "會員持股",
@@ -81,9 +81,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4669,
+        "rows": 4670,
         "columns": 6,
-        "cells": 28014
+        "cells": 28020
       },
       {
         "name": "簡訊內容同步",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 0.965,
+    "dateColumnReadSeconds": 0.993,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -507,15 +507,15 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.01,
-      "netGrowthCells": 290,
-      "cellsPerDay": 287.13,
-      "daysToProjectRotationThreshold": 9925.24,
-      "daysToPublishedCellLimit": 44752.95,
+      "sampleDays": 1.0033,
+      "netGrowthCells": 604,
+      "cellsPerDay": 602.0,
+      "daysToProjectRotationThreshold": 4733.48,
+      "daysToPublishedCellLimit": 21344.66,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.01,
+      "sampleDays": 1.0033,
       "netGrowthCells": 0,
       "cellsPerDay": 0.0,
       "daysToProjectRotationThreshold": null,

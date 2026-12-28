@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-28T08:13:15.913340+00:00",
+  "at": "2026-12-28T20:04:30.464465+00:00",
   "main": {
-    "allocatedCells": 7178836,
+    "allocatedCells": 7177570,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2821164,
-    "publishedCellUtilization": 0.358942,
+    "remainingCellsToProjectThreshold": 2822430,
+    "publishedCellUtilization": 0.358878,
     "tabs": [
       {
         "name": "小時K",
@@ -63,9 +63,9 @@
       },
       {
         "name": "觸發器耗時紀錄",
-        "rows": 1235,
+        "rows": 1247,
         "columns": 26,
-        "cells": 32110
+        "cells": 32422
       },
       {
         "name": "會員持股",
@@ -81,9 +81,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4686,
+        "rows": 4696,
         "columns": 6,
-        "cells": 28116
+        "cells": 28176
       },
       {
         "name": "簡訊內容同步",
@@ -231,15 +231,9 @@
       },
       {
         "name": "LINE 待送訊息",
-        "rows": 961,
+        "rows": 953,
         "columns": 26,
-        "cells": 24986
-      },
-      {
-        "name": "LINE 寄送帳本",
-        "rows": 929,
-        "columns": 26,
-        "cells": 24154
+        "cells": 24778
       },
       {
         "name": "分類裁決",
@@ -248,10 +242,16 @@
         "cells": 24000
       },
       {
-        "name": "LINE 事件帳本",
-        "rows": 691,
+        "name": "LINE 寄送帳本",
+        "rows": 913,
         "columns": 26,
-        "cells": 17966
+        "cells": 23738
+      },
+      {
+        "name": "LINE 事件帳本",
+        "rows": 652,
+        "columns": 26,
+        "cells": 16952
       },
       {
         "name": "個股產業",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 0.638,
+    "dateColumnReadSeconds": 0.813,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -508,19 +508,19 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.0378,
-      "netGrowthCells": 27440,
-      "cellsPerDay": 26439.76,
-      "daysToProjectRotationThreshold": 106.7,
-      "daysToPublishedCellLimit": 484.92,
+      "sampleDays": 1.1588,
+      "netGrowthCells": 25960,
+      "cellsPerDay": 22402.92,
+      "daysToProjectRotationThreshold": 125.98,
+      "daysToPublishedCellLimit": 572.36,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.0378,
+      "sampleDays": 1.1588,
       "netGrowthCells": 98968,
-      "cellsPerDay": 95360.44,
-      "daysToProjectRotationThreshold": 94.42,
-      "daysToPublishedCellLimit": 199.28,
+      "cellsPerDay": 85407.23,
+      "daysToProjectRotationThreshold": 105.42,
+      "daysToPublishedCellLimit": 222.5,
       "status": "measured"
     }
   },

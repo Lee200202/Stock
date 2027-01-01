@@ -1,11 +1,11 @@
 {
-  "at": "2027-01-01T08:26:50.273049+00:00",
+  "at": "2027-01-01T17:29:27.163214+00:00",
   "main": {
-    "allocatedCells": 7249974,
+    "allocatedCells": 7250188,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2750026,
-    "publishedCellUtilization": 0.362499,
+    "remainingCellsToProjectThreshold": 2749812,
+    "publishedCellUtilization": 0.362509,
     "tabs": [
       {
         "name": "小時K",
@@ -57,9 +57,9 @@
       },
       {
         "name": "觸發器耗時紀錄",
-        "rows": 1327,
+        "rows": 1335,
         "columns": 26,
-        "cells": 34502
+        "cells": 34710
       },
       {
         "name": "Yahoo分K",
@@ -81,9 +81,9 @@
       },
       {
         "name": "系統狀態",
-        "rows": 4755,
+        "rows": 4756,
         "columns": 6,
-        "cells": 28530
+        "cells": 28536
       },
       {
         "name": "簡訊內容同步",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.1,
+    "dateColumnReadSeconds": 0.729,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -511,15 +511,15 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.0194,
-      "netGrowthCells": 478,
-      "cellsPerDay": 468.9,
-      "daysToProjectRotationThreshold": 5864.86,
-      "daysToPublishedCellLimit": 27191.42,
+      "sampleDays": 1.0096,
+      "netGrowthCells": 734,
+      "cellsPerDay": 726.99,
+      "daysToProjectRotationThreshold": 3782.48,
+      "daysToPublishedCellLimit": 17537.88,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.0194,
+      "sampleDays": 1.0096,
       "netGrowthCells": 0,
       "cellsPerDay": 0.0,
       "daysToProjectRotationThreshold": null,

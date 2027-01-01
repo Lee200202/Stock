@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-31T17:15:33.683669+00:00",
+  "at": "2027-01-01T08:26:50.273049+00:00",
   "main": {
-    "allocatedCells": 7249454,
+    "allocatedCells": 7249974,
     "publishedCellLimit": 20000000,
     "projectRotationThreshold": 10000000,
-    "remainingCellsToProjectThreshold": 2750546,
-    "publishedCellUtilization": 0.362473,
+    "remainingCellsToProjectThreshold": 2750026,
+    "publishedCellUtilization": 0.362499,
     "tabs": [
       {
         "name": "小時K",
@@ -27,9 +27,9 @@
       },
       {
         "name": "使用紀錄",
-        "rows": 22580,
+        "rows": 22585,
         "columns": 26,
-        "cells": 587080
+        "cells": 587210
       },
       {
         "name": "股票對照表",
@@ -57,9 +57,9 @@
       },
       {
         "name": "觸發器耗時紀錄",
-        "rows": 1312,
+        "rows": 1327,
         "columns": 26,
-        "cells": 34112
+        "cells": 34502
       },
       {
         "name": "Yahoo分K",
@@ -284,7 +284,7 @@
         "cells": 6000
       }
     ],
-    "dateColumnReadSeconds": 1.194,
+    "dateColumnReadSeconds": 1.1,
     "recentRowCounts": [
       {
         "name": "日K快取",
@@ -317,13 +317,13 @@
       {
         "name": "使用紀錄",
         "rowsByDate": {
-          "2026-12-14": 97,
           "2026-12-15": 42,
           "2026-12-16": 2,
           "2026-12-17": 23,
           "2026-12-21": 6,
           "2026-12-22": 9,
-          "2026-12-28": 7
+          "2026-12-28": 7,
+          "2027-01-01": 5
         }
       }
     ],
@@ -511,20 +511,20 @@
   },
   "forecast": {
     "main": {
-      "sampleDays": 1.0084,
-      "netGrowthCells": 32762,
-      "cellsPerDay": 32488.73,
-      "daysToProjectRotationThreshold": 84.66,
-      "daysToPublishedCellLimit": 392.46,
+      "sampleDays": 1.0194,
+      "netGrowthCells": 478,
+      "cellsPerDay": 468.9,
+      "daysToProjectRotationThreshold": 5864.86,
+      "daysToPublishedCellLimit": 27191.42,
       "status": "measured"
     },
     "backup": {
-      "sampleDays": 1.0084,
-      "netGrowthCells": 100120,
-      "cellsPerDay": 99284.89,
-      "daysToProjectRotationThreshold": 87.67,
-      "daysToPublishedCellLimit": 188.39,
-      "status": "measured"
+      "sampleDays": 1.0194,
+      "netGrowthCells": 0,
+      "cellsPerDay": 0.0,
+      "daysToProjectRotationThreshold": null,
+      "daysToPublishedCellLimit": null,
+      "status": "insufficient-positive-daily-history"
     }
   },
   "limitsNote": "Google publishes 20M cells or 100MB; project rotation stays conservative at 10M cells. Drive sizes may not equal the internal Sheets document-size calculation."

@@ -8623,6 +8623,11 @@ _CODE_USE_FOLLOW = re.compile(r'這一?[支檔隻](?:股票)?')
 # 代號後面要緊接這些示範字樣；接單位、買賣、低點缺口的照舊排除（「以2000點為例」「拿1000張來看」）。
 _CODE_FRAME_BEFORE = re.compile(r'(?:拿|用|以|舉)$')
 _CODE_FRAME_AFTER = re.compile(r'(?:這一?[支檔隻](?:股票)?)?(?:來看|來講|來說|來跟你們?講|來跟大家講|來示範|為例|當例子|做例子|當範例|舉例)')
+# 2027/01/01 週檢討（12/28「這一檔股票，下一個目標，1540。…下一個目標1540…1540，我的下一個目標」被當成 1540 喬福）：
+# 緊接在「目標」後面、或後面緊接「（我的）（下一個）目標」的四位數是目標價，不是代號（原本只排除「目標價」）。
+# 「目標」和數字之間只能有標點或「是／就是／在／價位／點」；「目標股票是2330」這類中間有其他字的不算。
+_CODE_TARGET_BEFORE = re.compile(r'目標(?:價位|價|點)?[，,、：:]?(?:就是|是|在|看)?[，,、：:]?$')
+_CODE_TARGET_AFTER = re.compile(r'[，,、]?(?:是)?(?:我的|他的|它的)?(?:下一個|第一個|第二個|最終|短線|中線)?目標(?!股)')
 
 
 def _bare_code_mentions(flat):
@@ -8639,7 +8644,8 @@ def _bare_code_mentions(flat):
         if re.match(r'(?:元|塊|點|億|萬|多|張|%|位|以|附近|上下|左右|的缺|買|賣|年|月|號|日|分|秒)', after) \
                 or re.search(r'(?:在|到|買|賣|破|過|跌|漲|約|近|是|等|點)$', before) \
                 or re.match(r'[，,、]?(?:(?:我|誰敢)?(?:昨天|前天|今天|當時|禮拜[一二三四五六日天])?(?:有沒有)?(?:跟你們|跟你|告訴你們|告訴你)?(?:講|說)?[？?，,、]*)?(?:不是最低點|不是最高點|最低點|最高點|高點|低點|一定破|必破|會破|跌破|破了|有沒有破|守住|沒破|這個缺口|缺口)', after_clause) \
-                or re.search(r'(?:成本|缺口|低點|高點|價位|目標價)[^。！？!?]{0,8}$', before_clause):   # 「最低點3615」「3615，一定破」「3615不是最低點」是價位（2026/10/29–30 世芯-KY 低點，不是安可）
+                or re.search(r'(?:成本|缺口|低點|高點|價位|目標價)[^。！？!?]{0,8}$', before_clause) \
+                or _CODE_TARGET_BEFORE.search(before_clause) or _CODE_TARGET_AFTER.match(after_clause):   # 「最低點3615」「3615，一定破」「3615不是最低點」是價位（2026/10/29–30 世芯-KY 低點，不是安可）
             continue
         counts[m.group(1)] = counts.get(m.group(1), 0) + 1
         intro = (_CODE_INTRO_ONCE.search(before_clause) or _CODE_INTRO_ASKED.search(before_clause)
@@ -14666,12 +14672,49 @@ def _first_price(text: str, patterns=None):
     return None
 
 
+def price_is_own_code(row) -> bool:
+    """價位欄的數字就是本股自己的代號，而且原文每一次念到這個數字都緊貼本股名稱（「5483中美晶」「1590亞德客」）：
+    那是代號，不是價位（2027/01/01 週檢討：12/31 中美晶價位欄填 5483、亞德客填 1590）。
+    裁示紀錄 10/28、11/24：價位要是原稿講過的股價；tuning.md：念出的數字可能是代號、價位或年份，不能混用。
+    同一個數字在原文有一次不貼著股名（「台積電來到2330」），就可能真的是價位，照舊不動。只看數字與名稱相鄰，不看股名。"""
+    code = str(row.get('code') or '').strip()
+    if not re.fullmatch(r'[1-9]\d{3}', code):
+        return False
+    numbers = re.findall(r'\d+(?:\.\d+)?', re.sub(r'(?<=\d),(?=\d{3})', '', str(row.get('price') or '')))
+    if not numbers or any(n != code for n in numbers):
+        return False
+    names = set(_signal_names(row)) | {_display_name((_CODE_MAP or {}).get(code) or '')}
+    names |= {_spoken_name(n) for n in names}
+    names = sorted({n for n in names if n and len(n) >= 2 and not n.isdigit()}, key=len, reverse=True)
+    evidence = row.get('evidence') if isinstance(row.get('evidence'), list) else [row.get('evidence') or '']
+    texts = [re.sub(r'\s', '', str(t or '')) for t in [row.get('price_evidence')] + list(evidence)]
+    # 只有數字本身的 price_evidence（「1590」）不是獨立的一次念法，相鄰與否看原文證據
+    texts = [t for t in texts if t and not re.fullmatch(r'[\d.,，。、:：]+', t)]
+    if not names or not texts:
+        return False
+    name_re = '|'.join(re.escape(re.sub(r'\s', '', n)) for n in names)
+    seen = False
+    for text in texts:
+        for m in re.finditer(r'(?<![\d.,])' + code + r'(?![\d.,])', text):
+            seen = True
+            after = re.match(r'(?:的)?(?:' + name_re + r')', text[m.end():])
+            before = re.search(r'(?:' + name_re + r')(?:代號|代碼)?$', text[:m.start()])
+            if not (after or before):
+                return False
+    return seen   # 一次都沒在證據裡念到這個數字：沒有相鄰的依據，不動
+
+
 def normalize_price_fields(signals):
     """先做不依賴行情的價位角色檢查，避免把跌幅寫進正式股價欄。"""
     for cat in SIGNAL_CATEGORIES:
         for row in signals.get(cat, []):
             value = str(row.get('price') or '')
             context = row.get('reason') or row.get('note') or ''
+            # 價位欄填的是本股代號（2027/01/01 週檢討）；買賣列的價位是成交事實，不在這裡動
+            if cat in ('watch_watch', 'watch_avoid', 'holdings') and price_is_own_code(row):
+                print(f"  價位校對　{row.get('name')}（{row.get('code')}）價位欄「{value}」是本股代號、原文緊貼股名，改為未說明")
+                row['price'] = '未說明'
+                continue
             formatted = display_price(value, row.get('price_evidence') or '', context)
             if formatted == '未說明' or cat in ('watch_watch','watch_avoid'):
                 row['price'] = formatted

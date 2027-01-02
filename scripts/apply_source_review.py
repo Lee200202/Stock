@@ -271,6 +271,10 @@ def verify_final(tables, plan):
                 str(r.get('代號', '')).strip() == item['code'] and
                 r.get('來源影片ID') == reviewed_source(item, plan)]
         if item['action'] == 'delete':
+            # 同一份計畫在同一張表另有本股的新列（觀望注意改成今日買入）：只確認被移除的那一類已經不在
+            if any(other is not item and other['action'] != 'delete' and other['code'] == item['code']
+                   and (other['category'] == 'holdings') == (item['category'] == 'holdings') for other in plan['items']):
+                rows = [r for r in rows if category(tab, r) == item['category']]
             if rows:
                 raise ValueError('待移除的當日錯列仍存在：' + item['code'])
         else:

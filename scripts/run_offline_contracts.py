@@ -84,6 +84,7 @@ SUITES = [
     'test_hold_revive_0102',
     'test_held_fallback_0102',
     'test_member_tier_buy_0102',
+    'test_weak_name_context_0102',
 ]
 
 GUARD = r'''

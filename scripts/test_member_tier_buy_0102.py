@@ -62,6 +62,16 @@ class TradeToolTest(unittest.TestCase):
     def test_accepts_ruled_member_trade(self):
         self.assertEqual(sr.reviewed_trade_problems(self.item(), self.PLAN), [])
 
+    def test_watch_row_replaced_by_buy_in_same_sheet(self):
+        head = ['日期', '股票名稱', '代號', '方向', '理由摘錄', '來源影片ID']
+        plan = dict(self.PLAN, items=[{'code': '5536', 'category': 'watch_watch', 'action': 'delete'},
+                                      {'code': '5536', 'category': 'buy', 'action': 'insert', 'text': '新'}])
+        row = lambda kind, text: ['2026/12/28', '聖暉*', '5536', kind, text, 'V']
+        tables = {'操作紀錄': [head, row('買入', '新')], '會員持股': [head]}
+        sr.verify_final(tables, plan)
+        with self.assertRaises(ValueError):
+            sr.verify_final({'操作紀錄': [head, row('買入', '新'), row('觀望注意', '舊')], '會員持股': [head]}, plan)
+
     def test_refuses_anything_unproven(self):
         for bad in ({'manager_ruling': ''}, {'spoken_name': '漢唐'}, {'trade_quote': '大額資金會員買聖輝。'}, {'price': '795'},
                     {'event_date': '2026/12/29'}, {'trade_quote': None}, {'price_quote': '聖輝在700塊錢附近。'},

@@ -7675,7 +7675,16 @@ def _weak_name_explicitly_stock(heard, code, transcript):
         # 2026/12/07 富喬：「前陣子，富喬是不是強勢股？」兩票觀望不碰卻被擋；「X是（不是）強勢股／熱門股」的 X 就是股票。
         if re.match(r'(?:是不是|不是|也是|就是|是)(?:一[檔支隻])?(?:強勢|弱勢|熱門|飆)股', flat[j:j + 12]):
             return True
+        alone = i == 0 or flat[i - 1] in '，,。！？!?'        # 名稱自己成一句或一個子句
+        # 2027/01/02（12/31 重播：問卷已判對，卻被擋在不公開）：「瑞鼎，不是宜鼎，瑞鼎，來」更正成另一家公司的名字，這個名字也是公司。
+        fixed = re.match(r'[，,]不是([^，,。！？!?]{2,6})[，,]' + re.escape(heard) + r'(?=[，,。！？!?])', flat[j:j + 24])
+        if alone and fixed and fixed.group(1) != heard and _directory_names()[0].get(fixed.group(1)):
+            return True
         stop = min([a for a, _ in spans if a >= j] + [len(flat)])
+        # 「你們是不是吃過這一間火鍋店？築間。對不對？你知道這一隻股票多慘嗎？」：名稱單獨一句，下一句就叫它「這一隻股票」。
+        if alone and re.match(r'[。！？!?]', flat[j:j + 1]) and re.match(
+                r'[。！？!?](?:(?:對不對|是不是|有沒有)[？?])?(?:你們?)?(?:知道|看)?(?:一下)?這一?[支檔隻]股票', flat[j:min(stop, j + 24)]):
+            return True
         window = flat[j:min(stop, j + 24)]
         window = re.split(r'[。！？!?]', window, 1)[0]
         if after_pat.search(window) or re.search(r'(?:漲|跌)了?[0-9一二三四五六七八九十兩]', re.split(r'[，,；;]', window, 1)[0]):

@@ -9802,6 +9802,11 @@ def _held_on_record(signals, row):
     return isinstance(entry, dict) and bool(entry.get('open')) and not entry.get('not_held') and not entry.get('exited')
 
 
+# 綁在「原本那份說明」上的核對紀錄：換成固定句之後不再適用，帶著走會讓固定句卡在同一道關卡。
+_NOTE_BOUND_KEYS = ('_source_projection_pending', '_source_projection', '_source_fact_ledger', '_source_claim_bindings',
+                    '_claim_repair', '_source_attribution_review', '_reviewed_note_context', '_technical_source_cues', '_note_source_cues')
+
+
 def quarantine_public_rows(signals, transcript=''):
     """單檔硬傷只隔離該列；來源讀取與整篇章節關卡仍可中止發布。
 
@@ -9822,7 +9827,10 @@ def quarantine_public_rows(signals, transcript=''):
                 # 2026/12/11 管理者（週檢討 Q4）：12/10 台積電、力積電已判會員持股，補充說明借到鄰段（「台積電設備股…EPS 66」）
                 # 沒過來源核對，整列被隔離、網站漏了紀錄上的部位。11/24 裁示：紀錄上持有被點名就列，看法只影響說明——
                 # 說明不可信時換成只陳述部位的固定句（比照 11/10 position_only），列照常公開；固定句也過不了才隔離。
-                fallback = dict(row, note=held_position_only_text(row), _note_fallback_reasons=errors)
+                # 2027/01/02：固定句一定要拿掉舊說明的核對紀錄。先前整列複製，12/10 宜鼎、台積電、力積電與 12/31 譜瑞-KY 的固定句
+                # 仍被「逐項來源審閱未完成／子句投影待核」擋下，兩週的週檢討重播因此沒過、修正沒有合併。
+                fallback = dict({k: v for k, v in row.items() if k not in _NOTE_BOUND_KEYS},
+                                note=held_position_only_text(row), _note_fallback_reasons=errors)
                 _, fb_errors, _ = quality_overview({cat: [fallback]}, transcript, check_chapters=False)
                 if not fb_errors:
                     print(f"  說明改固定句　{row.get('name')}（{row.get('code')}）：{'；'.join(errors)[:120]}；紀錄上的部位照常公開")
@@ -15325,6 +15333,85 @@ _SOLD_NEARBY = re.compile(r'賣掉了|賣了|已經賣|賣光|賣出|出清|出�
 
 HOLD_RECORD_DAYS = 15     # 會員持股列建立的持有，往前看幾天
 
+# 2027/01/02 管理者（大江、東元）：超過 30 個交易日沒有被提到，紀錄上的部位就確定離場；之後只是點名或看線圖不算持有，
+# 原文明講自己或會員持有、續抱、沒有賣、買進才重新納入。和持股追蹤（SheetService.gs 的 TRACKER_REVIVE_TRADING_DAYS）同一組期限。
+HOLD_REVIVE_TRADING_DAYS = 30
+LAPSED_FACT = '系統紀錄：這一段持股最後一次提及是 {last}，到今天已超過 {days} 個交易日，紀錄上的部位已視為離場；今天原文要明講自己或會員現在持有、續抱、沒有賣，才算持有，只是點名或看線圖不算'
+
+
+_HOLD_REVIVE_CACHE = {'days': 0}
+
+
+def hold_revive_days():
+    """後台設定的可恢復期限（Apps Script ping 的 trackerDays.revive）；舊版沒有這一欄、或問不到時用預設 30。一輪只問一次。"""
+    if _HOLD_REVIVE_CACHE['days']:
+        return _HOLD_REVIVE_CACHE['days']
+    n = 0
+    try:
+        info = _PING_SESSION.get('info')
+        if not info and APPS_SCRIPT_URL:
+            info = requests.get(APPS_SCRIPT_URL, params={'action': 'ping'}, timeout=30,
+                                headers={'User-Agent': 'zhangzhen-pipeline'}).json()
+        n = int(((info or {}).get('trackerDays') or {}).get('revive') or 0)
+    except Exception as e:
+        print(f"  分類裁決　問不到後台的持股期限（{type(e).__name__}），用預設 {HOLD_REVIVE_TRADING_DAYS} 個交易日")
+    _HOLD_REVIVE_CACHE['days'] = n if 1 <= n <= 120 else HOLD_REVIVE_TRADING_DAYS
+    return _HOLD_REVIVE_CACHE['days']
+
+
+def trading_days_after(day, until, known_days=()):
+    """day 之後到 until（含）有幾個交易日。known_days 涵蓋到的區間以它為準（颱風休市不在休市表裡），之後的日子查休市表。"""
+    d = datetime.strptime(day, '%Y/%m/%d').date()
+    end = datetime.strptime(until, '%Y/%m/%d').date()
+    known = set(known_days)
+    low, high = (min(known), max(known)) if known else ('', '')
+    count = 0
+    while d < end:
+        d += timedelta(days=1)
+        text = d.strftime('%Y/%m/%d')
+        if (text in known) if known and low <= text <= high else not why_closed(d):
+            count += 1
+    return count
+
+
+def last_live_mention(events, limit, known_days=()):
+    """部位還在的期間最後一次被提到是哪一天。events＝[(日期, 是否買入或會員持股)]；和 SheetService.gs 的 buildRounds_ 同一套規則：
+    兩次提及隔超過 limit 個交易日就離場，之後只有買入或會員持股能重新納入，單純被提到（觀望注意）不算。"""
+    days = {}
+    for day, holds in events:
+        days[day] = days.get(day, False) or bool(holds)
+    last, alive = '', False
+    for day in sorted(days):
+        if alive and trading_days_after(last, day, known_days) > limit:
+            alive = False
+        alive = alive or days[day]
+        if alive:
+            last = day
+    return last
+
+
+def lapse_positions(ss, date_str, open_positions, held_rows, mentions):
+    """把太久沒被提到的部位從 open_positions 拿掉，回傳 {代號: 事實句}。
+
+    held_rows：曾經有部位、之後沒有全數賣出的代號；mentions：{代號: [(日期, 是否買入或會員持股)]}，只到節目前一天，不含觀望不碰。
+    只看得到會員持股列的股票（沒有買入紀錄）本來就不在 open_positions，離場後明講持有同樣可以重新納入。"""
+    limit, out = hold_revive_days(), {}
+    old = {c for c in held_rows if mentions.get(c)}
+    if not old:
+        return out
+    try:
+        # 每日績效一個交易日一列，當作實際開盤日（只有一百多列，不必讀整張日K快取）
+        days = {norm_date(str(r[0])) for r in sheets_retry(ss.worksheet('每日績效').get_all_values)[1:] if r and str(r[0]).strip()}
+    except Exception as e:
+        print(f"  分類裁決　讀不到每日績效（{str(e)[:60]}），交易日改查休市表")
+        days = set()
+    for code in sorted(old):
+        last = last_live_mention(mentions[code], limit, days)
+        if last and trading_days_after(last, date_str, days) > limit:
+            open_positions.pop(code, None)
+            out[code] = LAPSED_FACT.format(last=last, days=limit)
+    return out
+
 
 def is_partial_sale_record(row):
     """只認已解析的賣出紀錄；全數出場優先，與GAS持股回合使用相同規則。"""
@@ -15407,10 +15494,13 @@ _VERDICT_RECORDS = {'readable': True}     # 這一輪讀得到操作紀錄與會
 def _verdict_known(ss, date_str, with_open=False):
     """操作紀錄裡已有的事實：{代號: [說明]}，以及當日會員通知的買賣 {(代號, 方向)}。讀不到就回空的。
 
-    with_open=True 時多回傳 {代號: 名稱}：節目前一天為止最近一筆是買入、還沒有賣出紀錄的股票。
+    with_open=True 時多回傳 {代號: 名稱}：節目前一天為止最近一筆是買入、還沒有賣出紀錄的股票；
+    超過可恢復期限沒被提到的不算（2027/01/02），它們的代號放在 _VERDICT_RECORDS['lapsed']。
     """
     known, notice, open_positions = {}, set(), {}
+    mentions, held_names, day_notice_held = {}, {}, set()
     _VERDICT_RECORDS['readable'] = True
+    _VERDICT_RECORDS['lapsed'] = {}
     try:
         values = sheets_retry(ss.worksheet("操作紀錄").get_all_values)
         head = [str(h).strip() for h in values[0]]
@@ -15425,6 +15515,9 @@ def _verdict_known(ss, date_str, with_open=False):
     for row in values[1:]:
         cell = lambda i: str(row[i]).strip() if i < len(row) else ''
         day, code, kind = norm_date(cell(c_date)), cell(c_code), _dir_kind(cell(c_dir))
+        # 觀望不碰不算提及（和持股追蹤同一條規則）
+        if code and day and day < date_str and '不碰' not in cell(c_dir):
+            mentions.setdefault(code, []).append((day, kind == 'buy'))
         if not code or kind not in ('buy', 'sell') or not day:
             continue
         if day == date_str:
@@ -15439,6 +15532,7 @@ def _verdict_known(ss, date_str, with_open=False):
         known[code] = [f"系統紀錄：{day} {'買入' if kind == 'buy' else '賣出'}這一檔，之後到節目前一天沒有全數出場或新的買入紀錄"]
         if kind == 'buy':
             open_positions[code] = name
+            held_names[code] = name
     if with_open:
         # 持有也可能是由會員持股列建立的（沒有買入紀錄，例如 2026/10/14 毅嘉）：節目前十五天內有會員持股列、
         # 而且那之後操作紀錄沒有這一檔的賣出，也算紀錄上持有。
@@ -15454,7 +15548,13 @@ def _verdict_known(ss, date_str, with_open=False):
                 cell = lambda i: str(row[i]).strip() if 0 <= i < len(row) else ''
                 day, code = norm_date(cell(h_date)), cell(h_code)
                 day_notice = day == date_str and _is_sms_row(cell(h_source))
+                if code and day and day < date_str:
+                    mentions.setdefault(code, []).append((day, True))
+                    trade = last.get(code)
+                    if not (trade and trade[1] == 'sell' and trade[0] >= day):
+                        held_names.setdefault(code, cell(h_name))
                 if code and day_notice:
+                    day_notice_held.add(code)
                     known.setdefault(code, []).append('系統紀錄：當日會員通知列為續抱；這是部位事實，不代表今日買進')
                 if code and day and (start <= day < date_str or day_notice) and day >= latest.get(code, ('',))[0]:
                     latest[code] = (day, cell(h_name))
@@ -15462,6 +15562,13 @@ def _verdict_known(ss, date_str, with_open=False):
                 trade = last.get(code)
                 if code not in open_positions and not (trade and trade[1] == 'sell' and trade[0] >= day):
                     open_positions[code] = name
+            # 當日會員通知已有動作的照通知，不在這裡判離場
+            lapsed = lapse_positions(ss, date_str, open_positions, set(held_names) - day_notice_held - {c for c, _ in notice}, mentions)
+            for code, fact in lapsed.items():
+                known.setdefault(code, []).append(fact)
+            _VERDICT_RECORDS['lapsed'] = lapsed
+            if lapsed:
+                print('  分類裁決　超過 ' + str(hold_revive_days()) + ' 個交易日沒被提到、紀錄上已離場：' + '、'.join(_display_name(held_names[c]) for c in lapsed))
         except Exception as e:
             print(f"  分類裁決　讀不到會員持股（{str(e)[:60]}），紀錄上持有只看操作紀錄")
             _VERDICT_RECORDS['readable'] = False
@@ -16708,6 +16815,7 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
         ownership_denial = _explicitly_not_held(names, transcript)
         entry = {'name': _display_name(row.get('name')), 'current': current, 'cls': current, 'tier': '', 'basis': '', 'votes': [],
                  'answer': {}, 'fp': '', 'enforce': False, 'new': False, 'open': code in open_positions,
+                 'lapsed': code in (_VERDICT_RECORDS.get('lapsed') or {}),
                  '_names': sorted(names)}
         verdicts[code] = entry
         direct_ctx[code] = (row, names)
@@ -16746,7 +16854,7 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
         # 2026/10/27 管理者：「只是教學例子」「本股當下條件」「回到買點」先前以字詞直接定類、跳過問卷；改由問卷讀原文判斷。
         # 紀錄上這一檔最近一筆是賣出、之後沒有再買回；今天沒有賣出通知（上面已排除）、原文也沒有「今天賣＋股名」的明確句（上面已排除）：
         # 今天的「賣出」是在回顧那一次，不是當日成交（2026/10/12 聖暉「先前以970元獲利了結」，10/05 就賣了；同一份原稿有時判回顧、有時留在賣出）。
-        if current == 'sell' and code in known and not entry['open']:
+        if current == 'sell' and code in known and not entry['open'] and not entry['lapsed']:
             entry.update(cls='history', tier='直接歸類', basis='紀錄上已經賣出、之後沒有買回，今天沒有賣出通知也沒有今天賣出的明確句：是回顧', enforce=True)
             continue
         # 同樣的情況列成會員持股（2026/10/14 世芯-KY：原文只有「10月8號…我說快賣」，紀錄上 10/08 已賣出）：
@@ -16814,7 +16922,8 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
         marks = _verdict_markers(text, current)
         # 持有是事實，三個階段一致又沒有疑點就採用。觀望兩類與「要不要列」靠的是語氣，10/08 同一份原稿的初判
         # 一致率只有五成到七成（宏達電 52%、創意 65%、環球晶 71%），三個階段彼此也不獨立：這幾類第一次出現一律裁決。
-        if len(set(stages)) == 1 and not marks and current == 'holdings' and not entry.get('not_held'):
+        # 超過可恢復期限的部位要由問卷確認原文真的明講持有，不能因為三個階段都寫會員持股就通過（2027/01/02）。
+        if len(set(stages)) == 1 and not marks and current == 'holdings' and not entry.get('not_held') and not entry.get('lapsed'):
             entry.update(tier='一致通過', basis='初判、覆核、規則後同為會員持股，段落沒有疑點')
             continue
         why = [] if current == 'holdings' else ['分類靠語氣判斷（' + _VERDICT_LABEL.get(current, current) + '）']
@@ -16838,6 +16947,8 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
             if hit == 'uncertain' and current not in _VERDICT_HIDDEN:
                 hit = 'ignored'
             entry.update(cls=hit, tier='沿用裁決', enforce=True)
+            if hit == 'holdings' and entry['lapsed']:
+                entry.update(open=True, reopened=True)
             continue
         entry['tier'] = '送裁決'
         contested.append((code, {'name': entry['name'], 'heard': sorted(n for n in names if n != entry['name'])[:6], 'known': facts,
@@ -16901,7 +17012,8 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
             if cls == 'buy' and entry['current'] != 'buy' and not explicit_today_trades(transcript, item['_names'], 'buy'):
                 # 問卷認為今天買進，但買賣只認明確句或會員通知：這一票以看多計，不丟掉（2026/10/14 台達電「我說台達電可以買」）
                 cls, basis = 'watch_watch', '問卷答今天買進但無法核對成交，以看多計：' + basis
-            if cls == 'holdings' and not entry.get('open') and (code, 'buy') not in notice and code not in notice_held:
+            # 曾有部位、太久沒提到而離場的（lapsed）：問卷有核對過的持有引句就是重新明講，照會員持股計票。
+            if cls == 'holdings' and not entry.get('open') and not entry.get('lapsed') and (code, 'buy') not in notice and code not in notice_held:
                 # 紀錄讀不到時同樣不開持有回合（不新增模型推測的持股），但依據寫明是「讀不到」不是「確認沒有」，快取鍵記 unknown 不沿用
                 # 會員持股要有紀錄上的部位：操作紀錄最近一筆是買入、節目前十五天內有會員持股列，或當日會員通知列到。
                 # 都沒有時，問卷讀到的「持有」不開持有回合，以觀望注意計（看多續抱的立場保留）。
@@ -16939,6 +17051,9 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
                 entry['execution_verified'] = True
             if state == '定案' and decided == 'ignored':
                 named_why = open_position_named_holding(entry, transcript, item['_names'])
+                if not named_why and entry.get('lapsed') and open_position_named_holding(dict(entry, open=True), transcript, item['_names']):
+                    # 2027/01/02 管理者：紀錄上已離場、今天只是點名或看線圖，不算持有，列觀望注意
+                    decided, why = 'watch_watch', '超過可恢復期限沒被提到、今天只被點名，沒有明講持有：列觀望注意（2027/01/02 管理者）'
                 if named_why:
                     decided, why = 'holdings', named_why
                     note_decision('分類裁決', '紀錄上未出場、今天被點名，列會員持股', entry['name'],
@@ -16965,7 +17080,7 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
                 # 可用的票兩票以上、全部支持同一個公開分類、沒有反對票：不能用的那一票不算反對（2026/10/15 群聯「未列／觀望注意／觀望注意」；
                 # 2026/10/20 華邦電原本排除，「觀望不碰／觀望不碰／缺答」）。會員持股與觀望注意算同一組（管理者 2026/10/15），
                 # 但沒有紀錄上的部位就列觀望注意，不由問卷開出持有回合（2026/10/20 台積電「觀望注意／會員持股／觀望注意」）。
-                if len(agree) == 1 and usable[0] in ('watch_watch', 'watch_avoid') or (len(agree) == 1 and usable[0] == 'holdings' and entry.get('open')):
+                if len(agree) == 1 and usable[0] in ('watch_watch', 'watch_avoid') or (len(agree) == 1 and usable[0] == 'holdings' and (entry.get('open') or entry.get('lapsed'))):
                     state, decided, why = '定案', usable[0], '可用的 ' + str(len(usable)) + ' 票一致、沒有反對票'
                 elif agree <= {'holdings', 'watch_watch'}:
                     decided = 'holdings' if entry.get('open') else 'watch_watch'
@@ -17008,6 +17123,8 @@ def _adjudicate_classes(ss, signals, transcript, date_str, first, reviewed, mode
                 # 三輪全部缺答仍標待確認（不能冒稱模型確認排除），但它原本就不公開：記下來，發布關卡不因它擋整天
                 entry['hidden_base'] = base_hidden
             # 原先由字詞或缺答直接定類的路徑停用，交語意問卷與未完成隔離。
+            if state == '定案' and decided == 'holdings' and entry.get('lapsed'):
+                entry.update(open=True, reopened=True)      # 原文重新明講持有：之後的說明與關卡照紀錄上有部位處理
             entry.update(cls=decided, tier='裁決' if state == '定案' else '未定', enforce=True, new=True,
                          basis='｜'.join(x for x in (entry['basis'], why, detail) if x))
             if state == '未定':

@@ -32,7 +32,7 @@ def mock(route):
                                                      'text': '張震-1:請於955元以上獲利賣出5536聖暉，\n資金轉為880元以下市價買進8210勤誠！'}],
                                    'smsOperations': [{'time': '2026/10/05 09:41:55', 'name': '聖暉', 'code': '5536',
                                                       'direction': '賣出', 'price': '955 元以上', 'detail': '請獲利賣出。'}]},
-           'apiAdminHeldList': {'ok': True, 'items': [], 'exited': []}}.get(m, {'ok': False, 'reason': '測試環境'})
+           'apiAdminHeldList': {'ok': True, 'items': [], 'exited': [], 'staleTradingDays': 15, 'reviveTradingDays': 30}}.get(m, {'ok': False, 'reason': '測試環境'})
     route.fulfill(status=200, content_type='application/json', body=json.dumps({'ok': True, 'result': res}))
 
 

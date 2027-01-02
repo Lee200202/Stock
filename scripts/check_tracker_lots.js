@@ -17,7 +17,7 @@ function grab(name) {
 const digits = /var CN_DIGIT_ = \{[^}]*\};/.exec(src)[0];
 const ctx = vm.createContext({});
 vm.runInContext([digits].concat(['saleFraction_', 'lotsReturn_', 'lotReturn_', 'roundLotsInput_', 'roundHasLots_',
-  'isPartialSaleRecord_', 'sortRecords_', 'buildRounds_'].map(grab)).join('\n'), ctx);
+  'isPartialSaleRecord_', 'sortRecords_', 'tradingDaysBetween_', 'buildRounds_'].map(grab)).join('\n'), ctx);
 const run = code => JSON.parse(JSON.stringify(vm.runInContext(code, ctx)));
 const J = JSON.stringify;
 

@@ -6,7 +6,7 @@
   raw.txt        主流程實際讀的那一份原始逐字稿（pipeline.existing_transcript）
   polished.txt   修飾後逐字稿（只輔助辨認同音字）
   notices.txt    當日會員通知原文（只用來判斷部位；公開內容不得出現通知才有的用語）
-  positions.json 今天以前的部位：最近一筆為買入、15 天內持股列、較舊的持股列
+  positions.json 今天以前的部位：最近一筆為買入、15 天內持股列、較舊的持股列、超過 30 個交易日沒被提到已離場的
   status.json    主流程是否已寫完當天、郵件狀態、原稿指紋
 --hold：主流程已寫完時，在複核紀錄「每日摘要」把今天設為「複核中」（寄信程式會等，最晚 13:00）。
 主流程還沒寫完時印出 NOT_READY 並以代碼 3 結束，呼叫端過幾分鐘再試；非交易日印出 NO_TRADING_DAY、代碼 4；
@@ -115,20 +115,35 @@ def main():
                                      encoding='utf-8')
 
     # 部位只看今天以前；今天的列是流程輸出，判讀凍結前不讀。
-    last, holds = {}, {}
+    last, holds, said = {}, {}, {}      # said＝[(提及日, 是否買入或會員持股)]，觀望不碰不算
     for r in rows_of(book.worksheet('操作紀錄'))[1]:
         d, code = norm_day(r.get('日期')), str(r.get('代號') or '').strip()
+        if code and d and d < day and '不碰' not in str(r.get('方向') or ''):
+            said.setdefault(code, []).append((d, DIRECTION.get(str(r.get('方向') or '')) == 'buy'))
         if code and d < day and DIRECTION.get(str(r.get('方向') or '')) in ('buy', 'sell'):
             if code not in last or d >= last[code][0]:
                 last[code] = (d, DIRECTION[str(r.get('方向'))], str(r.get('股票名稱') or ''))
     for r in rows_of(book.worksheet('會員持股'))[1]:
         d, code = norm_day(r.get('日期')), str(r.get('代號') or '').strip()
+        if code and d and d < day:
+            said.setdefault(code, []).append((d, True))
         if code and d < day and (code not in holds or d > holds[code][0]):
             holds[code] = (d, str(r.get('股票名稱') or ''))
     from datetime import datetime, timedelta
     cutoff = (datetime.strptime(day, '%Y/%m/%d') - timedelta(days=15)).strftime('%Y/%m/%d')
+    # 超過可恢復期限（預設 30 個交易日）沒被提到：紀錄上已離場，和主流程、持股追蹤同一條規則（2027/01/02）
+    main = pipeline()
+    known_days = {norm_day(r.get('日期')) for r in rows_of(book.worksheet('每日績效'))[1]} - {''}
+    had = {c: v[2] for c, v in last.items() if v[1] == 'buy'}
+    had.update({c: v[1] for c, v in holds.items() if c not in had and not (c in last and last[c][1] == 'sell' and last[c][0] >= v[0])})
+    limit = main.hold_revive_days()
+    live = {c: main.last_live_mention(said.get(c, []), limit, known_days) for c in had}
+    lapsed = {c: {'last_mention': live[c], 'name': n} for c, n in had.items()
+              if live[c] and main.trading_days_after(live[c], day, known_days) > limit}
     positions = {
-        'open_by_last_buy': {c: {'date': v[0], 'name': v[2]} for c, v in last.items() if v[1] == 'buy'},
+        'open_by_last_buy': {c: {'date': v[0], 'name': v[2]} for c, v in last.items() if v[1] == 'buy' and c not in lapsed},
+        'lapsed': lapsed,
+        'lapsed_note': '超過 30 個交易日沒被提到，紀錄上已離場：今天原文明講自己或會員持有、續抱、沒賣、買進才列會員持股或買入；只點名或看線圖列觀望注意（2027/01/02 裁示）',
         'holdings_rows_last_15_days': {c: {'date': v[0], 'name': v[1]} for c, v in holds.items() if v[0] >= cutoff},
         'older_holdings_rows': {c: {'date': v[0], 'name': v[1]} for c, v in holds.items() if v[0] < cutoff},
         'note': '持股要有紀錄（10/28 裁示）；讀不到紀錄是「不知道」，不等於沒有部位',

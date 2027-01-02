@@ -92,6 +92,8 @@ function doGet(e) {
       // 呼叫端先問一次 ping，就能在動手之前確認雙方版本是否一致。
       build: GAS_BUILD,
       features: GAS_FEATURES,
+      // 持股追蹤的兩段期限（v257）：每日流程判斷「紀錄上持有」時用同一組數字。
+      trackerDays: { stale: trackerStaleTradingDays_(), revive: trackerReviveTradingDays_() },
       steps: Object.keys(REFRESH_STEPS_),
       /* 身分。
        *

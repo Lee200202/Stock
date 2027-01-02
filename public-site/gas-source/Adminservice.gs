@@ -1036,27 +1036,35 @@ function apiAdminKCoverage(key) {
  * 管理者填新的成本後寫進「持股成本覆寫」，排一輪同步（持股追蹤 → 歷史績效 → 目前績效），
  * 不必回到開倉那一天去改原始紀錄，也不會重寫郵件。
  * ------------------------------------------------------------------ */
-/** 更新全期間追蹤期限；只排既有持股／績效重算，不寄送通知。 */
-function apiAdminSetTrackerDays(key, value) {
+/** 更新全期間追蹤期限；只排既有持股／績效重算，不寄送通知。
+ *  value＝未提及幾個交易日先離場；reviveValue（v257）＝幾個交易日以內再被提到就恢復，超過就確定離場。不帶 reviveValue 時維持原設定。 */
+function apiAdminSetTrackerDays(key, value, reviveValue) {
   try {
     adminAuth_(key);
     var raw = String(value == null ? '' : value).trim(), n = Number(raw);
     if (!/^\d+$/.test(raw) || n < 1 || n > 60) { return { ok:false, reason:'請輸入 1 至 60 個交易日。' }; }
+    var given = reviveValue !== undefined && reviveValue !== null;
+    var rawRevive = given ? String(reviveValue).trim() : '', revive = Number(rawRevive);
+    if (given && (!/^\d+$/.test(rawRevive) || revive < 1 || revive > 120)) { return { ok:false, reason:'可恢復期限請輸入 1 至 120 個交易日。' }; }
+    if (given && revive < n) { return { ok:false, reason:'可恢復期限不能短於未提及期限（' + n + ' 個交易日）。' }; }
     var changed = withLock_(function () {
-      var prev = trackerStaleTradingDays_();
-      if (prev === n) { return false; }
+      var prev = trackerStaleTradingDays_(), prevRevive = trackerReviveTradingDays_();
+      // 沒帶可恢復期限時不改它；但不能短於新的未提及期限。
+      if (!given) { revive = Math.max(prevRevive, n); }
+      if (prev === n && prevRevive === revive) { return false; }
       var st = daySyncState_();
       if (st && ['處理中','等待續跑'].indexOf(st.status) >= 0) { throw new Error('有重算正在進行，完成後再調整期限。'); }
       // 期限與重算佇列一起保存，避免設定改了、重算卻未排入。
       var p = PropertiesService.getScriptProperties(), q = JSON.parse(p.getProperty('dayEditQueueV47') || '{}');
       q['COST:' + PERFORMANCE_START_DATE] = Date.now();
-      p.setProperties({ TRACKER_STALE_TRADING_DAYS:String(n), dayEditQueueV47:JSON.stringify(q) });
+      p.setProperties({ TRACKER_STALE_TRADING_DAYS:String(n), TRACKER_REVIVE_TRADING_DAYS:String(revive), dayEditQueueV47:JSON.stringify(q) });
       return true;
     });
-    if (!changed) { return { ok:true, changed:false, staleTradingDays:n, message:'期限未變更。' }; }
+    if (!changed) { return { ok:true, changed:false, staleTradingDays:n, reviveTradingDays:revive, message:'期限未變更。' }; }
     try { dayEditSyncTick_(); } catch (e) { Logger.log('追蹤期限已排重算，由既有排程接續：' + e.message); }
     var sync = { queued:true, date:PERFORMANCE_START_DATE };
-    return { ok:true, changed:true, staleTradingDays:n, sync:sync, message:'已設為 ' + n + ' 個交易日，持股與歷史績效重算中。' };
+    return { ok:true, changed:true, staleTradingDays:n, reviveTradingDays:revive, sync:sync,
+             message:'已設為 ' + n + ' 個交易日未提離場、' + revive + ' 個交易日內再提到可恢復，持股與歷史績效重算中。' };
   } catch (e) { return { ok:false, reason:String(e.message || e) }; }
 }
 
@@ -1078,7 +1086,7 @@ function apiAdminHeldList(key) {
       return out;
     };
     var removed = readTrackerExclusions_();
-    return { ok: true, staleTradingDays:trackerStaleTradingDays_(), removed: Object.keys(removed).sort().map(function (code) { return removed[code]; }), items: held.map(function (i) { return view(i, false); }),
+    return { ok: true, staleTradingDays:trackerStaleTradingDays_(), reviveTradingDays:trackerReviveTradingDays_(), removed: Object.keys(removed).sort().map(function (code) { return removed[code]; }), items: held.map(function (i) { return view(i, false); }),
              exited: exited.map(function (i) { return view(i, true); }) };
   } catch (e) { return { ok: false, reason: String(e.message || e) }; }
 }

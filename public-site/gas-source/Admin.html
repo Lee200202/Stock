@@ -1236,6 +1236,10 @@ html[data-view="mobile"] .herow-card { padding: 20px 18px 20px 30px; }
 .held-toolbar .chartbar { flex-wrap:wrap; }
 .held-expiry { display:flex; align-items:center; gap:6px; margin:0; white-space:nowrap; font-size:calc(14px * var(--rd-fs)); }
 .held-expiry[hidden] { display:none; }
+.held-revive { display:inline-flex; align-items:center; gap:6px; }
+.held-expiry label { margin:0; }
+.held-revive[hidden] { display:none; }
+@media (max-width:640px) { .held-expiry { flex-wrap:wrap; } }
 .held-expiry input { width:4.5em; min-width:0; min-height:44px; padding:6px 10px; border-radius:var(--r-pill); text-align:center; }
 .held-expiry button { min-height:44px; }
 .hrow-view,.hrow-wrap.is-exited .hrow-view { grid-template-columns:minmax(0,1fr) minmax(180px,.75fr); grid-template-areas:"hn hp" "hd hc" "hx hx" "edit edit"; gap:20px 28px; }
@@ -1663,7 +1667,7 @@ html[data-view="mobile"] .hrow-view .hp { justify-content:flex-start; }
         <div class="held-toolbar"><div class="chartbar seg held-toggle" id="heldToggle" role="group" aria-label="持股狀態">
           <button type="button" class="pill" data-hk="held" aria-pressed="true">持有</button><button type="button" class="pill" data-hk="exited" aria-pressed="false">已出場</button>
         </div>
-        <form class="held-expiry" id="heldExpiry" hidden title="未提及超過指定交易日後結束追蹤；套用會重算全部歷史績效。"><label for="heldExpiryDays">未提</label><input id="heldExpiryDays" type="number" min="1" max="60" step="1" required inputmode="numeric" aria-label="未提及期限（交易日）"><span>日</span><button type="submit" class="pill" id="heldExpirySave">套用</button></form>
+        <form class="held-expiry" id="heldExpiry" hidden title="未提及超過第一個期限先離場；在第二個期限內再提到（會員持股、觀望注意或買入）就恢復，超過就確定離場，之後要有買入或會員持股才重新納入。套用會重算全部歷史績效。"><label for="heldExpiryDays">未提</label><input id="heldExpiryDays" type="number" min="1" max="60" step="1" required inputmode="numeric" aria-label="未提及幾個交易日先離場"><span>日離場</span><span class="held-revive" id="heldRevive" hidden><label for="heldReviveDays">可恢復</label><input id="heldReviveDays" type="number" min="1" max="120" step="1" value="30" inputmode="numeric" aria-label="幾個交易日內再提到可恢復"><span>日內</span></span><button type="submit" class="pill" id="heldExpirySave">套用</button></form>
         <div class="tracker-sortbar" id="heldSortBar"><span class="tracker-sort-k">排序</span><div class="chartbar seg" id="heldSort" role="group" aria-label="排序方式"></div></div></div>
         <div class="amsg" id="heldMsg"></div>
         <div id="heldList" class="held-list"><div class="erow-empty">切到這一頁時讀取。</div></div>
@@ -5430,6 +5434,8 @@ var mergeTxFingerprint='';
         $('heldExpiry').hidden = false;
         $('heldExpiryDays').value = r.staleTradingDays;
       }
+      // 後端還是舊版時沒有這個欄位，就不顯示第二個期限。
+      if (Number.isInteger(r.reviveTradingDays)) { $('heldRevive').hidden = false; $('heldReviveDays').value = r.reviveTradingDays; }
       lists = { held: r.items || [], exited: r.exited || [] };
       drawRemoved(r.removed || []);
       applySort(); paintToggle(); draw();
@@ -5470,14 +5476,22 @@ var mergeTxFingerprint='';
     if ($('heldList').querySelector('.hrow-wrap.dirty')) { show($('heldMsg'), 'warn', '請先儲存或收起持股修改。'); return; }
     var n = Number($('heldExpiryDays').value);
     if (!Number.isInteger(n) || n < 1 || n > 60) { $('heldExpiryDays').reportValidity(); return; }
+    var revive = null;
+    if (!$('heldRevive').hidden) {
+      var v = Number($('heldReviveDays').value);
+      if (!Number.isInteger(v) || v < 1 || v > 120) { $('heldReviveDays').reportValidity(); return; }
+      if (v < n) { show($('heldMsg'), 'warn', '可恢復期限不能短於離場期限（' + n + ' 日）。'); return; }
+      revive = v;
+    }
     var b = $('heldExpirySave'); b.disabled = true;
-    google.script.run.withSuccessHandler(function (r) {
+    var call = google.script.run.withSuccessHandler(function (r) {
       b.disabled = false; b.textContent = '套用';
       show($('heldMsg'), r && r.ok ? 'ok' : 'err', (r && (r.message || r.reason)) || '沒有回應');
-      if (r && r.ok) { $('heldExpiryDays').value = r.staleTradingDays; if (r.changed) { watch(true); } }
+      if (r && r.ok) { $('heldExpiryDays').value = r.staleTradingDays; if (Number.isInteger(r.reviveTradingDays)) { $('heldReviveDays').value = r.reviveTradingDays; } if (r.changed) { watch(true); } }
     }).withFailureHandler(function () {
       b.disabled = false; b.textContent = '套用'; show($('heldMsg'), 'err', '連線失敗，請重新讀取清單確認期限。');
-    }).apiAdminSetTrackerDays(KEY, n);
+    });
+    if (revive === null) { call.apiAdminSetTrackerDays(KEY, n); } else { call.apiAdminSetTrackerDays(KEY, n, revive); }
   });
   if ($('heldLoadBtn')) { $('heldLoadBtn').addEventListener('click', load); }
   if ($('heldSaveTopBtn')) { $('heldSaveTopBtn').addEventListener('click', saveAllDirty); }

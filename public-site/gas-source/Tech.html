@@ -664,7 +664,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <section class="book-expanded"><h3 data-content-id="tc-0573">為什麼有時候盤勢只有兩點？</h3><div class="a">節目當天講的主題不多時，系統會再問一次模型補重點；補回來的若只是把前面那一點換句話再講一遍，就不重複列出。寧可少一點，也不用重複的內容湊篇幅。</div></section>
 <section class="book-expanded"><h3 data-content-id="tc-0574">為什麼網站上看不到價位欄？</h3><div class="a">公開網站與每日整理不另列價位欄，也不畫口頭價位線；非公開操作紀錄裡講到價位的句子不公開。節目公開講的條件會留在說明裡，持股進出場價取當天行情。後台保留完整原始紀錄；已同意接收的專用 Email 與 LINE 通知也保留全文供核對，無法確認的數字標示「未說明」。</div></section>
 <section class="book-expanded"><h3 data-content-id="tc-0575">節目沒講股票名稱的段落，怎麼知道是哪一檔？</h3><div class="a">原話明講「昨天收盤多少」時，我拿這個數字去對追蹤中股票前一個交易日的實際收盤價；一模一樣而且只有一檔，再通過第二次稽核才收錄。對不到或有兩檔同價就不計入，不會用猜的。</div></section>
-<section class="book-expanded"><h3 data-content-id="tc-0576">持股什麼時候算出場？</h3><div class="a">明講賣出、轉成觀望不碰，或超過管理者設定的未提及交易日期限，就算出場；先算出場日最高與最低的中點；原稿有可核對且落在當日成交區間內的出場價時取兩者較高，沒有明講則用中點。</div></section>
+<section class="book-expanded"><h3 data-content-id="tc-0576">持股什麼時候算出場？</h3><div class="a">明講賣出、轉成觀望不碰，或超過管理者設定的未提及交易日期限（15 日），就算出場；30 個交易日內又被提到會恢復原本那一段，超過就確定出場，之後有買入或會員持股才重新納入並另算一段；先算出場日最高與最低的中點；原稿有可核對且落在當日成交區間內的出場價時取兩者較高，沒有明講則用中點。</div></section>
 <section class="book-expanded"><h3 data-content-id="tc-0577">搜尋可以用聽錯的字嗎？</h3><div class="a">可以。對照表裡的常見誤字（例如立即電、秦城）都找得到正確的股票。</div></section>
 <section class="book-expanded"><h3 data-content-id="tc-0578">資料錯了怎麼辦？</h3><div class="a">我可以在後台逐日編輯修正，網站與郵件查詢會自動同步，已寄出的信不會重寄。發現錯誤可以用右下角的「問問題」或 Email 告訴我。</div></section>
 <section class="book-expanded"><h3 data-content-id="tc-0579">我可以自己貼逐字稿嗎？</h3><div class="a">可以。手動稿與自動稿走同一條判讀流程；選「手動保留」可以讓自動聽打先停手。舊資料有原文但沒有來源標記的，也視同手動稿保護。</div></section>
@@ -1240,7 +1240,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   /* ---------- 持股回合 ---------- */
   var times = [
     ['8/06', '首次買入；沒有可核對的明講價時，進場取 8/06 當日高低中點。'], ['8/07', '再次提及，更新最後提及日。'], ['8/10', '最後一次提及，仍在持有中。'],
-    ['8/17', '尚未超過 10 個交易日，仍算持有。'], ['8/25', '這時才確認逾期出場；回溯取 8/10 當日高低中點，缺日 K 只往前找。'], ['9/01', '如果後來重新買入，另開第二個回合。']
+    ['8/17', '尚未超過當時設定的 10 個交易日，仍算持有。'], ['8/25', '這時才確認逾期出場；回溯取 8/10 當日高低中點，缺日 K 只往前找。'], ['9/01', '如果後來重新買入，另開第二個回合。']
   ];
   var slider = one('#tlSlider'), tlTimer = 0;
   function drawTimeline() {

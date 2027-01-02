@@ -899,6 +899,13 @@ function daysBetween_(a, b) {
  *      取那天之前最近一個交易日的收盤，絕不拿之後的價格——提及當下還不知道之後的價。
  *   觀望不碰與逾期都只看「這一回合」：同一天另有會員持股聲明時，那次不碰不平倉。
  *
+ * 逾期分兩段（v257，2027/01/02 管理者，以東元、大江定義）：
+ *   16～30 個交易日（STALE～REVIVE）沒有提及 → 先離場；期間再被列為會員持股、觀望注意或買入，接回原本那一回合。
+ *   超過 30 個交易日 → 確定離場，回合就在最後一次提及那天結束。之後再提到觀望注意不會恢復，
+ *   要有買入或會員持股才重新納入，而且算新的一回合（成本與報酬重新起算）。
+ *   先前只拿「最後一次提及」和今天比，不看中間的空窗：大江 8/28 到 12/30 隔了 82 個交易日，一提到就整段變回持有中。
+ *   觀望不碰不算提及：離場之後講不碰，不會把部位接回來，也不會延長期限。
+ *
  * 「觀望不碰」的平倉是暫定的，會被後來的事實推翻。
  *
  * 他講「不碰」時，講的對象常常是「還沒進場的人」而不是「手上有的人」。
@@ -975,6 +982,14 @@ function trackerStaleTradingDays_() {
   var raw = PropertiesService.getScriptProperties().getProperty('TRACKER_STALE_TRADING_DAYS');
   var n = Number(raw);
   return raw !== null && /^\d+$/.test(String(raw)) && n >= 1 && n <= 60 ? n : 10;
+}
+
+/** 離場後可恢復的期限（v257）：最後一次提及起算的交易日；預設 30，不得短於未提及逾期門檻。 */
+function trackerReviveTradingDays_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('TRACKER_REVIVE_TRADING_DAYS');
+  var n = Number(raw);
+  n = raw !== null && /^\d+$/.test(String(raw)) && n >= 1 && n <= 120 ? n : 30;
+  return Math.max(n, trackerStaleTradingDays_());
 }
 
 var AVOID_REOPEN_TRADING_DAYS = 10;
@@ -1073,7 +1088,10 @@ function bindSourceSaleScopes_(rows){
   });return rows;
 }
 
-function buildRounds_(records, tradingDays) {
+function buildRounds_(records, tradingDays, limits) {
+  // limits＝{ stale, revive }（交易日）。沒有傳就不看空窗，行為與 v257 之前相同。
+  var stale = limits && limits.stale > 0 ? limits.stale : Infinity;
+  var revive = limits && limits.revive > 0 ? Math.max(limits.revive, stale) : Infinity;
   // 每一天出現過哪些動作。用來判斷同日矛盾。
   var dayKinds = {};
   records.forEach(function (r) {
@@ -1095,9 +1113,28 @@ function buildRounds_(records, tradingDays) {
   });
   function ordered_(date) { return (daySeqKnown[date] || 0) >= 2; }
 
-  var rounds = [], cur = null;
+  var rounds = [], cur = null, lastSaid = '';
+  rounds.singleDay = [];                      // 空窗過長而結束、只在進場當天被提到的回合（不成立，見 v146）
+  /* 在最後一次提及那天結束這一回合。只在進場當天提到過的不算一段持有，不列入。 */
+  function expire_() {
+    if (lastSaid > cur.open.date) {
+      cur.close = { date: lastSaid, hint: null }; cur.closeKind = '逾期未再提及';
+      rounds.push(cur);
+    } else { rounds.singleDay.push(cur.open.date); }
+    cur = null;
+  }
   var sorted = sortRecords_(records);
   sorted.forEach(function (r, at) {
+    if (cur) {
+      var silent = tradingDaysBetween_(tradingDays, lastSaid, r.date);
+      if (silent > revive) { expire_(); }
+      else if (silent > stale && r.kind !== 'avoid' && r.kind !== 'other') {
+        (cur.revived = cur.revived || []).push({ from: lastSaid, to: r.date, days: silent });
+      }
+    }
+    if (r.kind === 'buy' || r.kind === 'hold' || r.kind === 'note' || (r.kind === 'sell' && cur)) {
+      if (r.date > lastSaid) { lastSaid = r.date; }
+    }
     if (r.kind === 'buy') {
       // 已經有部位時再買，是加碼，不另開回合，進場價維持這一回合的第一筆。
       if (!cur) { cur = { open: r, openKind: 'buy', adds: [], close: null, closeKind: '' }; }
@@ -1139,6 +1176,8 @@ function buildRounds_(records, tradingDays) {
         cur.avoidIgnored.push(r.date);
         return;
       }
+      // 已經因為太久沒提到而離場，之後才講不碰：出場日仍是最後一次提及那天。
+      if (tradingDaysBetween_(tradingDays, lastSaid, r.date) > stale) { expire_(); return; }
       cur.close = r; cur.closeKind = '觀望不碰';
       rounds.push(cur); cur = null;
     }
@@ -1472,6 +1511,7 @@ function rebuildHoldingsTrackerJobRun_(options) {
     return n;
   }
   var STALE_TRADING_DAYS = trackerStaleTradingDays_();   // 超過這個交易日數沒再提及，自動視為已出場
+  var REVIVE_TRADING_DAYS = trackerReviveTradingDays_();  // 這個交易日數以內再被提到就恢復，超過就確定離場（v257）
 
   Object.keys(groups).forEach(function (key) {
     var g = groups[key];
@@ -1520,7 +1560,8 @@ function rebuildHoldingsTrackerJobRun_(options) {
        後面的持股聲明就能自己開回合、自己接受確認。每一輪至少移除一筆，必定收斂。 */
     var rounds = [], excludedOpen = 0;
     for (var pass = 0; pass <= recs.length; pass++) {
-      rounds = buildRounds_(recs.filter(function (r) { return !r._unconfirmedOpen; }), tradingDays);
+      rounds = buildRounds_(recs.filter(function (r) { return !r._unconfirmedOpen; }), tradingDays,
+                            { stale: STALE_TRADING_DAYS, revive: REVIVE_TRADING_DAYS });
       var bad = rounds.filter(function (rd) {
         return rd.openKind === 'hold' && holdConfirmForOpen_(rd.open, recs, tradingDays) === 'unconfirmed';
       });
@@ -1535,6 +1576,12 @@ function rebuildHoldingsTrackerJobRun_(options) {
         tr_(g, '移除未確認的持有聲明 ' + rd.open.date + '（之後 ' + HOLD_CONFIRM_DAYS + ' 個交易日沒有再被提及），其餘紀錄重建回合');
       });
     }
+    (rounds.singleDay || []).forEach(function (d) {
+      stat.singleDay = (stat.singleDay || 0) + 1;
+      (stat.singleDayList = stat.singleDayList || []).push(g.name + '（' + (g.valid ? g.code : '代號待確認') + '）' + d);
+      tr_(g, '回合 ' + d + ' 只在當天被提到，之後超過 ' + REVIVE_TRADING_DAYS + ' 個交易日未再提及：不成立回合');
+    });
+    if (!rounds.length && (rounds.singleDay || []).length) { return; }
     if (!rounds.length) {
       // 沒有移除任何聲明卻開不成回合：持有聲明每一次都撞上同日賣出。
       if (!excludedOpen) { stat.holdConflict++; }
@@ -1551,7 +1598,8 @@ function rebuildHoldingsTrackerJobRun_(options) {
     tr_(g, '回合：' + rounds.map(function (rd) {
       return rd.open.date + (rd.openKind === 'hold' ? ' 會員持股' : ' 買入') + ' → ' +
              (rd.close ? rd.close.date + ' ' + rd.closeKind : '持有中') +
-             (rd.avoidIgnored && rd.avoidIgnored.length ? '（不計出場的觀望不碰：' + rd.avoidIgnored.join('、') + '）' : '');
+             (rd.avoidIgnored && rd.avoidIgnored.length ? '（不計出場的觀望不碰：' + rd.avoidIgnored.join('、') + '）' : '') +
+             (rd.revived && rd.revived.length ? '（離場後恢復：' + rd.revived.map(function (v) { return v.from + ' 隔 ' + v.days + ' 個交易日，' + v.to + ' 再提到'; }).join('、') + '）' : '');
     }).join('；'));
     if (pendingHold) { stat.holdPending++; }
     if (rounds.length > 1) { stat.multiRound++; }
@@ -1566,6 +1614,7 @@ function rebuildHoldingsTrackerJobRun_(options) {
     // 出場日與出場價以「最後一次提及」當日為準（含會員持股與觀望注意）。
     if (!lastRound.close) {
       var lastMention = recs[recs.length - 1].date;      // 「每天講了什麼」最近一次的日期
+      lastRound.canRevive = tradingDaysAfter_(lastMention) <= REVIVE_TRADING_DAYS;
       if (tradingDaysAfter_(lastMention) > STALE_TRADING_DAYS) {
         lastRound.close = { date: lastMention, hint: null };
         lastRound.closeKind = '逾期未再提及';
@@ -1747,7 +1796,7 @@ function rebuildHoldingsTrackerJobRun_(options) {
         rd.exit = sc.price;
         rd.exitDate = sc.date || rd.close.date;
         rd.exitSrc = sc.price
-          ? '逾 ' + STALE_TRADING_DAYS + ' 個交易日未再提及，取最後一次提及日 ' + rd.close.date +
+          ? '逾 ' + (rd === lastRound && rd.canRevive ? STALE_TRADING_DAYS : REVIVE_TRADING_DAYS) + ' 個交易日未再提及，取最後一次提及日 ' + rd.close.date +
             (sc.date === rd.close.date ? ' 收盤' : '（當天無日K）之前最近交易日 ' + sc.date + ' 收盤')
           : '最後一次提及日 ' + rd.close.date + ' 以前沒有日K，出場價待補齊日K後重算';
       } else if (rd.closeKind === '觀望不碰') {
@@ -2028,7 +2077,9 @@ function rebuildHoldingsTrackerJobRun_(options) {
     var exitReason = stillHeld ? pendingNote :
       (lastRound.closeKind === '賣出' ? '明講賣出' :
        lastRound.closeKind === '觀望不碰' ? '轉為觀望不碰，視為出場' :
-       '最後一次提及後超過 ' + STALE_TRADING_DAYS + ' 個交易日未再提及；以最後提及那一天視為出場');
+       lastRound.canRevive
+         ? '最後一次提及後超過 ' + STALE_TRADING_DAYS + ' 個交易日未再提及；以最後提及那一天視為出場。' + REVIVE_TRADING_DAYS + ' 個交易日內再提到會恢復'
+         : '最後一次提及後超過 ' + REVIVE_TRADING_DAYS + ' 個交易日未再提及，確定離場；以最後提及那一天視為出場。再有買入或會員持股才重新納入');
 
     // 進場價來源欄：持有中就顯示進場來源；已出場則同時標明出場價來源。
     var srcCol = lastRound.entrySrc;
@@ -2914,7 +2965,7 @@ function auditUnconfirmedHoldings() {
   Object.keys(groups).forEach(function (key) {
     var g = groups[key];
     var recs = sortRecords_(g.records);
-    buildRounds_(recs, tradingDays).forEach(function (rd) {
+    buildRounds_(recs, tradingDays, { stale: trackerStaleTradingDays_(), revive: trackerReviveTradingDays_() }).forEach(function (rd) {
       if (rd.openKind !== 'hold') { return; }
       var st = holdConfirmForOpen_(rd.open, recs, tradingDays);
       var after = recs.filter(function (r) { return r.date > rd.open.date; });

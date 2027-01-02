@@ -79,6 +79,8 @@ SUITES = [
     'test_screen_crosscheck_1209',
     'test_screen_fast_flip_1211',
     'test_no_video_days_1215',
+    'test_hold_revive_0102',
+    'test_held_fallback_0102',
 ]
 
 GUARD = r'''

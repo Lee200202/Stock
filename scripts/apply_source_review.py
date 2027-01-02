@@ -51,6 +51,25 @@ def reviewed_source(item, plan):
 SELF_TRADE_TODAY = re.compile(r'(?:我|我們)(?:今天|今日|早上|早盤|剛剛|剛才)(?:已經|已|有)?(?:再|先)?(買|賣)')
 
 
+MEMBER_TRADE = r'會員[，,]?(?:我們?|就|去|是|今天|今日|早上)?'
+
+
+def member_trade_problems(item, review, want):
+    """純函式：講者分開講「會員買哪一檔」和價位時（12/28 聖暉：「早上在下跌這一邊的時候…大額資金會員買聖輝」「現在跌回來700塊錢附近買進」），
+    要有管理者逐檔裁示，而且成交句同時有今天的時段、會員、方向與講者念的股名；價位句要有同方向的動作。"""
+    out = []
+    spoken, trade = str(review.get('spoken_name') or ''), re.sub(r'\s', '', str(review.get('trade_quote') or ''))
+    if not review.get('manager_ruling'):
+        out.append('會員成交句與價位分開講時要附管理者的逐檔裁示 manager_ruling')
+    if len(spoken) < 2 or not re.search(r'(?:今天|今日|早上|早盤)[^。！？!?]*' + MEMBER_TRADE + want + r'(?:進|入|出|掉|了)?(?:\d{4,6})?' + re.escape(spoken), trade):
+        out.append('trade_quote 要是今天會員' + want + '「' + spoken + '」的同一句')
+    if re.search(r'如果|假如|要是|昨天|前天|明天|準備|不要|沒有' + want, trade):
+        out.append('trade_quote 不能有假設、否定或別的日子')
+    if (review.get('trade_quote') or '') not in (item.get('quotes') or []):
+        out.append('trade_quote 要列在 quotes（會逐字核對原稿）')
+    return out
+
+
 def reviewed_trade_problems(item, plan):
     """純函式：管理者明示核准補列的當日成交（trade_review）要全部成立，回傳問題清單。
 
@@ -68,7 +87,11 @@ def reviewed_trade_problems(item, plan):
     flat = re.sub(r'[\s,，]', '', quote)
     m = SELF_TRADE_TODAY.search(flat)
     want = '買' if item.get('category') == 'buy' else '賣'
-    if not m or m.group(1) != want:
+    if review.get('trade_quote'):
+        out.extend(member_trade_problems(item, review, want))
+        if want not in flat:
+            out.append('price_quote 要有' + want + '的動作')
+    elif not m or m.group(1) != want:
         out.append('price_quote 要是講者本人今天' + want + '的原句')
     price = re.sub(r'[,，\s]', '', str(review.get('price') or ''))
     if not re.fullmatch(r'\d+(?:\.\d+)?', price) or price not in flat:

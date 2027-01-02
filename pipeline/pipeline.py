@@ -6976,6 +6976,19 @@ def settle_trade_time(row, quotes, transcript, hay, date_str, names, cat):
 _THIRD_PARTY = re.compile(r'外資|投信|法人|自營商|主力|大戶|散戶|公司派|ETF|00\d{3}[A-Z]?|基金|人家|他們|有人|別人')
 
 
+# 2027/01/02 管理者（12/28 聖暉應為買入）：「早上在下跌這一邊的時候，9點多…我兩種會員，小額資金會員買金元電，大額資金會員買聖輝」——
+# 同一句先講今天的時段，再依資金大小報會員各買哪一檔，是已經帶會員買進，一句就夠。時段與股名之間出現別的日子、假設或否定就不算。
+_MEMBER_TIER_BUY = (r'(?<!昨天)(?<!前天)(?<!昨日)(?<!禮拜[一二三四五六日天])(?:今天|今日|早上|早盤)(?:(?!昨天|昨日|前天|當時|之前|以前|上週|上禮拜|上個|禮拜[一二三四五六日天]|星期|如果|假如|要是|沒有(?:買|叫|讓|帶|要)|沒(?:買|叫|讓|帶)|不買|不要|不會|明天|準備|等)'
+                    r'[^。！？!?])*(?:資金|本金)(?:比較|較)?(?:小|少|大|多)?的?會員[，,]?(?:我們?|就|去|是)?買(?:進|入|了)?(?:\d{4,6})?')
+
+
+def _decisive_trade_hit(hit, cat):
+    """一句就足以證明當天成交的說法：明講已通知會員賣出；依資金大小報會員今天各買哪一檔。"""
+    if cat == 'sell':
+        return '會員' in hit and bool(re.search(r'通知|告訴', hit))
+    return bool(re.search(_MEMBER_TIER_BUY, hit))
+
+
 def explicit_today_trades(transcript, names, cat):
     """原文裡明講「今天已經做了」這一檔買賣的句子。只認動作貼著股名、或明講通知會員的說法。
 
@@ -7010,7 +7023,8 @@ def explicit_today_trades(transcript, names, cat):
                 day + r'[^。！？!?]{0,30}賣(?:掉|出|了)[^。！？!?]{0,24}(?:去|再|就)買(?:進|了)?(?:\d{4,6})?' + nm,
                 # 泛化跨句揭曉買進／買回標的（「我買哪一隻股票？6719力智」「今天新買進哪一檔股票？就是3017奇鋐」「跌到這邊，買力智」）
                 r'(?:(?:我|我們)?(?:今天|今日|早盤|早上)?(?:新)?(?:買(?:進|入|了|回)?|布局|增加|進場)(?:了)?哪一?[隻支檔](?:股票|個股)?[？?，,：:\s]*(?:就是|是)?|跌到這邊[，,]?買(?:進|了)?|答案揭曉[，,：:\s]*(?:今天|今日|早盤|早上)?(?:我們|我)?(?:新)?(?:買(?:進|入|了)?|布局|增加)(?:的是)?[，,：:\s]*)(?:\d{4,6})?' + nm]
-        notice = re.compile(day + r'[^。！？!?]*(?:通知|告訴)[^。！？!?]*會員[^。！？!?]*買進[^。！？!?]{0,12}' + nm)
+        tier = _MEMBER_TIER_BUY
+        notice = re.compile('(?:' + day + r'[^。！？!?]*(?:通知|告訴)[^。！？!?]*會員[^。！？!?]*買進[^。！？!?]{0,12}|' + tier + ')' + nm)
     pats = [re.compile(p) for p in pats]
     hits = []
     sentences = _plain_sentences(transcript)
@@ -7120,7 +7134,7 @@ def enforce_explicit_trades(signals, transcript):
                 hits = explicit_today_trades(transcript, ns, want)
                 direct_buy = want == 'buy' and any(re.search(r'(?:我|我們)(?:今天)?買了?(?:一隻|一支|一檔)?股票[，,]?', h)
                                                     and not _TRADE_NOT_TODAY.search(h) for h in hits)
-                strong = len(hits) >= 2 or direct_buy or (want == 'sell' and any('會員' in h and re.search(r'通知|告訴', h) for h in hits))
+                strong = len(hits) >= 2 or direct_buy or any(_decisive_trade_hit(h, want) for h in hits)
                 if not strong:
                     continue
                 if any(isinstance(r, dict) and (_signal_names(r) & ns) for r in signals.get(want, []) or []):
@@ -8120,7 +8134,7 @@ def validate_evidence(signals, transcript, date_str, after_codes=False, notice_t
                     # 句子裡有「昨天」（講的是鴻海），整筆被判成回顧後再因「只有過去的買賣」不列，當日賣出就此消失；
                     # 原文另有「我今天叫會員賣事欣科」「今天早上賣事欣科嘛」。門檻和 enforce_explicit_trades 相同。
                     said = explicit_today_trades(transcript, {n for n in [name, heard] + aliases if isinstance(n, str) and len(n) >= 2}, cat)
-                    if len(said) >= 2 or (cat == "sell" and any('會員' in h and re.search(r'通知|告訴', h) for h in said)):
+                    if len(said) >= 2 or any(_decisive_trade_hit(h, cat) for h in said):
                         print(f"  品質關卡　{name}（{'買入' if cat == 'buy' else '賣出'}）：模型引的時間句不成立（{why}），原文另有明講今天的句子，改用原句：{said[0][:40]}")
                         note_decision('品質關卡', '時間句改用原文明講的那一句', name, f'{why}；原句：{said[0][:80]}')
                         row["when"] = "today"

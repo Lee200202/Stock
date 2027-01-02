@@ -83,6 +83,7 @@ SUITES = [
     'test_no_video_days_1215',
     'test_hold_revive_0102',
     'test_held_fallback_0102',
+    'test_member_tier_buy_0102',
 ]
 
 GUARD = r'''

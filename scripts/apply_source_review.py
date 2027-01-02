@@ -94,7 +94,12 @@ def reviewed_trade_problems(item, plan):
     elif not m or m.group(1) != want:
         out.append('price_quote 要是講者本人今天' + want + '的原句')
     price = re.sub(r'[,，\s]', '', str(review.get('price') or ''))
-    if not re.fullmatch(r'\d+(?:\.\d+)?', price) or price not in flat:
+    if price == '未說明':
+        # 只講約略價位（12/28 京元電子「我現在150幾買進」，當天最低 152.5）：硬填 150 會被追蹤表拿去找別天的成交，
+        # 成本錯成 12/16 的 147.75。價位欄寫未說明、約略價位留在說明文字；僅限管理者逐檔裁示。
+        if not review.get('manager_ruling') or not re.search(r'\d幾', flat):
+            out.append('價位未說明只限管理者逐檔裁示，而且 price_quote 只講約略價位（例：150幾）')
+    elif not re.fullmatch(r'\d+(?:\.\d+)?', price) or not re.search(r'(?<!\d)' + re.escape(price) + r'(?![\d幾])', flat):
         out.append('價位要出自 price_quote')
     if quote not in (item.get('quotes') or []):
         out.append('price_quote 要列在 quotes（會逐字核對原稿）')

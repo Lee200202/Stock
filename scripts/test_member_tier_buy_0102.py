@@ -72,6 +72,18 @@ class TradeToolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             sr.verify_final({'操作紀錄': [head, row('買入', '新'), row('觀望注意', '舊')], '會員持股': [head]}, plan)
 
+    def test_approximate_price_is_recorded_as_unstated(self):
+        # 12/28 京元電子：只說「150幾」，當天最低 152.5；填 150 會抓到 12/16 的價格
+        quote = '我現在150幾買進。'
+        item = self.item(spoken_name='金元電', price='未說明', price_quote=quote)
+        item['quotes'] = [TIER, quote]
+        self.assertEqual(sr.reviewed_trade_problems(item, self.PLAN), [])
+        for bad in ({'price': '150'}, {'manager_ruling': ''}):
+            broken = dict(item, trade_review=dict(item['trade_review'], **bad))
+            self.assertTrue(sr.reviewed_trade_problems(broken, self.PLAN), bad)
+        # 講了確切價位就要照寫，不能用「未說明」帶過
+        self.assertTrue(sr.reviewed_trade_problems(self.item(price='未說明', price_quote='我在700塊買進。'), self.PLAN))
+
     def test_refuses_anything_unproven(self):
         for bad in ({'manager_ruling': ''}, {'spoken_name': '漢唐'}, {'trade_quote': '大額資金會員買聖輝。'}, {'price': '795'},
                     {'event_date': '2026/12/29'}, {'trade_quote': None}, {'price_quote': '聖輝在700塊錢附近。'},
